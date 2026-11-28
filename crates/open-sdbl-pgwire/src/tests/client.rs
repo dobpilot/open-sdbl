@@ -10,6 +10,9 @@ use tokio_postgres::error::{ErrorPosition, SqlState};
 use tokio_postgres::types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{Client, Config, NoTls, SimpleQueryMessage};
 
+#[path = "client/external.rs"]
+mod external;
+
 use super::protocol::Raw;
 use super::*;
 
@@ -1102,6 +1105,48 @@ const SALES_OBJECT_LINK: &str =
     "e1cib/data/Документ.РеализацияТоваровУслуг?ref=90c202d78b8d8e9911f1d77c464243d8";
 
 #[tokio::test]
+async fn reference_type_reads_only_the_navigation_link() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let encoded =
+        "e1cib/data/Catalog.%D0%A2%D0%B5%D1%81%D1%82?ref=00000000000000000000000000000000";
+    let statement = client.prepare("SELECT onec_ref_type($1)").await.unwrap();
+    assert_eq!(statement.params(), &[Type::TEXT]);
+    assert_eq!(statement.columns()[0].type_(), &Type::TEXT);
+    for (link, expected) in [
+        (Some(encoded), Some("Catalog.Тест")),
+        (
+            Some(SALES_OBJECT_LINK),
+            Some("Документ.РеализацияТоваровУслуг"),
+        ),
+        (None, None),
+    ] {
+        let literal = link.map_or("NULL".to_owned(), |value| format!("'{value}'"));
+        let simple = client
+            .simple_query(&format!("SELECT onec_ref_type({literal})"))
+            .await
+            .unwrap();
+        assert!(matches!(&simple[1], SimpleQueryMessage::Row(row) if row.get(0) == expected));
+        let row = client.query_one(&statement, &[&link]).await.unwrap();
+        assert_eq!(row.get::<_, Option<&str>>(0), expected);
+    }
+    for link in [
+        "",
+        "https://server/e1cib/data/Catalog.Test?ref=00000000000000000000000000000000",
+        "e1cib/data/Catalog.Test?ref=+1000000000000000000000000000000",
+    ] {
+        let error = client.query(&statement, &[&link]).await.unwrap_err();
+        assert_eq!(error.code(), Some(&SqlState::INVALID_PARAMETER_VALUE));
+        let error = client
+            .simple_query(&format!("SELECT onec_ref_type('{link}')"))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Some(&SqlState::INVALID_PARAMETER_VALUE));
+    }
+    assert!(harness.statements().is_empty());
+}
+
+#[tokio::test]
 async fn dcs_queries_from_xml_over_both_pgwire_protocols() {
     const CONTENT: &str = r#"
     <d:dataSource><d:name>Источник</d:name></d:dataSource>
@@ -1152,10 +1197,9 @@ async fn dcs_queries_from_xml_over_both_pgwire_protocols() {
         r#"<SchemaFile xmlns=""><d:dataCompositionSchema {NS}>{CONTENT}{}</d:dataCompositionSchema></SchemaFile>"#,
         " ".repeat(9000)
     );
-    let statement = client
-        .prepare("SELECT * FROM onec_dcs_queries($1)")
-        .await
-        .unwrap();
+    let statement = client.prepare(
+        "SELECT * FROM onec_dcs_queries(CASE 'schema' WHEN 'schema' THEN $1 ELSE onec_show_metadata('') END)"
+    ).await.unwrap();
     assert_eq!(statement.params(), &[Type::TEXT]);
     assert_eq!(
         statement
@@ -1201,6 +1245,158 @@ async fn dcs_queries_from_xml_over_both_pgwire_protocols() {
         .await
         .unwrap_err();
     assert_eq!(error.code().unwrap().code(), "54000");
+    assert!(harness.statements().is_empty());
+}
+
+#[tokio::test]
+async fn null_discovery_filters_list_all_metadata_paths() {
+    let harness = Harness::new(Options::default());
+    let snapshot = fixture::snapshot();
+    let access = fixture::store(&snapshot, true);
+    harness.state.replace(
+        GatewayState::from_parts(snapshot, access, DatabaseDialect::Postgres)
+            .with_inspection(crate::inspection::fixture::report_index()),
+    );
+    let client = connect(&harness).await;
+    let paths = |rows: Vec<tokio_postgres::Row>| {
+        rows.into_iter()
+            .map(|row| row.get::<_, String>(0))
+            .collect::<Vec<_>>()
+    };
+    let all = paths(
+        client
+            .query("SELECT * FROM onec_find_metadata()", &[])
+            .await
+            .unwrap(),
+    );
+    assert!(!all.is_empty());
+    for filter in ["NULL", "$1", "CASE 'x' WHEN 'x' THEN NULL END"] {
+        let sql = format!("SELECT * FROM onec_find_metadata({filter})");
+        let null: Option<&str> = None;
+        let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] =
+            if filter == "$1" { &[&null] } else { &[] };
+        assert_eq!(paths(client.query(&sql, params).await.unwrap()), all);
+    }
+}
+
+#[tokio::test]
+async fn simple_case_is_bound_and_evaluated_in_order() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let stmt = client
+        .prepare(
+            "SELECT onec_ref_type(CASE $1 WHEN NULL THEN onec_show_metadata(NULL)
+            WHEN $2 THEN CASE $3 WHEN 'yes' THEN $4 ELSE $5 END
+            WHEN $2 THEN onec_show_metadata('')
+            WHEN onec_ref_type('invalid') THEN onec_show_metadata('')
+            ELSE $6 END)",
+        )
+        .await
+        .unwrap();
+    assert_eq!(stmt.params(), &[Type::TEXT; 6]);
+    for (selector, fallback) in [
+        ("bad\0selector", SALES_OBJECT_LINK),
+        ("match", "skipped\0value"),
+    ] {
+        let error = client
+            .query(
+                &stmt,
+                &[
+                    &selector,
+                    &"match",
+                    &"yes",
+                    &SALES_OBJECT_LINK,
+                    &SALES_OBJECT_LINK,
+                    &fallback,
+                ],
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Some(&SqlState::CHARACTER_NOT_IN_REPERTOIRE));
+        assert!(harness.statements().is_empty());
+    }
+    let expected = Some("Документ.РеализацияТоваровУслуг");
+    for (selector, nested, fallback, want) in [
+        (Some("match"), "yes", None, expected),
+        (Some("match"), "no", None, Some("Catalog.Other")),
+        (None, "yes", Some(SALES_OBJECT_LINK), expected),
+        (None, "yes", None, None),
+    ] {
+        let other = "e1cib/data/Catalog.Other?ref=00000000000000000000000000000000";
+        let row = client
+            .query_one(
+                &stmt,
+                &[
+                    &selector,
+                    &"match",
+                    &nested,
+                    &SALES_OBJECT_LINK,
+                    &other,
+                    &fallback,
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(row.get::<_, Option<&str>>(0), want);
+    }
+    let error = client
+        .query(
+            &stmt,
+            &[
+                &"unmatched",
+                &"match",
+                &"yes",
+                &SALES_OBJECT_LINK,
+                &SALES_OBJECT_LINK,
+                &SALES_OBJECT_LINK,
+            ],
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), Some(&SqlState::INVALID_PARAMETER_VALUE));
+    let msg = client
+        .simple_query("SELECT onec_ref_type(CASE 'x' WHEN 'X' THEN onec_show_metadata('') END)")
+        .await
+        .unwrap();
+    assert!(matches!(&msg[1], SimpleQueryMessage::Row(row) if row.get(0).is_none()));
+    let error = client
+        .simple_query("SELECT onec_ref_type(CASE 'x' WHEN 'x' THEN onec_show_metadata(NULL) END)")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), Some(&SqlState::INVALID_PARAMETER_VALUE));
+
+    for (sql, code) in [
+        (
+            "CASE 'x' WHEN 'x' THEN NULL ELSE onec_show_metadata() END",
+            "42601",
+        ),
+        (
+            "CASE 'x' WHEN 'x' THEN NULL ELSE onec_get_object($1) END",
+            "42804",
+        ),
+        (
+            "CASE 'x' WHEN 'x' THEN NULL ELSE onec_dcs_queries($1) END",
+            "42804",
+        ),
+        (
+            &format!("CASE 'x' {}END", "WHEN 'x' THEN NULL ".repeat(33)),
+            "54000",
+        ),
+        (
+            &format!(
+                "{}NULL{}",
+                "CASE ".repeat(33),
+                " WHEN 'x' THEN NULL END".repeat(33)
+            ),
+            "54000",
+        ),
+    ] {
+        let error = client
+            .prepare(&format!("SELECT onec_ref_type({sql})"))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code().unwrap().code(), code);
+    }
     assert!(harness.statements().is_empty());
 }
 

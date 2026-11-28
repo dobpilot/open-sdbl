@@ -1,5 +1,6 @@
 //! Read one referenced 1C object and expose its logical attributes as JSON.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io::{self, Write};
 
@@ -20,7 +21,7 @@ pub(crate) struct Lookup {
 
 impl Lookup {
     pub(crate) fn resolve(snapshot: &MetadataSnapshot, link: &str) -> Result<Self, ErrorFields> {
-        Self::project(snapshot, link, "*")
+        Self::project(snapshot, link, "*", false)
     }
 
     pub(crate) fn attribute(
@@ -31,30 +32,23 @@ impl Lookup {
         if !identifier(name) {
             return Err(invalid_attribute());
         }
-        Self::project(snapshot, link, &format!("Obj.{name}"))
+        Self::project(snapshot, link, &format!("Obj.{name}"), false)
+    }
+
+    pub(crate) fn external_report(
+        snapshot: &MetadataSnapshot,
+        link: &str,
+    ) -> Result<Self, ErrorFields> {
+        Self::project(snapshot, link, "Obj.ХранилищеОбработки", true)
     }
 
     fn project(
         snapshot: &MetadataSnapshot,
         link: &str,
         projection: &str,
+        external_report: bool,
     ) -> Result<Self, ErrorFields> {
-        let (name, reference) = link
-            .strip_prefix("e1cib/data/")
-            .and_then(|tail| tail.split_once("?ref="))
-            .ok_or_else(invalid_link)?;
-        let name = percent_encoding::percent_decode_str(name)
-            .decode_utf8()
-            .map_err(|_| invalid_link())?;
-        if !object_path(&name)
-            || reference.len() != 32
-            || !reference.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
-            return Err(invalid_link());
-        }
-        let id = crate::values::decode_hex(reference)
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or_else(invalid_link)?;
+        let (name, id) = parse_link(link)?;
         let object = find_metadata_object(snapshot, &name).map_err(|_| {
             ErrorFields::error("42704", "1C object type was not found or is ambiguous")
         })?;
@@ -82,9 +76,24 @@ impl Lookup {
         let target = object_query_name(snapshot, object)
             .filter(|name| object_path(name))
             .ok_or_else(invalid_link)?;
+        let select = if external_report {
+            if !matches!(object.kind, Some(MetadataKind::Catalog))
+                || !target
+                    .split_once('.')
+                    .is_some_and(|(_, name)| name.eq("ДополнительныеОтчетыИОбработки"))
+            {
+                return Err(ErrorFields::error(
+                    "22023",
+                    "expected a registered external report link",
+                ));
+            }
+            "ВЫБРАТЬ РАЗРЕШЕННЫЕ"
+        } else {
+            "ВЫБРАТЬ"
+        };
         Ok(Self {
             query: format!(
-                "ВЫБРАТЬ ПЕРВЫЕ 2 {projection} ИЗ {target} КАК Obj ГДЕ Obj.Ссылка = &ObjectLink"
+                "{select} ПЕРВЫЕ 2 {projection} ИЗ {target} КАК Obj ГДЕ Obj.Ссылка = &ObjectLink"
             ),
             reference: QueryParameter::new(
                 "ObjectLink",
@@ -95,6 +104,60 @@ impl Lookup {
             ),
         })
     }
+}
+
+pub(crate) fn binary_attribute(
+    query: &CompiledQuery,
+    mut rows: Vec<Vec<Cell>>,
+) -> Result<Option<Vec<u8>>, ErrorFields> {
+    let row = match rows.as_mut_slice() {
+        [] => return Ok(None),
+        [row] => row,
+        _ => {
+            return Err(ErrorFields::error(
+                "21000",
+                "the object reference matched more than one row",
+            ));
+        }
+    };
+    let [attribute] = query.logical_projection.as_deref().ok_or_else(bad_value)? else {
+        return Err(bad_value());
+    };
+    let Some(column) = active_column(&attribute.value, row)? else {
+        return Ok(None);
+    };
+    match std::mem::replace(row.get_mut(column).ok_or_else(bad_value)?, Cell::Null) {
+        Cell::Null => Ok(None),
+        Cell::Bytes(bytes) => Ok(Some(bytes)),
+        _ => Err(ErrorFields::error(
+            "0A000",
+            "the report storage attribute is not binary",
+        )),
+    }
+}
+
+pub(crate) fn reference_type(link: &str) -> Result<String, ErrorFields> {
+    parse_link(link).map(|(name, _)| name.into_owned())
+}
+
+fn parse_link(link: &str) -> Result<(Cow<'_, str>, [u8; 16]), ErrorFields> {
+    let (name, reference) = link
+        .strip_prefix("e1cib/data/")
+        .and_then(|tail| tail.split_once("?ref="))
+        .ok_or_else(invalid_link)?;
+    let name = percent_encoding::percent_decode_str(name)
+        .decode_utf8()
+        .map_err(|_| invalid_link())?;
+    if !object_path(&name)
+        || reference.len() != 32
+        || !reference.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(invalid_link());
+    }
+    let id = crate::values::decode_hex(reference)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(invalid_link)?;
+    Ok((name, id))
 }
 
 fn object_path(path: &str) -> bool {
@@ -229,13 +292,18 @@ fn active_column(value: &LogicalResultValue, row: &[Cell]) -> Result<Option<usiz
     }
 }
 
+pub(crate) enum AttributeText {
+    Reference(String),
+    Scalar(String),
+}
+
 pub(crate) fn attribute_text(
     snapshot: &MetadataSnapshot,
     query: &CompiledQuery,
     rows: &[Vec<Cell>],
     follow: bool,
     budget: usize,
-) -> Result<Option<String>, ErrorFields> {
+) -> Result<Option<AttributeText>, ErrorFields> {
     let row = match rows {
         [] => return Ok(None),
         [row] => row,
@@ -266,7 +334,7 @@ pub(crate) fn attribute_text(
             return Ok(None);
         }
         if let Some(link) = navigation_link(snapshot, kind, bytes) {
-            return sized_text(link, budget);
+            return sized_text(link, budget, AttributeText::Reference);
         }
     }
     if follow {
@@ -283,14 +351,18 @@ pub(crate) fn attribute_text(
     if size > budget {
         return Err(attribute_result_limit());
     }
-    sized_text(cell.render().into_owned(), budget)
+    sized_text(cell.render().into_owned(), budget, AttributeText::Scalar)
 }
 
-fn sized_text(value: String, budget: usize) -> Result<Option<String>, ErrorFields> {
+fn sized_text(
+    value: String,
+    budget: usize,
+    wrap: fn(String) -> AttributeText,
+) -> Result<Option<AttributeText>, ErrorFields> {
     if value.len() > budget {
         return Err(attribute_result_limit());
     }
-    Ok(Some(value))
+    Ok(Some(wrap(value)))
 }
 
 fn attribute_result_limit() -> ErrorFields {

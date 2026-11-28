@@ -39,12 +39,16 @@ use crate::codec::{
 };
 use crate::engine::{Engine, EngineSession, PasswordEvidence};
 use crate::errors::{access_denied, cancelled, database_error, diagnostic_error};
+use crate::inspection::external;
 use crate::state::GatewayState;
 use crate::values::{
     BindError, WireType, decode_parameter, describe_column, encode_cell, enumeration_target,
     format_of, oid,
 };
 use crate::{GatewayEvent, Shared};
+
+/// Authorized reference-valued attribute steps read during one inspection execution.
+type AttributeReferences = HashMap<(String, String), String>;
 
 /// A value that never matches, verified for unknown users so that they
 /// cost what a known user costs.
@@ -1237,9 +1241,10 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         buffer_rows: usize,
     ) -> Result<Vec<Vec<u8>>, ErrorFields> {
         let function = call.function;
-        let Some(mut args) = self.service_arguments(state, call).await? else {
+        let mut references = AttributeReferences::new();
+        let Some(mut args) = self.service_arguments(state, call, &mut references).await? else {
             return Ok(match function {
-                Function::DcsQueries => Vec::new(),
+                Function::DcsQueries | Function::FindExternal => Vec::new(),
                 _ => vec![nullable_text_row(None)],
             });
         };
@@ -1273,6 +1278,16 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 }
                 Ok(rows)
             }
+            Function::FindExternal => {
+                let filter = args.pop().expect("external discovery has a filter");
+                let limit = budget.min(crate::inspection::RESOURCE_LIMIT);
+                Ok(self
+                    .with_external_report(state, &args[0], limit, move |report| {
+                        external::find(report, &filter, budget, buffer_rows)
+                    })
+                    .await?
+                    .unwrap_or_default())
+            }
             Function::GetObject => {
                 let lookup = crate::object::Lookup::resolve(state.snapshot(), &args[0])?;
                 let (query, rows) = self.read_object(state, lookup).await?;
@@ -1281,7 +1296,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 Ok(vec![frame])
             }
             function => {
-                let result = self.service_text(state, function, &args).await?;
+                let result = self
+                    .service_text(state, function, &args, &mut references)
+                    .await?;
                 Ok(vec![nullable_text_row(result.as_deref())])
             }
         }
@@ -1291,35 +1308,74 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         &mut self,
         state: &GatewayState,
         call: BoundCall,
-    ) -> Result<Option<Vec<String>>, ErrorFields> {
+        references: &mut AttributeReferences,
+    ) -> Result<Option<Vec<Arc<String>>>, ErrorFields> {
         let mut args = Vec::with_capacity(call.arguments.len());
-        for argument in call.arguments {
-            let value = match argument {
-                BoundArgument::Text(None) if matches!(call.function, Function::Find) => {
-                    Some(String::new())
-                }
-                BoundArgument::Text(text) => text,
-                BoundArgument::Call(child) => {
-                    let function = child.function;
-                    let Some(arguments) = Box::pin(self.service_arguments(state, child)).await?
-                    else {
-                        return Ok(None);
-                    };
-                    self.service_text(state, function, &arguments).await?
-                }
+        for (position, argument) in call.arguments.into_iter().enumerate() {
+            if matches!(argument, BoundArgument::Text(None)) {
+                call.function.check_argument(None)?;
+            }
+            let value = match self.service_argument(state, argument, references).await? {
+                Some(value) => value,
+                None if call.function.optional_filter(position) => Arc::default(),
+                None => return Ok(None),
             };
-            let Some(value) = value else { return Ok(None) };
             call.function.check_argument(Some(&value))?;
             args.push(value);
         }
         Ok(Some(args))
     }
 
+    async fn service_argument(
+        &mut self,
+        state: &GatewayState,
+        mut argument: BoundArgument,
+        references: &mut AttributeReferences,
+    ) -> Result<Option<Arc<String>>, ErrorFields> {
+        loop {
+            match argument {
+                BoundArgument::Text(text) => return Ok(text),
+                BoundArgument::Call(child) => {
+                    let function = child.function;
+                    let Some(arguments) =
+                        Box::pin(self.service_arguments(state, child, references)).await?
+                    else {
+                        return Ok(None);
+                    };
+                    return self
+                        .service_text(state, function, &arguments, references)
+                        .await
+                        .map(|text| text.map(Arc::new));
+                }
+                BoundArgument::Case(case) => {
+                    let selector =
+                        Box::pin(self.service_argument(state, case.selector, references)).await?;
+                    let mut selected = case.fallback;
+                    if let Some(selector) = selector {
+                        for (value, result) in case.arms {
+                            let candidate =
+                                Box::pin(self.service_argument(state, value, references)).await?;
+                            if candidate.as_deref() == Some(selector.as_ref()) {
+                                selected = Some(result);
+                                break;
+                            }
+                        }
+                    }
+                    let Some(selected) = selected else {
+                        return Ok(None);
+                    };
+                    argument = selected;
+                }
+            }
+        }
+    }
+
     async fn service_text(
         &mut self,
         state: &GatewayState,
         function: Function,
-        args: &[String],
+        args: &[Arc<String>],
+        references: &mut AttributeReferences,
     ) -> Result<Option<String>, ErrorFields> {
         let budget = self.shared.limits.catalog_allocation_bytes;
         match function {
@@ -1349,32 +1405,144 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 Ok(Some(text))
             }
             Function::MetadataRef => inspection_index(state)?.metadata_ref(&args[0], &args[1]),
+            Function::RefType => crate::object::reference_type(&args[0]).map(Some),
+            Function::ShowExternal => {
+                let limit = budget
+                    .saturating_sub(64)
+                    .min(crate::inspection::RESOURCE_LIMIT);
+                let path = args[1].clone();
+                self.with_external_report(state, &args[0], limit, move |report| {
+                    external::show(report, &path, limit)
+                })
+                .await
+            }
             Function::AttributeText => {
                 let path = crate::object::attribute_path(&args[1])?;
-                let mut link = args[0].clone();
+                let mut link = args[0].as_str().to_owned();
                 let mut segments = path.into_iter().peekable();
                 while let Some(segment) = segments.next() {
-                    let lookup =
-                        crate::object::Lookup::attribute(state.snapshot(), &link, segment)?;
-                    let (query, rows) = self.read_object(state, lookup).await?;
-                    let follow = segments.peek().is_some();
-                    let value = crate::object::attribute_text(
-                        state.snapshot(),
-                        &query,
-                        &rows,
-                        follow,
-                        budget.min(i32::MAX as usize).saturating_sub(11),
-                    )?;
-                    match value {
-                        Some(reference) if follow => link = reference,
-                        value => return Ok(value),
+                    let key = (link, segment.to_lowercase());
+                    let reference = if let Some(reference) = references.get(&key) {
+                        reference.clone()
+                    } else {
+                        let lookup =
+                            crate::object::Lookup::attribute(state.snapshot(), &key.0, segment)?;
+                        let (query, rows) = self.read_object(state, lookup).await?;
+                        match crate::object::attribute_text(
+                            state.snapshot(),
+                            &query,
+                            &rows,
+                            segments.peek().is_some(),
+                            budget.min(i32::MAX as usize).saturating_sub(11),
+                        )? {
+                            Some(crate::object::AttributeText::Reference(value)) => {
+                                references.insert(key, value.clone());
+                                value
+                            }
+                            Some(crate::object::AttributeText::Scalar(value)) => {
+                                return Ok(Some(value));
+                            }
+                            None => return Ok(None),
+                        }
+                    };
+                    if segments.peek().is_none() {
+                        return Ok(Some(reference));
                     }
+                    link = reference;
                 }
                 Ok(None)
             }
-            Function::Find | Function::GetObject | Function::DcsQueries => {
+            Function::Find
+            | Function::FindExternal
+            | Function::GetObject
+            | Function::DcsQueries => {
                 unreachable!("only scalar text calls can be nested")
             }
+        }
+    }
+
+    async fn with_external_report<T: Send + 'static>(
+        &mut self,
+        state: &GatewayState,
+        link: &str,
+        limit: usize,
+        inspect: impl FnOnce(&open_sdbl::metadata::ExternalReport<'_>) -> Result<T, ErrorFields>
+        + Send
+        + 'static,
+    ) -> Result<Option<T>, ErrorFields> {
+        let lookup = crate::object::Lookup::external_report(state.snapshot(), link)?;
+        let mut query = self.compile_object(state, lookup)?;
+        external::bound_storage_projection(&mut query, limit)?;
+        let rows = self.collect_checked(&query).await?;
+        let Some(mut bytes) = crate::object::binary_attribute(&query, rows)? else {
+            return Ok(None);
+        };
+        if bytes.len() > limit {
+            return Err(external::limit_error());
+        }
+        if let Some(reference) = open_sdbl::metadata::parse_stored_value_ref(&bytes) {
+            let length = usize::try_from(reference.length)
+                .ok()
+                .filter(|length| *length <= limit)
+                .ok_or_else(external::limit_error)?;
+            let sql = external::parts_query(state.dialect(), &reference);
+            bytes = self.external_stored_parts(&sql, length).await?;
+        }
+        let mut signal = self.key.signal.clone();
+        signal.mark_unchanged();
+        let result = tokio::task::spawn_blocking(move || {
+            let package = open_sdbl::metadata::decode_stored_external_report(&bytes, limit)
+                .map_err(|_| external::unsupported())?;
+            let report = open_sdbl::metadata::ExternalReport::parse(&package, limit)
+                .map_err(|_| external::unsupported())?;
+            inspect(&report)
+        })
+        .await
+        .map_err(|_| ErrorFields::error("XX000", "could not decode the external report"))?;
+        if signal.has_changed().unwrap_or(false) {
+            return Err(cancelled());
+        }
+        result.map(Some)
+    }
+
+    async fn external_stored_parts(
+        &mut self,
+        sql: &str,
+        length: usize,
+    ) -> Result<Vec<u8>, ErrorFields> {
+        let db = self
+            .db
+            .as_mut()
+            .expect("the object lookup opened a session");
+        let cancellation = db.cancellation();
+        let mut signal = self.key.signal.clone();
+        signal.mark_unchanged();
+        let mut content = Vec::new();
+        let mut valid = true;
+        let end = {
+            let on_row = |row: Vec<Cell>| match row.as_slice() {
+                [Cell::Bytes(part)] if !part.is_empty() && part.len() <= length - content.len() => {
+                    content.extend_from_slice(part);
+                    Ok(RowFlow::Continue)
+                }
+                _ => {
+                    valid = false;
+                    Ok(RowFlow::Stop)
+                }
+            };
+            tokio::select! {
+                result = db.query_each(sql, 1, on_row) => QueryEnd::Done(result),
+                _ = signal.changed() => QueryEnd::Cancelled,
+            }
+        };
+        match end {
+            QueryEnd::Cancelled => {
+                let _ = db.cancel(cancellation).await;
+                Err(cancelled())
+            }
+            QueryEnd::Done(Err(error)) => Err(database_error(&error, self.shared.verbose_errors)),
+            QueryEnd::Done(Ok(())) if valid && content.len() == length => Ok(content),
+            QueryEnd::Done(Ok(())) => Err(external::unsupported()),
         }
     }
 
@@ -1383,6 +1551,16 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         state: &GatewayState,
         lookup: crate::object::Lookup,
     ) -> Result<(CompiledQuery, Vec<Vec<Cell>>), ErrorFields> {
+        let query = self.compile_object(state, lookup)?;
+        let rows = self.collect_checked(&query).await?;
+        Ok((query, rows))
+    }
+
+    fn compile_object(
+        &mut self,
+        state: &GatewayState,
+        lookup: crate::object::Lookup,
+    ) -> Result<CompiledQuery, ErrorFields> {
         let compiled = self.compile(
             state,
             &lookup.query,
@@ -1393,8 +1571,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
             ErrorFields::error("XX000", "object lookup did not compile to a query")
         })?;
         crate::object::check_projection(&query)?;
-        let rows = self.collect_checked(&query).await?;
-        Ok((query, rows))
+        Ok(query)
     }
 
     async fn simple_sdbl(&mut self, text: &str) -> Result<(), Failure> {

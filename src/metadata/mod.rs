@@ -13,6 +13,7 @@ mod db_names;
 mod deflate;
 mod extension;
 mod extension_structure;
+mod external_report;
 mod guid;
 mod identity;
 mod metadata_right;
@@ -58,6 +59,9 @@ pub use extension_structure::{
     ConfigurationExtensionPurpose, ExtensionCatalog, ExtensionClass, ExtensionObject,
     ObjectBelonging, extension_configuration_root, parse_extension_catalog,
     parse_extension_objects,
+};
+pub use external_report::{
+    ExternalReport, ExternalReportResource, ExternalReportSource, decode_stored_external_report,
 };
 pub use guid::Guid;
 pub use identity::{AttributeId, FieldId, LookupError, ObjectId, StandardFieldId};

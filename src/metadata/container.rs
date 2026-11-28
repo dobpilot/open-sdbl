@@ -70,6 +70,14 @@ pub fn decode_managed_form_module(
     serialized: &[u8],
     limit: usize,
 ) -> Result<String, MetadataError> {
+    decode_form_module(serialized, limit, false)
+}
+
+pub(super) fn decode_form_module(
+    serialized: &[u8],
+    limit: usize,
+    external_report: bool,
+) -> Result<String, MetadataError> {
     if serialized.len() > limit {
         return Err(malformed("form resource exceeds byte limit".into()));
     }
@@ -81,13 +89,12 @@ pub fn decode_managed_form_module(
     root[1]
         .as_list()
         .filter(|header| {
-            matches!(
-                (
-                    header.first().and_then(super::Value::as_scalar),
-                    header.len()
-                ),
-                (Some("49"), 50) | (Some("50"), 53)
-            )
+            let profile = (
+                header.first().and_then(super::Value::as_scalar),
+                header.len(),
+            );
+            matches!(profile, (Some("49"), 50) | (Some("50"), 53))
+                || external_report && profile == (Some("50"), 56)
         })
         .ok_or_else(|| malformed("unsupported managed form profile".into()))?;
     let text = root[2]
@@ -113,6 +120,21 @@ pub fn read_container_entry(
     wanted: &str,
     document_limit: usize,
 ) -> Result<Option<Vec<u8>>, MetadataError> {
+    for entry in container_directory(container, document_limit)? {
+        let (name, offset) = entry?;
+        if name == wanted {
+            return document(container, offset, 0, document_limit).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+pub(super) const CONTAINER_MAGIC: &[u8; 4] = b"\xff\xff\xff\x7f";
+
+pub(super) fn container_directory(
+    container: &[u8],
+    document_limit: usize,
+) -> Result<impl Iterator<Item = Result<(String, usize), MetadataError>> + '_, MetadataError> {
     if container.len() < 16 {
         return Err(malformed("короткий заголовок".into()));
     }
@@ -121,7 +143,9 @@ pub fn read_container_entry(
     if toc.len() % 12 != 0 {
         return Err(malformed("неполная запись оглавления контейнера".into()));
     }
-    for entry in toc.chunks_exact(12) {
+    let entries = toc.len() / 12;
+    Ok((0..entries).map(move |index| {
+        let entry = &toc[index * 12..][..12];
         if entry[8..] != marker {
             return Err(malformed("неверный маркер оглавления контейнера".into()));
         }
@@ -131,12 +155,8 @@ pub fn read_container_entry(
         if description.len() < 20 {
             return Err(malformed("короткое описание файла".into()));
         }
-        let name = utf16_name(&description[20..])?;
-        if name == wanted {
-            return document(container, data, 0, document_limit).map(Some);
-        }
-    }
-    Ok(None)
+        Ok((utf16_name(&description[20..])?, data))
+    }))
 }
 
 fn utf16_name(bytes: &[u8]) -> Result<String, MetadataError> {
@@ -151,7 +171,7 @@ fn utf16_name(bytes: &[u8]) -> Result<String, MetadataError> {
     String::from_utf16(&units).map_err(|_| malformed("имя файла не UTF-16LE".into()))
 }
 
-fn document(
+pub(super) fn document(
     container: &[u8],
     mut offset: usize,
     minimum: usize,

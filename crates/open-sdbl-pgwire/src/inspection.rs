@@ -2,6 +2,7 @@
 
 mod classes;
 pub(crate) mod dcs;
+pub(crate) mod external;
 
 use std::collections::{BTreeMap, HashMap};
 
