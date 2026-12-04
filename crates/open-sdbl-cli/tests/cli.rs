@@ -235,8 +235,7 @@ session_params = ["X=1"]
             .arg(command)
             .arg("--config")
             .arg(&path)
-            .arg("--host")
-            .arg("other")
+            .arg("--query-timeout-ms=300000")
             .output()
             .unwrap();
         assert!(
@@ -245,5 +244,97 @@ session_params = ["X=1"]
                 .contains("cannot be combined")
         );
     }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn gateway_options_cannot_supply_a_missing_query_timeout_value() {
+    let output = Command::new(env!("CARGO_BIN_EXE_open-sdbl"))
+        .args([
+            "serve",
+            "postgres",
+            "--host=db",
+            "--database=test",
+            "--user=reader",
+            "--query-timeout-ms",
+            "--listen",
+            "127.0.0.1:0",
+            "300000",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("invalid option-like") && stderr.contains("--query-timeout-ms"),
+        "{stderr}"
+    );
+}
+
+#[tokio::test]
+async fn postgres_startup_receives_the_cli_or_toml_query_timeout() {
+    use std::time::Duration;
+    use tokio::io::AsyncReadExt as _;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let path = std::env::temp_dir().join(format!("open-sdbl-limits-{}.toml", std::process::id()));
+    std::fs::write(
+        &path,
+        format!(
+            "provider = 'postgres'\nhost = '127.0.0.1'\nport = {port}\ndatabase = 'test'\n\
+             user = 'reader'\ntls_mode = 'disable'\nlisten = '127.0.0.1:0'\n\
+             query_timeout_ms = 300_001\n"
+        ),
+    )
+    .unwrap();
+
+    for (command, from_toml, milliseconds) in [
+        ("metadata", false, 300_000),
+        ("console", false, 300_000),
+        ("repl", false, 300_000),
+        ("serve", false, 300_000),
+        ("serve", true, 300_001),
+    ] {
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_open-sdbl"));
+        cli.arg(command);
+        if from_toml {
+            cli.arg("--config").arg(&path);
+        } else {
+            cli.args([
+                "postgres",
+                "--host=127.0.0.1",
+                "--database=test",
+                "--user=reader",
+                "--tls-mode=disable",
+                "--connection-timeout-ms=2000",
+                "--query-timeout-ms",
+                "300000",
+            ]);
+            cli.arg(format!("--port={port}"));
+        }
+        let child = tokio::task::spawn_blocking(move || cli.output().unwrap());
+        let packet = tokio::time::timeout(Duration::from_secs(5), async {
+            let (mut client, _) = listener.accept().await.unwrap();
+            let size = client.read_u32().await.unwrap() as usize;
+            assert!((8..=1024).contains(&size));
+            let mut packet = vec![0; size - 4];
+            client.read_exact(&mut packet).await.unwrap();
+            packet
+        })
+        .await
+        .unwrap_or_else(|_| panic!("missing PostgreSQL startup packet for {command}"));
+        assert_eq!(&packet[..4], &[0, 3, 0, 0]);
+        let expected = format!("options\0-c statement_timeout={milliseconds}\0");
+        assert!(
+            packet
+                .windows(expected.len())
+                .any(|field| field == expected.as_bytes()),
+            "unexpected PostgreSQL startup packet for {command}: {packet:?}"
+        );
+        assert!(!child.await.unwrap().status.success());
+    }
+
     std::fs::remove_file(path).unwrap();
 }

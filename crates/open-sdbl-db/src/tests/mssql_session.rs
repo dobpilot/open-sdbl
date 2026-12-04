@@ -62,22 +62,23 @@ async fn send_tds_packet(peer: &mut TcpStream, body: &[u8]) {
 
 const TDS_DONE: &[u8] = &[0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
+async fn accept_tds_login(listener: tokio::net::TcpListener) -> TcpStream {
+    let (mut peer, _) = listener.accept().await.unwrap();
+    read_tds_packet(&mut peer).await;
+    // PRELOGIN: encryption unsupported (all traffic stays on loopback).
+    send_tds_packet(&mut peer, &[1, 0, 6, 0, 1, 0xff, 2]).await;
+    read_tds_packet(&mut peer).await;
+    // LOGINACK for TDS 7.4, empty program name, followed by DONE.
+    let mut ack = vec![0xad, 10, 0, 1, 0x74, 0, 0, 4, 0, 0, 0, 0, 0];
+    ack.extend_from_slice(TDS_DONE);
+    send_tds_packet(&mut peer, &ack).await;
+    peer
+}
+
 async fn scripted_session() -> (MsSqlSession, TcpStream) {
     use crate::connection::ConnectionOptions;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let handshake = async {
-        let (mut peer, _) = listener.accept().await.unwrap();
-        read_tds_packet(&mut peer).await;
-        // PRELOGIN: encryption unsupported (all traffic stays on loopback).
-        send_tds_packet(&mut peer, &[1, 0, 6, 0, 1, 0xff, 2]).await;
-        read_tds_packet(&mut peer).await;
-        // LOGINACK for TDS 7.4, empty program name, followed by DONE.
-        let mut ack = vec![0xad, 10, 0, 1, 0x74, 0, 0, 4, 0, 0, 0, 0, 0];
-        ack.extend_from_slice(TDS_DONE);
-        send_tds_packet(&mut peer, &ack).await;
-        peer
-    };
     let connect = async {
         let mut config = MsSqlConfig::new();
         config.encryption(tiberius::EncryptionLevel::NotSupported);
@@ -87,7 +88,7 @@ async fn scripted_session() -> (MsSqlSession, TcpStream) {
             .await
             .unwrap()
     };
-    let (client, peer) = tokio::join!(connect, handshake);
+    let (client, peer) = tokio::join!(connect, accept_tds_login(listener));
     let session = MsSqlSession {
         transport_security: crate::connection::MsSqlTransportSecurity::Plaintext,
         client: Some(client),
@@ -126,6 +127,55 @@ fn tds_batch_sql(body: &[u8]) -> String {
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect::<Vec<_>>();
     String::from_utf16(&words).unwrap()
+}
+
+#[tokio::test]
+async fn query_timeout_sets_the_mssql_lock_wait_and_client_deadline() {
+    use crate::connection::ConnectionOptions;
+    use tokio::io::AsyncReadExt as _;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let connection = MsSqlConnection {
+        options: ConnectionOptions {
+            host: address.ip().to_string(),
+            port: address.port(),
+            database: "test".into(),
+            user: "test".into(),
+            socks5_proxy: None,
+        },
+        trust_server_certificate: false,
+        trust_ca_file: None,
+        dialect_level: None,
+    };
+    let credentials = Credentials::new(None, Some("fixture password".into()), None);
+    let limits = Limits {
+        query_timeout: Duration::from_millis(250),
+        ..Limits::default()
+    };
+    let server = async {
+        let mut peer = accept_tds_login(listener).await;
+        let sql = tds_batch_sql(&read_tds_packet(&mut peer).await);
+        assert!(sql.contains("SET LOCK_TIMEOUT 250;"), "{sql}");
+        // Leave the initialization batch unanswered so the client deadline expires.
+        assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+    };
+    let connect = MsSqlSession::connect_with_transport(
+        &connection,
+        &credentials,
+        limits,
+        MsSqlTransportSecurity::Plaintext,
+    );
+    let (result, ()) = timeout(Duration::from_secs(5), async {
+        tokio::join!(connect, server)
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        result,
+        Err(DbError::DatabaseTimeout { operation, duration })
+            if operation == "MSSQL batch" && duration == limits.query_timeout
+    ));
 }
 
 #[tokio::test]

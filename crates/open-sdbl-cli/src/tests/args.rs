@@ -1,10 +1,87 @@
 //! Tests of the `args` module.
 
 use super::{
-    BackingDatabase, DatabaseConnection, MsSqlTransportSecurity, PostgresSslMode, parse_connection,
-    select_postgres_sslmode,
+    BackingDatabase, DatabaseConnection, Limits, MsSqlTransportSecurity, PostgresSslMode,
+    parse_connection, select_postgres_sslmode,
 };
 use crate::error::CliError;
+use std::time::Duration;
+
+fn parse_limits(provider: &str, options: &[&str]) -> Result<Limits, CliError> {
+    let mut args = [
+        provider,
+        "--host=db",
+        "--database=test",
+        "--user=reader",
+        "--tls-mode=disable",
+    ]
+    .into_iter()
+    .chain(options.iter().copied())
+    .map(str::to_owned);
+    parse_connection(&mut args, "console").map(|backing| backing.limits)
+}
+
+#[test]
+fn database_limits_can_be_overridden_independently_for_both_providers() {
+    for provider in ["postgres", "mssql"] {
+        assert_eq!(parse_limits(provider, &[]).unwrap(), Limits::default());
+        assert_eq!(
+            parse_limits(
+                provider,
+                &["--query-timeout-ms", "1", "--query-timeout-ms=2147483647"]
+            )
+            .unwrap(),
+            Limits {
+                query_timeout: Duration::from_millis(2_147_483_647),
+                ..Limits::default()
+            }
+        );
+        assert_eq!(
+            parse_limits(
+                provider,
+                &[
+                    "--connection-timeout-ms=200",
+                    "--query-timeout-ms=300000",
+                    "--postgres-close-timeout-ms=400",
+                    "--config-decode-batch-size=16",
+                    "--config-resource-limit=200",
+                    "--config-retained-byte-limit=4096",
+                    "--portal-buffer-rows=12",
+                ],
+            )
+            .unwrap(),
+            Limits {
+                connection_timeout: Duration::from_millis(200),
+                query_timeout: Duration::from_secs(300),
+                postgres_close_timeout: Duration::from_millis(400),
+                config_decode_batch_size: 16,
+                config_resource_limit: 200,
+                config_retained_byte_limit: 4096,
+                portal_buffer_rows: 12,
+            }
+        );
+    }
+}
+
+#[test]
+fn invalid_database_limit_occurrences_report_the_option() {
+    for (flag, invalid_value) in [
+        ("--connection-timeout-ms", "0"),
+        ("--query-timeout-ms", "2147483648"),
+        ("--postgres-close-timeout-ms", "1.5"),
+        ("--config-decode-batch-size", "-1"),
+        ("--config-resource-limit", "9223372036854775808"),
+        ("--config-retained-byte-limit", ""),
+        ("--portal-buffer-rows", "100rows"),
+    ] {
+        let error = parse_limits("mssql", &[flag, invalid_value, flag, "1"]).unwrap_err();
+        assert!(error.to_string().contains(flag), "{error}");
+    }
+    let error = parse_limits("mssql", &["--query-timeout-ms"]).unwrap_err();
+    assert!(error.to_string().contains("missing value for"), "{error}");
+    #[cfg(target_pointer_width = "32")]
+    assert!(parse_limits("mssql", &["--config-retained-byte-limit=4294967296"]).is_err());
+}
 
 #[test]
 fn parses_inline_values_and_rejects_option_like_values() {

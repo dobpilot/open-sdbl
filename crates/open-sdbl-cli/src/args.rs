@@ -1,8 +1,9 @@
 use std::env;
+use std::time::Duration;
 
 use open_sdbl::query::MsSqlDialectLevel;
 use open_sdbl_db::{
-    ConnectionOptions, DatabaseConnection, MsSqlConnection, MsSqlTransportSecurity,
+    ConnectionOptions, DatabaseConnection, Limits, MsSqlConnection, MsSqlTransportSecurity,
     PostgresConnection, PostgresSslMode, parse_socks5_proxy,
 };
 
@@ -14,6 +15,7 @@ pub(crate) const INSECURE_MSSQL_CERTIFICATE_WARNING: &str = "MSSQL TLS encrypts 
 pub(crate) struct BackingDatabase {
     pub(crate) connection: DatabaseConnection,
     pub(crate) mssql_transport: MsSqlTransportSecurity,
+    pub(crate) limits: Limits,
 }
 
 impl BackingDatabase {
@@ -66,12 +68,18 @@ pub(crate) fn parse_connection(
     let mut tls_mode = None;
     let mut insecure_plaintext = false;
     let mut socks5_user = None;
+    let mut limits = Limits::default();
     while let Some(argument) = arguments.next() {
         let (option, inline_value) = argument
             .split_once('=')
             .map_or((argument.as_str(), None), |(option, value)| {
                 (option, Some(value.to_owned()))
             });
+        if let Some(limit) = LimitOption::from_flag(option) {
+            let value = option_value(arguments, option, inline_value)?;
+            limit.apply(&mut limits, option, &value)?;
+            continue;
+        }
         if option == "--trust-server-certificate" {
             reject_inline_flag_value(option, inline_value.as_deref())?;
             if provider != "mssql" {
@@ -246,7 +254,72 @@ pub(crate) fn parse_connection(
     Ok(BackingDatabase {
         connection,
         mssql_transport,
+        limits,
     })
+}
+
+pub(crate) enum LimitOption {
+    ConnectionTimeout,
+    QueryTimeout,
+    PostgresCloseTimeout,
+    ConfigDecodeBatchSize,
+    ConfigResourceLimit,
+    ConfigRetainedByteLimit,
+    PortalBufferRows,
+}
+
+impl LimitOption {
+    pub(crate) fn from_flag(flag: &str) -> Option<Self> {
+        Some(match flag {
+            "--connection-timeout-ms" => Self::ConnectionTimeout,
+            "--query-timeout-ms" => Self::QueryTimeout,
+            "--postgres-close-timeout-ms" => Self::PostgresCloseTimeout,
+            "--config-decode-batch-size" => Self::ConfigDecodeBatchSize,
+            "--config-resource-limit" => Self::ConfigResourceLimit,
+            "--config-retained-byte-limit" => Self::ConfigRetainedByteLimit,
+            "--portal-buffer-rows" => Self::PortalBufferRows,
+            _ => return None,
+        })
+    }
+
+    fn apply(self, limits: &mut Limits, flag: &str, value: &str) -> Result<(), CliError> {
+        let timeout = || {
+            value
+                .parse::<i32>()
+                .ok()
+                .filter(|&value| value > 0)
+                .map(|value| Duration::from_millis(value as u64))
+                .ok_or_else(|| {
+                    CliError::Usage(format!(
+                        "{flag} must be an integer from 1 to {} milliseconds",
+                        i32::MAX
+                    ))
+                })
+        };
+        let quantity = || {
+            value
+                .parse::<i64>()
+                .ok()
+                .filter(|&value| value > 0)
+                .and_then(|value| usize::try_from(value).ok())
+                .ok_or_else(|| {
+                    CliError::Usage(format!(
+                        "{flag} must be an integer from 1 to {}",
+                        (usize::MAX as u128).min(i64::MAX as u128)
+                    ))
+                })
+        };
+        match self {
+            Self::ConnectionTimeout => limits.connection_timeout = timeout()?,
+            Self::QueryTimeout => limits.query_timeout = timeout()?,
+            Self::PostgresCloseTimeout => limits.postgres_close_timeout = timeout()?,
+            Self::ConfigDecodeBatchSize => limits.config_decode_batch_size = quantity()?,
+            Self::ConfigResourceLimit => limits.config_resource_limit = quantity()?,
+            Self::ConfigRetainedByteLimit => limits.config_retained_byte_limit = quantity()?,
+            Self::PortalBufferRows => limits.portal_buffer_rows = quantity()?,
+        }
+        Ok(())
+    }
 }
 
 fn reject_inline_flag_value(option: &str, inline: Option<&str>) -> Result<(), CliError> {
@@ -259,7 +332,7 @@ fn reject_inline_flag_value(option: &str, inline: Option<&str>) -> Result<(), Cl
     }
 }
 
-fn option_value(
+pub(crate) fn option_value(
     arguments: &mut impl Iterator<Item = String>,
     option: &str,
     inline: Option<String>,

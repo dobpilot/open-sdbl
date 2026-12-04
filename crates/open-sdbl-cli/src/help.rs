@@ -1,5 +1,7 @@
 use std::io::Write;
 
+use open_sdbl_db::Limits;
+
 use crate::error::CliError;
 use crate::terminal::Surface;
 
@@ -81,6 +83,28 @@ impl Scope {
                 write!(
                     output,
                     "\nConnection\n  --host HOST, --database DB, --user USER\n  --port PORT   PostgreSQL defaults to 5432, MSSQL to 1433\n  --config PATH   Read options from TOML\n\nBacking TLS and proxy\n  --tls-mode MODE   disable, require, verify-full (default)\n                    PostgreSQL also accepts verify-ca\n  --trust-ca-file PATH   Trust a private certificate in a verifying mode\n  --socks5-proxy HOST:PORT   Route through a SOCKS5 proxy\n  --socks5-user USER   Authenticate using SOCKS5_PASSWORD\n"
+                )?;
+                let limits = Limits::default();
+                write!(
+                    output,
+                    concat!(
+                        "\nDatabase limits\n",
+                        "  --connection-timeout-ms N   Connection timeout in ms (default {})\n",
+                        "  --query-timeout-ms N   Query timeout in ms (default {})\n",
+                        "  --postgres-close-timeout-ms N   PostgreSQL driver shutdown in ms (default {})\n",
+                        "  --config-decode-batch-size N   Resources per batch (default {})\n",
+                        "  --config-resource-limit N   Resources per store (default {})\n",
+                        "  --config-retained-byte-limit N   Compressed bytes per store (default {})\n",
+                        "  --portal-buffer-rows N   Rows per suspended gateway result (default {})\n",
+                        "  In TOML, drop the leading -- and use underscores.\n",
+                    ),
+                    limits.connection_timeout.as_millis(),
+                    limits.query_timeout.as_millis(),
+                    limits.postgres_close_timeout.as_millis(),
+                    limits.config_decode_batch_size,
+                    limits.config_resource_limit,
+                    limits.config_retained_byte_limit,
+                    limits.portal_buffer_rows,
                 )?;
                 if command == "serve" {
                     write!(

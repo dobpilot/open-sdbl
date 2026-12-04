@@ -92,6 +92,34 @@ tls_mode = "verify-full"
 
 Ключи TOML используют подчёркивания, например `trust_ca_file`, `socks5_proxy`, `mssql_dialect`. Повторяемому `--session-param` соответствует массив `session_params = ["Имя=Литерал"]`. Неизвестный ключ вызывает ошибку. [Пример конфигурации шлюза](deploy/pgwire.toml)
 
+### Лимиты работы с базой
+
+`console`, `repl`, `metadata` и `serve` принимают эти параметры для PostgreSQL и SQL Server. Каждый параметр можно задать ключом верхнего уровня в TOML или флагом. Пропущенные параметры берутся из значений по умолчанию.
+
+| Ключ TOML | Флаг CLI | Назначение | По умолчанию |
+| --- | --- | --- | ---: |
+| `connection_timeout_ms` | `--connection-timeout-ms` | Таймаут подключения, мс | 10 000 |
+| `query_timeout_ms` | `--query-timeout-ms` | Таймаут запроса, мс | 120 000 |
+| `postgres_close_timeout_ms` | `--postgres-close-timeout-ms` | Ожидание завершения драйвера PostgreSQL, мс | 5 000 |
+| `config_decode_batch_size` | `--config-decode-batch-size` | Ресурсы Config в пакете декодирования | 256 |
+| `config_resource_limit` | `--config-resource-limit` | Ресурсы на хранилище при полном чтении конфигурации | 1 000 000 |
+| `config_retained_byte_limit` | `--config-retained-byte-limit` | Сжатые байты на хранилище при полном чтении конфигурации | 2 147 483 648 |
+| `portal_buffer_rows` | `--portal-buffer-rows` | Буфер строк при приостановке портала в `serve` | 100 000 |
+
+Укажите положительные целые числа. Для таймаутов допустим диапазон от 1 до 2 147 483 647 мс. `query_timeout_ms` задаёт `statement_timeout` при открытии сессии PostgreSQL. В SQL Server это значение задаёт клиентский таймаут запроса и время ожидания блокировки (`LOCK_TIMEOUT`). При обновлении метаданных по `SIGHUP` шлюз использует лимиты, заданные при запуске.
+
+Для пяти минут добавьте в `base.toml` рядом с `provider` и параметрами подключения следующее поле и запустите `open-sdbl console --config base.toml`.
+
+```toml
+query_timeout_ms = 300000
+```
+
+То же значение можно передать флагом.
+
+```sh
+open-sdbl console postgres --host db.example.org --database unf --user reader --query-timeout-ms 300000
+```
+
 ## Консоль
 
 ```sh

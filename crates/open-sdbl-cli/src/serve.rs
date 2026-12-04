@@ -19,7 +19,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
-use crate::args::parse_connection;
+use crate::args::{LimitOption, option_value, parse_connection};
 use crate::auth::pgpass::resolve_credentials;
 use crate::config::expand_config;
 use crate::error::CliError;
@@ -81,18 +81,7 @@ pub(crate) fn split_serve_options(
             .map_or((argument.as_str(), None), |(option, value)| {
                 (option, Some(value.to_owned()))
             });
-        let mut value = |option: &str| -> Result<String, CliError> {
-            let value = inline
-                .clone()
-                .or_else(|| arguments.next())
-                .ok_or_else(|| usage(format!("missing value for {option:?}")))?;
-            if value.is_empty() || value.starts_with('-') {
-                return Err(usage(format!(
-                    "invalid option-like or empty value {value:?} for {option:?}"
-                )));
-            }
-            Ok(value)
-        };
+        let mut value = |option: &str| option_value(&mut arguments, option, inline.clone());
         match option {
             "--listen" => {
                 let text = value(option)?;
@@ -150,6 +139,11 @@ pub(crate) fn split_serve_options(
                 } else {
                     options.allow_insecure_loopback = true;
                 }
+            }
+            _ if inline.is_none() && LimitOption::from_flag(option).is_some() => {
+                // Preserve the original value before removing listener options.
+                let argument_value = value(option)?;
+                rest.extend([argument, argument_value]);
             }
             _ => rest.push(argument),
         }
@@ -341,6 +335,7 @@ async fn refresh_on_hangup(
     handle: Arc<StateHandle>,
     connection: DatabaseConnection,
     credentials: Credentials,
+    limits: Limits,
     unrestricted_access: bool,
     mssql_transport: MsSqlTransportSecurity,
 ) {
@@ -357,7 +352,7 @@ async fn refresh_on_hangup(
         match acquire_state(
             &connection,
             &credentials,
-            Limits::default(),
+            limits,
             unrestricted_access,
             mssql_transport,
         )
@@ -382,6 +377,7 @@ async fn refresh_on_hangup(
     _: Arc<StateHandle>,
     _: DatabaseConnection,
     _: Credentials,
+    _: Limits,
     _: bool,
     _: MsSqlTransportSecurity,
 ) {
@@ -433,7 +429,7 @@ pub(crate) async fn serve(
         );
     }
     let credentials = resolve_credentials(&connection, credentials)?;
-    let limits = Limits::default();
+    let limits = backing.limits;
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     let state = tokio::select! {
@@ -485,6 +481,7 @@ pub(crate) async fn serve(
             refresh_handle,
             refresh_connection,
             refresh_credentials,
+            limits,
             options.unrestricted_access,
             mssql_transport,
         )

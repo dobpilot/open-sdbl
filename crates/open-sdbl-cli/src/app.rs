@@ -7,7 +7,7 @@ use std::env;
 use std::io::Write;
 
 use open_sdbl::tokenize;
-use open_sdbl_db::{Credentials, DatabaseSession, Limits, MetadataProgress as _};
+use open_sdbl_db::{Credentials, DatabaseSession, MetadataProgress as _};
 
 use crate::args::parse_connection;
 use crate::auth::pgpass::resolve_credentials;
@@ -100,7 +100,7 @@ pub(crate) async fn metadata(
         let mut session = DatabaseSession::connect_with_transport(
             &connection,
             &credentials,
-            Limits::default(),
+            backing.limits,
             backing.mssql_transport,
         )
         .await?;
@@ -145,7 +145,7 @@ pub(crate) async fn console(
             let mut session = DatabaseSession::connect_with_transport(
                 &connection,
                 &credentials,
-                Limits::default(),
+                backing.limits,
                 backing.mssql_transport,
             )
             .await?;
