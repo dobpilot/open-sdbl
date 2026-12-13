@@ -8,38 +8,42 @@ backed by authoritative resolved 1C metadata.
 ## Requirements
 
 ### Requirement: Compile a bounded read-only 1C query subset
-The `open-sdbl` library SHALL compile one or more
-`ВЫБРАТЬ`/`SELECT` branches into one PostgreSQL SELECT statement using only
-authoritative resolved metadata. Branches MAY be connected with
-`ОБЪЕДИНИТЬ`/`UNION` or `ОБЪЕДИНИТЬ ВСЕ`/`UNION ALL`. An unjoined
-branch SHALL support projection or `*`, one metadata source, an optional source
-alias with or without `КАК`/`AS`, one-hop reference property paths,
-`РАЗЛИЧНЫЕ`/`DISTINCT`, `ПЕРВЫЕ`/`TOP`, and basic `ГДЕ`/`WHERE`
-expressions. A branch MAY instead chain one or more
-`[ВНУТРЕННЕЕ] СОЕДИНЕНИЕ` / `[INNER] JOIN`, `ЛЕВОЕ [ВНЕШНЕЕ]
-СОЕДИНЕНИЕ` / `LEFT [OUTER] JOIN`, and `ПРАВОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ` /
-`RIGHT [OUTER] JOIN`, and `ПОЛНОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ` / `FULL
-[OUTER] JOIN` in source order, each introducing one more source scope. The source list MAY contain several comma-separated
-elements, each a source with its own joins; every element after the
-first SHALL be rendered as a `CROSS JOIN` in written order, SHALL be
-filtered like the base source, and a join condition SHALL see only the
-sources of its own element (`UnknownField` otherwise). A comma list
-SHALL keep the `*` refusals of joined branches. Joined
-branches SHALL support named direct fields and one-hop
-reference properties. Each join condition SHALL contain at least one top-level
-scalar equality between a direct field or one-hop reference property of the
-joined source and one of an earlier source, and MAY combine that anchor with
-additional supported scalar predicates over direct fields and one-hop
-reference properties of the joined source and earlier sources by top-level
-`И`/`AND`. Additional predicates SHALL remain in ON. A `ПОЛНОЕ [ВНЕШНЕЕ]
-СОЕДИНЕНИЕ` condition MAY dereference, and the reference join it needs
-SHALL be resolved inside the side that owns it. Final `УПОРЯДОЧИТЬ
-ПО`/`ORDER BY` SHALL support `ВОЗР`/`ASC` and `УБЫВ`/`DESC` and SHALL
-accept a projection alias of the branch as a key, ordering by the aliased
-expression. Statements
-of a batch SHALL be separated by semicolons and one or more trailing
-semicolons SHALL terminate the batch; a single statement remains a valid
-batch. Unsupported syntax SHALL fail before execution.
+Using only authoritative resolved metadata, `open-sdbl` SHALL compile one or more
+`ВЫБРАТЬ`/`SELECT` branches to one PostgreSQL `SELECT`, optionally linked by
+`ОБЪЕДИНИТЬ`/`UNION` or `ОБЪЕДИНИТЬ ВСЕ`/`UNION ALL`. Unsupported syntax SHALL
+fail before execution. Semicolons separate batch statements; one or more trailing
+semicolons terminate the batch. One statement is a valid batch.
+
+#### Scenario: Unjoined SELECT and final ordering
+- **WHEN** a branch reads one metadata source
+- **THEN** it supports projections or `*`, optional alias with or without
+  `КАК`/`AS`, one-hop reference properties, `РАЗЛИЧНЫЕ`/`DISTINCT`, `ПЕРВЫЕ`/`TOP`
+  and basic `ГДЕ`/`WHERE` expressions. Final `УПОРЯДОЧИТЬ ПО`/`ORDER BY` accepts
+  `ВОЗР`/`ASC` and `УБЫВ`/`DESC` and orders a branch projection alias by its
+  expression.
+
+#### Scenario: Joined source scopes
+- **WHEN** a branch chains joins in source order
+- **THEN** each join introduces one scope and supports named direct fields and
+  one-hop properties. The forms are `[ВНУТРЕННЕЕ] СОЕДИНЕНИЕ` / `[INNER] JOIN`,
+  `ЛЕВОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ` / `LEFT [OUTER] JOIN`, `ПРАВОЕ [ВНЕШНЕЕ]
+  СОЕДИНЕНИЕ` / `RIGHT [OUTER] JOIN` and `ПОЛНОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ` / `FULL
+  [OUTER] JOIN`.
+
+#### Scenario: Join anchors and additional predicates
+- **WHEN** a join compares its new source with an earlier one
+- **THEN** ON requires a top-level scalar equality between direct fields or
+  one-hop reference properties of those sources. Top-level `И`/`AND` may add
+  supported scalar predicates over those fields or properties of the new and
+  earlier sources; they stay in ON. A full join resolves a condition’s dereference
+  join inside the side owning the field.
+
+#### Scenario: Comma-separated source elements
+- **WHEN** each comma-separated source has its own optional joins
+- **THEN** each element after the first renders as `CROSS JOIN` in written order
+  and is filtered like the base source. A join condition sees only its own
+  element’s sources; an out-of-scope field yields `UnknownField`. Joined-branch
+  wildcard refusals apply.
 
 #### Scenario: Logical catalog query
 - **WHEN** a query selects `Код` and a custom attribute from
@@ -229,15 +233,13 @@ or missing names SHALL be diagnosed rather than guessed.
 - **THEN** generated SQL projects every member with a stable logical label
 
 ### Requirement: Provide an interactive PostgreSQL REPL
-The `open-sdbl-cli` package SHALL provide `open-sdbl console postgres` using
-the existing connection and authentication options, with `repl` retained as a
-compatibility alias. It SHALL load metadata at startup, accept
-semicolon-terminated multiline UTF-8 queries, provide current-session command
-history and completion on interactive terminals, and provide syntax
-highlighting when styling is enabled. It SHALL protect interactive Linux
-terminal editing with `IUTF8`, recover from a byte-invalid input line, and
-execute every generated statement in a verified read-only
-`READ COMMITTED` transaction.
+`open-sdbl-cli` SHALL offer `open-sdbl console postgres` with existing
+connection/authentication options and the `repl` alias. It SHALL load metadata at
+startup, accept semicolon-terminated multiline UTF-8 queries and execute every
+generated statement in a verified read-only `READ COMMITTED` transaction.
+Interactive terminals SHALL get session history, completion and, when styled,
+syntax highlighting. Linux editing SHALL use `IUTF8` and recover from byte-invalid
+input lines.
 
 #### Scenario: Interactive command hint
 - **WHEN** the console enters regular editing on a capable interactive
@@ -308,19 +310,18 @@ The console SHALL implement `\dt`, `\di`, `\d <metadata-name>`, `\refresh`,
   attributes, physical members/types, and declared/live indexes
 
 ### Requirement: Compile application-defined value presentations
-The core compiler SHALL support the reference
-`.Представление`/`.Presentation` property, the bilingual
-`ПРЕДСТАВЛЕНИЕССЫЛКИ`/`REFPRESENTATION` function, and the bilingual
-`ПРЕДСТАВЛЕНИЕ`/`PRESENTATION` function in projections. Before SQL generation,
-the core SHALL return one deduplicated batch containing every possible
-reference target object ID needed by the query. The application SHALL answer
-with fields and a structured presentation template for each target. The core
-SHALL validate those plans and compile them to PostgreSQL without accepting raw
-SQL or metadata names from the application. In a joined branch, a presentation
-MAY consume a supported one-hop dereferenced field; its presentation join SHALL
-use the dereference alias as its source and SHALL reuse compatible ancestor
-joins. Deferred payloads and batch lookup keys SHALL be raw reference bytes
-rather than hex text.
+The core SHALL support `.Представление`/`.Presentation`,
+`ПРЕДСТАВЛЕНИЕССЫЛКИ`/`REFPRESENTATION` and `ПРЕДСТАВЛЕНИЕ`/`PRESENTATION` in
+projections. Before generating SQL it SHALL request one deduplicated batch of all
+possible reference target IDs. The application supplies fields and a structured
+template per target. The core SHALL validate and compile these plans to PostgreSQL
+without accepting application SQL or metadata names.
+
+#### Scenario: Joined and deferred presentations
+- **WHEN** a joined presentation consumes a supported one-hop field
+- **THEN** its join starts from the dereference alias and reuses compatible
+  ancestor joins. Deferred payloads and batch lookup keys carry raw reference
+  bytes, without hexadecimal text encoding.
 
 #### Scenario: Source reference presentation
 - **WHEN** a query applies `ПРЕДСТАВЛЕНИЕССЫЛКИ` to the source `Ссылка`
@@ -416,13 +417,11 @@ The cache SHALL remain outside the core crate.
   prior generation
 
 ### Requirement: Provide kind-specific default CLI presentations
-The console's default presentation provider SHALL select a structured template
-by the requested target object's resolved metadata kind. A catalog with live
-Description and Code fields SHALL use `Наименование (Код)`. A document with
-live Number and Date fields SHALL use `<Тип> <Номер> от <Период>`, where
-`<Тип>` is the Russian Config synonym falling back to the metadata name, and
-`<Период>` is the standard document `Дата`/`Date` field. Missing optional
-fields SHALL use deterministic non-failing fallbacks.
+The console SHALL select its default structured template by resolved target kind.
+A catalog with live Description and Code uses `Наименование (Код)`; a document
+with live Number and `Date` uses `<Тип> <Номер> от <Период>`. Тип is the Russian
+Config synonym or metadata name; Период is the standard `Дата`/`Date` field.
+Missing optional fields SHALL have deterministic, non-failing fallbacks.
 
 #### Scenario: Catalog reference
 - **WHEN** the CLI resolves a catalog target exposing Description and Code
@@ -440,18 +439,19 @@ fields SHALL use deterministic non-failing fallbacks.
   and type presentation text is represented as a literal
 
 ### Requirement: Compile source-free scalar SELECT branches
-The `open-sdbl` library SHALL compile one or more
-`ВЫБРАТЬ`/`SELECT` branches into one PostgreSQL SELECT statement using only
-authoritative resolved metadata. A branch MAY omit `ИЗ`/`FROM` when every
-projection is a source-independent bounded scalar expression. Such projections
-SHALL support literals, parentheses, unary operators, bounded arithmetic and
-logical operators, and literal calls to `ПРЕДСТАВЛЕНИЕ`/`PRESENTATION` or
-`ПРЕДСТАВЛЕНИЕССЫЛКИ`/`REFPRESENTATION`. Their output SHALL keep the native
-type of the expression and report it as the column kind; only presentation
-calls convert their argument to text. A source-free branch SHALL reject
-fields, wildcards, joins, and source-dependent clauses before execution.
-Source-backed branches SHALL retain all previously specified projection,
-source, JOIN, UNION, filtering, ordering, and diagnostic behavior.
+Using authoritative resolved metadata, `open-sdbl` SHALL compile one or more
+`ВЫБРАТЬ`/`SELECT` branches to one PostgreSQL `SELECT`. `ИЗ`/`FROM` MAY be omitted
+for source-independent bounded scalar projections: literals, parentheses, unary
+operators, bounded arithmetic and logic, and literal
+`PRESENTATION`/`ПРЕДСТАВЛЕНИЕ` or `REFPRESENTATION`/`ПРЕДСТАВЛЕНИЕССЫЛКИ` calls.
+Output SHALL retain the expression’s native type and report its kind; only
+presentation calls convert arguments to text.
+
+#### Scenario: Source dependencies in scalar branches
+- **WHEN** a source-free branch uses a field, wildcard, join or source-dependent
+  clause
+- **THEN** compilation fails before execution. Source-backed branches retain their
+  projection, source, join, union, filter, order and diagnostic behavior.
 
 #### Scenario: Source-free numeric literal
 - **WHEN** the query is `SELECT 4;`
@@ -489,13 +489,11 @@ and COUNT over a transposed FULL JOIN SHALL fail before execution.
 - **THEN** compilation reports the unsupported aggregate shape and emits no SQL
 
 ### Requirement: Compile SUM, MIN, and MAX projections
-The compiler SHALL accept bilingual `SUM`/`СУММА`, `MIN`/`МИНИМУМ`, and
-`MAX`/`МАКСИМУМ` with one resolved field argument and compile the corresponding
-native aggregate. `SUM` SHALL report a number kind and `MIN`/`MAX` SHALL
-report the kind of their argument column. `COUNT(DISTINCT field)` and its
-Russian form SHALL remain supported. Wildcard and DISTINCT SHALL be accepted
-only for COUNT. All aggregates SHALL share the existing compound-field,
-projection-mixing, and transposed FULL JOIN safety checks.
+The compiler SHALL translate `SUM`/`СУММА`, `MIN`/`МИНИМУМ` and `MAX`/`МАКСИМУМ`
+of one resolved field to native aggregates. `SUM` returns number kind; `MIN`/`MAX`
+retain the argument kind. `COUNT(DISTINCT field)` and its Russian form remain
+supported. Only COUNT accepts wildcard or DISTINCT. All aggregates SHALL share
+compound-field, projection-mixing and transposed FULL JOIN checks.
 
 #### Scenario: Numeric sum
 - **WHEN** a query selects `СУММА(<numeric-field>)`
@@ -516,16 +514,13 @@ projection-mixing, and transposed FULL JOIN safety checks.
 - **THEN** compilation reports that wildcard is supported only by COUNT
 
 ### Requirement: Compile information-register SliceLast sources
-The compiler SHALL accept bilingual
 `InformationRegister.<name>.SliceLast([period][, condition])` and
-`РегистрСведений.<name>.СрезПоследних([period][, condition])` sources.
-It SHALL resolve the main table, Period field, Config-declared dimensions, and
-data separators through the metadata snapshot. PostgreSQL generation SHALL
-select every row at the greatest eligible Period in each dimension/separator
-partition. The optional period SHALL be a scalar literal and the optional
-condition SHALL use only direct fields and the existing bounded expression
-operators. Unsupported or non-information-register use SHALL fail before SQL
-execution.
+`РегистрСведений.<name>.СрезПоследних([period][, condition])` SHALL resolve main
+table, Period, Config dimensions and separators from the snapshot. PostgreSQL
+SHALL retain all rows at the greatest eligible Period per dimension/separator
+partition. Optional period is a scalar literal; optional condition allows only
+direct fields and bounded expression operators. Unsupported uses or other register
+kinds SHALL fail before execution.
 
 #### Scenario: Current latest slice
 - **WHEN** an empty-argument SliceLast source is queried
@@ -562,16 +557,13 @@ execution.
 - **THEN** compilation returns a positional diagnostic and no SQL
 
 ### Requirement: Compile information-register SliceFirst sources
-The compiler SHALL accept bilingual
 `InformationRegister.<name>.SliceFirst([period][, condition])` and
-`РегистрСведений.<name>.СрезПервых([period][, condition])` sources.
-It SHALL resolve the main table, Period, Config-declared dimensions, and data
-separators through the metadata snapshot. PostgreSQL generation SHALL retain
-every row at the least eligible Period in each dimension/separator partition.
-The optional period SHALL be a scalar literal inclusive lower bound, and the
-optional condition SHALL use only direct fields and existing bounded expression
-operators. Unsupported or non-information-register use SHALL fail before SQL
-execution.
+`РегистрСведений.<name>.СрезПервых([period][, condition])` SHALL resolve main
+table, Period, Config dimensions and separators via snapshot. PostgreSQL SHALL
+retain all rows at the least eligible Period per dimension/separator partition. A
+period literal is an inclusive lower bound; conditions allow only direct fields
+and bounded expression operators. Unsupported uses or other register kinds SHALL
+fail before execution.
 
 #### Scenario: Earliest slice
 - **WHEN** an empty-argument SliceFirst source is queried
@@ -610,18 +602,19 @@ execution.
 - **THEN** compilation returns a positional diagnostic and no SQL
 
 ### Requirement: Compile accumulation-register Balance sources
-The compiler SHALL accept bilingual
-`AccumulationRegister.<name>.Balance([period][, condition])` and
-`РегистрНакопления.<name>.Остатки([period][, condition])` sources for
-balance registers. It SHALL resolve the register's balance-totals table only
-from the same object GUID's `DBNames` `AccumRgT` entry and require that table in
-SchemaStorage and the live catalog. It SHALL group totals by Config dimensions
-and data separators, merge split totals, expose each Config resource with
-`Balance`/`Остаток` suffix aliases, and remove groups whose every balance is
-zero. An optional scalar period literal SHALL be an exclusive upper boundary;
-historical balances SHALL start from a stored totals anchor and apply only the
-bounded signed movement delta. An optional direct dimension/separator condition
-SHALL be applied before aggregation.
+For balance registers, `AccumulationRegister.<name>.Balance([period][,
+condition])` / `РегистрНакопления.<name>.Остатки([period][, condition])` SHALL
+resolve totals only from the same object GUID’s `DBNames` `AccumRgT` entry,
+present in SchemaStorage and the live catalog. Totals SHALL group by Config
+dimensions and separators, merge split totals, expose Config resources with
+`Balance`/`Остаток` suffixes and remove all-zero groups.
+
+#### Scenario: Historical balance inputs
+- **WHEN** `Balance` receives a scalar period literal or direct
+  dimension/separator condition
+- **THEN** the period is an exclusive upper boundary. Historical balances start
+  from a stored totals anchor and apply only the bounded signed movement delta.
+  The condition filters before aggregation.
 
 #### Scenario: Current balances
 - **WHEN** Balance is called without a period
@@ -648,16 +641,13 @@ SHALL be applied before aggregation.
 - **THEN** compilation returns a diagnostic and no SQL
 
 ### Requirement: Compile accumulation-register Turnovers sources
-The compiler SHALL accept bilingual
 `AccumulationRegister.<name>.Turnovers([begin][, end][, periodicity][,
-condition])` and the corresponding `РегистрНакопления.<name>.Обороты`
-source for balance and turnover-only registers. It SHALL group active movement
-rows by Config dimensions and data separators and expose Config resources with
-`Turnover`/`Оборот` suffix aliases. A balance register SHALL apply movement
-direction, while a turnover-only register SHALL sum stored resource values. The
-optional scalar begin and end literals SHALL define a half-open interval. The
-initial bounded subset SHALL require the periodicity slot to be omitted and
-SHALL accept a direct dimension/separator condition in the fourth slot.
+condition])` / `РегистрНакопления.<name>.Обороты` SHALL group active movements by
+Config dimensions and separators, exposing resources with `Turnover`/`Оборот`
+suffixes. Balance registers apply direction; turnover-only registers sum stored
+values. Optional scalar begin/end literals define a half-open interval. The
+initial subset requires omitted periodicity and accepts a direct
+dimension/separator condition in slot four.
 
 #### Scenario: All-time turnovers
 - **WHEN** Turnovers is called without arguments
@@ -789,14 +779,12 @@ completion behavior.
   without reprojecting the target for each reference field
 
 ### Requirement: Report metadata-loading progress without contaminating output
-For the standalone `metadata` command on PostgreSQL and MSSQL, the CLI
-SHALL display one rate-limited stderr progress line on a capable terminal
-with the phase, Config percent, processed/total resources, and compressed
-bytes. Counters SHALL be measured and unknown totals SHALL be indicated
-explicitly. Successful interactive completion SHALL include elapsed time.
-The interactive console SHALL use its startup scene or single-line stage
-fallback during acquisition. Both commands SHALL retain permanent
-diagnostics when stderr is redirected.
+Standalone `metadata` on PostgreSQL and MSSQL SHALL show one rate-limited stderr
+progress line on capable terminals: phase, Config percent, processed/total
+resources and compressed bytes. Counters SHALL be measured, unknown totals
+explicit and successful interactive completion timed. The console SHALL use its
+startup scene or single-line stage fallback. Both commands SHALL retain permanent
+diagnostics with redirected stderr.
 
 #### Scenario: Interactive metadata loading
 - **WHEN** `metadata` acquires a snapshot with stderr attached to a
@@ -907,16 +895,11 @@ deployments.
   certificate and hostname will be unverified
 
 ### Requirement: Keep database sessions read-only
-Every database session SHALL establish provider-enforced read-only
-semantics where the provider offers them, and SHALL recover from a failed
-query without leaving an open transaction behind: a failed rollback SHALL
-poison the session instead of letting it be reused.
-
-The session SHALL NOT probe the server for its own state before a read —
-neither role membership, nor isolation level, nor transaction count. Those
-checks guard against writes the CLI cannot make: the compiler generates
-`SELECT` statements only, and provisioning the account is the operator's
-decision.
+Sessions SHALL establish provider-enforced read-only semantics where available.
+Query failure SHALL leave no open transaction; failed rollback poisons the
+session. Before reads, sessions SHALL NOT probe role membership, isolation level
+or transaction count. The compiler emits only `SELECT`; account provisioning
+belongs to the operator.
 
 #### Scenario: PostgreSQL session
 - **WHEN** a query is executed over a PostgreSQL session
@@ -1002,14 +985,12 @@ attributes of the extended object.
   extension origin
 
 ### Requirement: Render typed cells client-side
-The CLI SHALL read query results as typed cells on both providers instead of
-requesting textual conversion from the database, SHALL resolve deferred
-presentations from raw reference bytes, and SHALL render cells with one
-provider-independent policy: binary values as `0x` followed by upper-case
-hexadecimal digits, booleans as `true`/`false`, date-times as
-`YYYY-MM-DD HH:MM:SS` without fractional seconds, numbers with their declared
-scale, UUIDs in canonical lower-case form, and `NULL` for absent values. The
-CLI SHALL NOT add production dependencies for this decoding.
+On both providers the CLI SHALL read typed cells without server text conversion or
+new production decoding dependencies and resolve deferred presentations from raw
+reference bytes. Shared rendering SHALL use `0x` plus uppercase hex for binary,
+`true`/`false` for booleans, `YYYY-MM-DD HH:MM:SS` without fractions for
+date-times, declared numeric scale, canonical lowercase UUIDs and `NULL` for
+absent values.
 
 #### Scenario: PostgreSQL reference cell
 - **WHEN** a PostgreSQL query returns a `bytea` reference column
@@ -1175,17 +1156,18 @@ offset from projected logical output.
 - **THEN** compilation returns a positional diagnostic and emits no SQL
 
 ### Requirement: Calculate beginning-of-period values
-The compiler SHALL accept `НАЧАЛОПЕРИОДА`/`BEGINOFPERIOD` with a date expression
-and one of the bilingual minute, hour, day, week, ten-day, month, quarter,
-half-year, or year period identifiers. It SHALL generate equivalent native SQL
-for PostgreSQL and MSSQL in projections and predicates. Week SHALL begin on
-Monday until regional first-weekday metadata becomes part of the compiler
-input. A known period the function does not accept (`СЕКУНДА`) SHALL be a
-`Syntax` diagnostic; an unknown period name SHALL be an `UnsupportedFeature`
-diagnostic. Virtual-table period arguments SHALL accept `ДАТАВРЕМЯ`, a date
-parameter, and `НАЧАЛОПЕРИОДА`, `КОНЕЦПЕРИОДА`, or `ДОБАВИТЬКДАТЕ` nested
-over those (the count of `ДОБАВИТЬКДАТЕ` being a numeric literal or
-parameter), compiled in the physical storage date domain.
+`НАЧАЛОПЕРИОДА`/`BEGINOFPERIOD` SHALL compile a date expression and bilingual
+minute, hour, day, week, ten-day, month, quarter, half-year or year to equivalent
+native SQL on both providers in projections and predicates. Week starts Monday
+until regional first-weekday metadata is available. A known unsupported period
+(`СЕКУНДА`) SHALL yield `Syntax`; an unknown name yields `UnsupportedFeature`.
+
+#### Scenario: Virtual-table period expressions
+- **WHEN** a virtual table accepts a period
+- **THEN** `ДАТАВРЕМЯ` and date parameters are valid, as are `НАЧАЛОПЕРИОДА`,
+  `КОНЕЦПЕРИОДА` and `ДОБАВИТЬКДАТЕ` nested over them. `ДОБАВИТЬКДАТЕ` accepts a
+  numeric literal or parameter count. Compilation uses the physical storage date
+  domain.
 
 #### Scenario: Nested date constructor
 - **WHEN** `НАЧАЛОПЕРИОДА` wraps a `ДАТАВРЕМЯ` expression
@@ -1351,15 +1333,12 @@ rejected for other providers or values.
   equal those of the default level
 
 ### Requirement: Compile cast expressions
-The compiler SHALL accept bilingual `ВЫРАЗИТЬ`/`CAST` with one expression
-and a target of `СТРОКА(n)`, `ЧИСЛО(p,s)`, `БУЛЕВО`, `ДАТА`, or a tabular
-metadata object. Scalar targets SHALL compile to native conversions on both
-providers and report the target as the column kind. A metadata target SHALL
-require a reference field, SHALL yield the reference value guarded by the
-runtime type discriminator, and MAY be followed by one `.Field` that
-dereferences through a type-guarded join reusing the presentation join
-cache. Unsupported targets, non-reference arguments, and deeper paths SHALL
-fail with positional diagnostics.
+`ВЫРАЗИТЬ`/`CAST` SHALL accept one expression and `СТРОКА(n)`, `ЧИСЛО(p,s)`,
+`БУЛЕВО`, `ДАТА` or a tabular metadata object. Scalar casts use native conversions
+on both providers and report the target kind. Metadata casts require a reference
+field and guard its value by runtime type. One following `.Field` MAY dereference
+through a type-guarded join reusing the presentation cache. Unsupported targets,
+invalid non-reference arguments or deeper paths SHALL give positional diagnostics.
 
 #### Scenario: Bounded string
 - **WHEN** a query projects `ВЫРАЗИТЬ(Комментарий КАК СТРОКА(500))`
@@ -1389,15 +1368,12 @@ PostgreSQL SQL SHALL keep the bare boolean form.
   contains the bare column
 
 ### Requirement: Compile conditional expressions
-The compiler SHALL accept `ВЫБОР КОГДА <predicate> ТОГДА <value> …
-[ИНАЧЕ <value>] КОНЕЦ` / `CASE WHEN … THEN … [ELSE …] END` wherever a scalar
-expression is allowed and SHALL render it as SQL `CASE` on both providers,
-compiling each condition as a predicate. The column kind SHALL be the first
-non-wildcard branch kind and every branch kind SHALL be compatible with it,
-otherwise compilation SHALL fail with a positional diagnostic. Reference
-branches with different targets or widths SHALL be widened to one
-runtime-typed payload whose targets are the union of the branch targets. An absent `ИНАЧЕ` SHALL
-yield `NULL`.
+`ВЫБОР КОГДА <predicate> ТОГДА <value> … [ИНАЧЕ <value>] КОНЕЦ` / `CASE WHEN …
+THEN … [ELSE …] END` SHALL work wherever scalars are accepted, as native SQL
+`CASE` with predicate conditions on both providers. Branch kinds SHALL match the
+first non-wildcard kind or yield a positional diagnostic. Different reference
+targets/widths widen to one runtime-typed payload over their union of targets.
+Omitted `ИНАЧЕ` yields `NULL`.
 
 #### Scenario: Conditional projection
 - **WHEN** a query projects `ВЫБОР КОГДА Проведен ТОГДА "Да" ИНАЧЕ "Нет" КОНЕЦ`
@@ -1481,18 +1457,18 @@ SHALL fail with a positional diagnostic.
   kind is number
 
 ### Requirement: Compile named query parameters
-The compiler SHALL accept `&Имя` wherever a scalar expression is allowed and
-SHALL inline the supplied `ParameterValue` as a typed literal of the target
-dialect: `NULL`, booleans, decimal numbers from an unscaled integer and
-scale, strings, dates shifted by the MSSQL year offset, 16-byte references
-guarded by `RTRef` when compared with runtime-typed fields, raw binary, and
-lists inside `В`/`IN` (an empty list SHALL compile to an always-false
-predicate; `NULL` elements SHALL be rendered as `NULL`). Scalar parameters
-SHALL be rendered for the other operand's column type without a kind check,
-as written literals are. Parameter names SHALL be matched case-insensitively. Date
-parameters SHALL be accepted as virtual-table periods and any parameter
-SHALL be accepted inside virtual-table conditions. The column kind of a
-parameter SHALL follow its value.
+Named `&Имя` parameters SHALL work wherever scalars are accepted, match
+case-insensitively and inline typed dialect literals. Scalar parameters render for
+the other operand’s column type without a kind check, like written literals; their
+column kind follows the supplied value. Date parameters SHALL work as
+virtual-table periods and any parameter in virtual-table conditions.
+
+#### Scenario: Parameter literal encodings
+- **WHEN** the compiler inlines a `ParameterValue`
+- **THEN** it supports `NULL`, booleans, decimals from unscaled integer and scale,
+  strings, MSSQL year-offset dates, 16-byte references with an `RTRef` guard
+  against runtime-typed fields, raw binary and lists in `В`/`IN`. Empty lists
+  yield an always-false predicate; `NULL` elements render as `NULL`.
 
 #### Scenario: Date and reference parameters
 - **WHEN** `ГДЕ Дата >= &Начало И Склад = &Склад` is compiled with a date and
@@ -1541,15 +1517,12 @@ SHALL fail with a positional diagnostic naming the expected form.
   20-byte form
 
 ### Requirement: Manage console query parameters
-The console SHALL provide `\set <Имя> <литерал>` to store a session
-parameter from an SDBL literal (number, string, `ИСТИНА`/`ЛОЖЬ`, `NULL`,
-`ДАТАВРЕМЯ(…)`, `0x…`, `ЗНАЧЕНИЕ` of an enumeration value or an empty
-reference, or a parenthesized list of those), `\params` to list stored
-parameters with their original literal text and value kind, and
-`\unset <Имя>` to remove one; `\set` without arguments SHALL print the
-command syntax. When executing a query the
-console SHALL pass only the parameters the query references and SHALL
-surface the compiler's parameter diagnostics unchanged.
+The console SHALL store SDBL literals with `\set <Имя> <литерал>`, list original
+text and value kind via `\params`, remove a parameter via `\unset <Имя>` and print
+syntax for bare `\set`. Literals include numbers, strings, `ИСТИНА`/`ЛОЖЬ`,
+`NULL`, `ДАТАВРЕМЯ(…)`, `0x…`, `ЗНАЧЕНИЕ` of an enumeration value or empty
+reference, and parenthesized lists of these. Execution SHALL pass only referenced
+parameters and preserve compiler diagnostics.
 
 #### Scenario: Stored parameter used by a query
 - **WHEN** the user enters `\set Период ДАТАВРЕМЯ(2024, 1, 1)` and then a
@@ -1572,18 +1545,19 @@ surface the compiler's parameter diagnostics unchanged.
   and remains available
 
 ### Requirement: Compile grouped branches
-The compiler SHALL accept `СГРУППИРОВАТЬ ПО <keys>` / `GROUP BY` after the
-filter of a branch and an optional `ИМЕЮЩИЕ <predicate>` / `HAVING` after
-it. A key SHALL be a one-hop field path, a projection alias, or an
-expression textually equal to a projected expression. Every non-aggregate
-projection SHALL match a key, otherwise compilation SHALL fail with a
-positional diagnostic. Generated SQL SHALL group by every physical member of
-a reference key and by the physical columns of inline presentations of
-keys, SHALL compile `ИМЕЮЩИЕ` as a predicate that may contain aggregates, SHALL
-accept aggregates inside `ВЫБОР` branches of grouped projections,
-SHALL reject aggregates in `ГДЕ`, `ПО`, and keys, SHALL restrict grouped
-ordering to keys and projection aliases, and SHALL reject grouping combined
-with `ПОЛНОЕ СОЕДИНЕНИЕ`.
+`СГРУППИРОВАТЬ ПО <keys>`/`GROUP BY` SHALL follow the branch filter, with optional
+`ИМЕЮЩИЕ <predicate>`/`HAVING`. Each key SHALL be a one-hop field path, projection
+alias or expression textually equal to a projected expression. Every non-aggregate
+projection SHALL match a key or yield a positional diagnostic. Grouped ordering is
+limited to keys and projection aliases. Grouping with `ПОЛНОЕ СОЕДИНЕНИЕ` SHALL
+fail.
+
+#### Scenario: Physical grouping and aggregate scope
+- **WHEN** a grouped branch is rendered
+- **THEN** SQL groups on all physical members of reference keys and physical
+  columns of inline key presentations. `HAVING` compiles as a predicate allowing
+  aggregates. Aggregates are allowed in grouped projection `ВЫБОР` branches and
+  rejected in `ГДЕ`, `ПО` and grouping keys.
 
 #### Scenario: Grouped sum over a reference key
 - **WHEN** a query projects `Номенклатура, СУММА(Количество)` and groups by
@@ -1614,21 +1588,23 @@ with `ПОЛНОЕ СОЕДИНЕНИЕ`.
   and groups by the joined key and presentation columns
 
 ### Requirement: Compile nested query sources
-The compiler SHALL accept `(<query>) [КАК] <alias>` as a source in `ИЗ` and
-in any join, compiling the nested query as an independent statement whose
-output columns become the derived source's fields with their column kinds.
-A nested query MAY use unions, grouping, joins, `ПЕРВЫЕ`, `РАЗЛИЧНЫЕ`,
-inline presentations, and final ordering when every branch has `ПЕРВЫЕ`,
-but SHALL NOT contain ordering over a branch without `ПЕРВЫЕ`, deferred
-reference presentations, or `*`. The ordering of a nested union SHALL be
-dropped: each branch limits itself and the union has no limit of its own,
-so the order changes nothing. A
-derived column whose kind is a fixed single-target reference SHALL support
-one-hop dereference through the shared join cache; a runtime-typed derived
-column SHALL be dereferenced under the composite-reference rules with its
-known targets as the declared candidates. Identifiers that resolve only in an enclosing query SHALL
-fail with a positional diagnostic. Nested statements SHALL count toward the
-parser depth limit and the work budget.
+A source `(<query>) [КАК] <alias>` in `ИЗ` or any join SHALL compile
+independently. Its output columns and kinds become derived fields. Nested queries
+MAY use unions, grouping, joins, `ПЕРВЫЕ`, `РАЗЛИЧНЫЕ` and inline presentations.
+Deferred presentations and `*` SHALL be refused. Enclosing-only identifiers give
+positional diagnostics. Nested statements SHALL count toward parser depth and work
+budget.
+
+#### Scenario: Ordering a derived source
+- **WHEN** a nested query specifies final ordering
+- **THEN** every branch must have `ПЕРВЫЕ`. Ordering of a nested union is dropped
+  because branches have their own limits and the union has none.
+
+#### Scenario: Dereferencing a derived column
+- **WHEN** the derived kind is a reference
+- **THEN** a fixed single target supports one-hop dereference via the shared join
+  cache. A runtime-typed column uses composite-reference rules with its known
+  targets as declared candidates.
 
 #### Scenario: Grouped nested source joined to a catalog
 - **WHEN** a query joins `(ВЫБРАТЬ Номенклатура, СУММА(Количество) КАК Итог ИЗ … СГРУППИРОВАТЬ ПО Номенклатура) КАК Т`
@@ -1661,15 +1637,12 @@ parser depth limit and the work budget.
 - **THEN** compilation fails with a positional diagnostic
 
 ### Requirement: Compile subquery membership predicates
-The compiler SHALL accept `<expr> [НЕ] В (<query>)` / `[NOT] IN (SELECT …)`
-where the nested query projects exactly one column of a kind compatible
-with the left operand, and `<expr> НЕ В (<list>)`. Scalar operands SHALL
-compile to `[NOT] IN (…)`. Reference operands SHALL compare `RRRef`
-members: a runtime-typed left operand against a fixed-target subquery SHALL
-add an `RTRef` guard, a fixed-target left operand against a runtime-typed
-subquery SHALL filter the subquery by that `RTRef`, and two runtime-typed
-sides SHALL compare payloads. A subquery with more than one column SHALL fail
-with a positional diagnostic.
+The compiler SHALL accept `<expr> [НЕ] В (<query>)` / `[NOT] IN (SELECT …)` with
+one compatible column and `<expr> НЕ В (<list>)`. Scalars render as `[NOT] IN
+(…)`. Reference operands compare `RRRef`: runtime-typed left with fixed subquery
+adds an `RTRef` guard; fixed left with runtime-typed subquery filters it by that
+`RTRef`; two runtime-typed sides compare payloads. Extra subquery columns SHALL
+give a positional diagnostic.
 
 #### Scenario: Reference membership
 - **WHEN** a query filters with `Номенклатура В (ВЫБРАТЬ Ссылка ИЗ Справочник.Номенклатура ГДЕ ПометкаУдаления)`
@@ -1688,33 +1661,34 @@ with a positional diagnostic.
 - **THEN** generated SQL contains `NOT IN ('1', '2')`
 
 ### Requirement: Compile temporary-table batches
-The compiler SHALL accept a batch of statements separated by `;`. A
-statement SHALL be a query optionally carrying `ПОМЕСТИТЬ <Имя>` / `INTO`
-or `ДОБАВИТЬ <Имя>` / `ADD` after its first selection list and optionally
-ending with `ИНДЕКСИРОВАТЬ ПО <поля>` / `INDEX BY`, `ИНДЕКСИРОВАТЬ ПО
-НАБОРАМ ((…), …)` / `INDEX BY SETS`, each with an optional `УНИКАЛЬНО` /
-`UNIQUE`, or the statement `УНИЧТОЖИТЬ <Имя>` / `DROP`. Temporary tables
-SHALL be emulated with common table expressions named `vt1`, `vt2`, … in
-definition order: `ПОМЕСТИТЬ` SHALL define a new CTE from the statement
-compiled under the nested-query rules (no `*`, no deferred presentations,
-ordering only with `ПЕРВЫЕ`), `ДОБАВИТЬ` SHALL define a new CTE
-`SELECT … FROM <previous> UNION ALL <statement>` and rebind the name after
-a strict positional structure check (equal column count, compatible kinds,
-identical reference targets and width, `NULL` compatible with anything),
-and `УНИЧТОЖИТЬ` SHALL emit nothing and hide the name so that it MAY be
-defined again. `ИНДЕКСИРОВАТЬ ПО` fields SHALL name output labels of the
-statement and SHALL generate nothing. A bare identifier source `ИЗ <Имя>
-[КАК <Псевдоним>]`, also in joins, nested queries, and `В (ВЫБРАТЬ …)`,
-SHALL read a visible temporary table as a derived source whose fields carry
-the stored columns and kinds, with the table name as the default alias.
-The batch SHALL compile to one statement whose `WITH` list contains
-exactly the CTEs reachable from the final statement in ascending order; a
-final `ПОМЕСТИТЬ` or `ДОБАВИТЬ` SHALL yield one `Количество` row counting
-the rows placed or appended, and a final `УНИЧТОЖИТЬ` SHALL yield no
-statement. Temporary-table definitions SHALL stay in the storage date
-domain so that the final projection corrects MSSQL dates once. A batch of
-more than 64 statements SHALL fail with `WorkBudgetExceeded`, and each
-statement SHALL charge the work budget.
+Semicolon-separated batches SHALL accept `ПОМЕСТИТЬ <Имя>`/INTO or `ДОБАВИТЬ
+<Имя>`/ADD after the first selection list, optional trailing `ИНДЕКСИРОВАТЬ ПО
+<поля>`/INDEX BY or `ИНДЕКСИРОВАТЬ ПО НАБОРАМ ((…), …)`/INDEX BY SETS with
+optional УНИКАЛЬНО/UNIQUE, and `УНИЧТОЖИТЬ <Имя>`/DROP. Index fields SHALL name
+output labels and emit no SQL. Each statement charges the work budget; more than
+64 SHALL yield `WorkBudgetExceeded`.
+
+#### Scenario: Defining, appending and dropping CTEs
+- **WHEN** a batch creates or changes a temporary table
+- **THEN** CTEs are `vt1`, `vt2`, … in definition order. `INTO` uses nested-query
+  rules (no `*`, no deferred presentations, ordering only with `ПЕРВЫЕ`). `ADD`
+  rebinds via `SELECT … FROM <previous> UNION ALL <statement>` after checking
+  column count, compatible positional kinds, identical reference targets and
+  width; `NULL` is compatible with anything. `DROP` emits nothing and hides the
+  name for reuse.
+
+#### Scenario: Reading a visible temporary table
+- **WHEN** `ИЗ <Имя> [КАК <Псевдоним>]` appears as a bare identifier, including in
+  joins, nested queries or `В (ВЫБРАТЬ …)`
+- **THEN** the derived source exposes stored columns and kinds, defaulting the
+  alias to the table name. Definitions retain storage dates so the final MSSQL
+  projection corrects dates once.
+
+#### Scenario: Final batch result
+- **WHEN** compilation reaches the last statement
+- **THEN** the single output statement’s `WITH` contains exactly its reachable
+  CTEs in ascending order. Final `INTO` or `ADD` returns one `Количество` row
+  counting rows placed or appended; final `DROP` returns no statement.
 
 #### Scenario: Define and read a temporary table
 - **WHEN** a batch is `ВЫБРАТЬ Ссылка КАК Товар, СУММА(Количество) КАК Итог ПОМЕСТИТЬ Обороты ИЗ … СГРУППИРОВАТЬ ПО Ссылка; ВЫБРАТЬ Т.Товар, Т.Итог ИЗ Обороты КАК Т ГДЕ Т.Итог > 0`
@@ -1763,24 +1737,26 @@ statement SHALL charge the work budget.
 - **THEN** compilation fails with a positional diagnostic
 
 ### Requirement: Manage temporary tables across compilations
-The `open-sdbl` library SHALL provide `TempTablesManager`, a plain value
-holding compiled temporary-table definitions (name, CTE name, SQL,
-columns, dependencies, visibility) that survives between compilations.
-`QueryCompiler::compile_batch(source, &options, &mut manager)` and
-`Prepared::compile_batch(snapshot, &options, &mut manager)` SHALL read
-visible tables from the manager, SHALL return `Ok(None)` when the batch
-ends with `УНИЧТОЖИТЬ`, and SHALL commit the batch's definitions and drops
-to the manager only when compilation succeeds.
-`QueryCompiler::prepare_with(source, &manager)` SHALL collect presentation
-targets with the manager's tables visible. The manager SHALL expose the
-visible tables with their names and `CompiledColumn`s, `contains`,
-`is_empty`, and `clear`. The first definition SHALL bind the manager to the
-compiling dialect and snapshot; use with another dialect SHALL fail with
-`TemporaryTable` and with another snapshot with `SnapshotMismatch`. A
-manager SHALL hold at most 256 definitions. `compile`, `compile_with`,
-`prepare`, `compile_with_presentations`, and `Prepared::compile` SHALL
-accept batches with a manager private to the call and SHALL fail with a
-`TemporaryTable` diagnostic when the batch returns no rows.
+`open-sdbl` SHALL expose `TempTablesManager`, a plain value retaining definitions
+across compilations (name, CTE name, SQL, columns, dependencies, visibility). It
+SHALL expose visible names and CompiledColumns, `contains`, `is_empty` and
+`clear`. The first definition binds dialect and snapshot; a different dialect
+yields `TemporaryTable` and a different snapshot yields `SnapshotMismatch`. A
+manager SHALL hold at most 256 definitions.
+
+#### Scenario: Sharing temporary tables across API calls
+- **WHEN** `QueryCompiler::compile_batch(source, &options, &mut manager)` or
+  `Prepared::compile_batch(snapshot, &options, &mut manager)` compiles a batch
+- **THEN** visible definitions are available, successful compilation alone commits
+  definitions/drops, and a final `УНИЧТОЖИТЬ` returns `Ok(None)`.
+  `QueryCompiler::prepare_with(source, &manager)` collects presentation targets
+  with visible tables.
+
+#### Scenario: Private temporary-table manager
+- **WHEN** `compile`, `compile_with`, `prepare`, `compile_with_presentations` or
+  `Prepared::compile` accepts a batch
+- **THEN** the manager is private to the call and a batch returning no rows gives
+  a `TemporaryTable` diagnostic
 
 #### Scenario: Definition reused by a later batch
 - **WHEN** an application compiles `ВЫБРАТЬ … ПОМЕСТИТЬ ВТ ИЗ … ГДЕ Дата > &Период`
@@ -1804,7 +1780,12 @@ accept batches with a manager private to the call and SHALL fail with a
 - **THEN** compilation fails with a `TemporaryTable` diagnostic
 
 ### Requirement: Materialize temporary tables through an opt-in host callback
-The compiler SHALL offer a batch path that compiles statements in order and invokes the host once for each `ПОМЕСТИТЬ` or `ДОБАВИТЬ` selection. The callback SHALL receive SQL and projected column kinds and return typed rows. The manager SHALL retain those rows so later statements do not reread the source. A final placement SHALL report the number of rows returned by that one callback; a final ordinary selection SHALL return SQL for host execution; a final `УНИЧТОЖИТЬ` SHALL return no result. Existing `compile_batch` calls SHALL retain their CTE-only behavior.
+An opt-in batch path SHALL compile in order and call the host once per `ПОМЕСТИТЬ`
+or `ДОБАВИТЬ` selection with SQL and projected kinds. The manager SHALL retain
+returned typed rows so later statements avoid rereading the source. Final
+placement reports that callback’s row count; final ordinary selection returns SQL
+for host execution; final `УНИЧТОЖИТЬ` returns no result. Existing `compile_batch`
+calls retain CTE-only behavior.
 
 #### Scenario: Source changes after placement
 - **WHEN** a host returns a row `Before` for `ПОМЕСТИТЬ ВТ`, changes the source row to `After`, then compiles a read of `ВТ`
@@ -1839,14 +1820,12 @@ The compiler SHALL offer a batch path that compiles statements in order and invo
 - **THEN** the callback SQL projects the logical 1C date, while later SQL stores the value in the physical date domain
 
 ### Requirement: Manage console temporary tables
-The console SHALL keep one `TempTablesManager` for the session, SHALL run
-every statement through `prepare_with` and `Prepared::compile_batch`, SHALL
-execute and display the statement when one is produced (so a `ПОМЕСТИТЬ`
-statement shows its `Количество` row), SHALL print the names dropped from
-the manager when none is produced, SHALL provide `\tables` listing every
-visible temporary table with its name and columns as label and kind, SHALL
-clear the manager with a notice on `\refresh`, and SHALL offer visible
-table names in source completion.
+The console SHALL keep one `TempTablesManager` per session and run all statements
+through `prepare_with` and `Prepared::compile_batch`. It SHALL execute and display
+emitted statements, including a placement’s `Количество` row, or print names
+dropped when none is emitted. `\tables` lists visible names and column
+labels/kinds. `\refresh` clears the manager with a notice; source completion
+offers visible names.
 
 #### Scenario: Batch entered statement by statement
 - **WHEN** the user enters a `ПОМЕСТИТЬ` statement terminated by `;` and
@@ -1865,13 +1844,11 @@ table names in source completion.
   cleared, and `\tables` reports none
 
 ### Requirement: Widen reference equalities in join conditions
-A join equality whose operands are references of different width SHALL
-compare `RTRef ‖ RRRef` payloads: a fixed single-target reference SHALL be
-widened to its target type number followed by its identifier, a composite
-field SHALL be widened to the concatenation of its `_RTRef` and `_RRRef`
-members, and a runtime-typed column of a derived source or temporary table
-SHALL be used as it is. Operands of equal width SHALL keep their direct
-comparison. The widened expression SHALL serve as the join anchor marker.
+Unequal-width reference join keys SHALL compare `RTRef ‖ RRRef` payloads. A fixed
+reference gains its target type number before the identifier; a composite
+concatenates `_RTRef` and `_RRRef`; a runtime-typed derived or temporary column
+stays as stored. The widened expression SHALL mark the join anchor. Equal-width
+operands retain direct comparison.
 
 #### Scenario: Fixed reference joined to a temporary-table column
 - **WHEN** a catalog is joined to a temporary table on `Д.Ссылка = П.Ссылка`
@@ -1890,14 +1867,11 @@ comparison. The widened expression SHALL serve as the join anchor marker.
 - **THEN** generated SQL compares the two columns directly
 
 ### Requirement: Dereference references inside join conditions
-The compiler SHALL accept one-hop dereferences through fixed single-target
-references of the joined source and of earlier sources anywhere in a join
-condition. When a condition uses a dereference, the generated SQL SHALL
-render the dereference joins of every source as a parenthesized group next
-to that source's relation so that every `ON` clause can reference them;
-statements whose conditions use no dereference SHALL keep the flat join
-list. A `ПОЛНОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ` whose condition dereferences a
-reference SHALL fail with a positional diagnostic.
+A join condition SHALL accept one-hop fixed single-target dereferences of the
+joined or earlier sources anywhere. When used, each source’s dereference joins
+SHALL group in parentheses next to its relation so every `ON` can see them.
+Without a dereference the join list stays flat. A `ПОЛНОЕ [ВНЕШНЕЕ] СОЕДИНЕНИЕ`
+with a dereferencing condition SHALL give a positional diagnostic.
 
 #### Scenario: Tabular section joined through its owner
 - **WHEN** a query joins `Документ.Корреспонденция.Корреспонденты КАК К`
@@ -1918,23 +1892,21 @@ reference SHALL fail with a positional diagnostic.
   change
 
 ### Requirement: Dereference composite reference fields
-The compiler SHALL accept a one-hop dereference through a composite
-reference field (`_RTRef` and `_RRRef` members) and through a runtime-typed
-column of a derived source or temporary table. Candidate targets SHALL be
-the field's declared SchemaStorage targets when present, otherwise every
-reference-kind metadata object whose fields include the named attribute.
-Candidates without the attribute SHALL be skipped; no candidate SHALL fail
-with `UnknownField`; more candidates than the statement can carry — 256,
-the number of tables SQL Server accepts in one statement — SHALL fail with
-`UnsupportedFeature` naming `ВЫРАЗИТЬ`. Each candidate SHALL be joined with
-a `LEFT JOIN` guarded by its type number through the shared join key, and
-the value SHALL be a `CASE` over the reference type selecting the
-candidate's column, yielding `NULL` for rows of other types. The result
-kind SHALL be the common kind of the attribute across candidates: equal
-variants (else a positional diagnostic), the widest string length, number
-without precision, references widened to a runtime-typed payload with the
-union of targets. Presentation of the value and a second hop SHALL fail
-with `UnsupportedFeature`.
+One-hop dereference SHALL support composite `_RTRef`/`_RRRef` fields and
+runtime-typed derived or temporary columns. Use declared SchemaStorage targets
+when present, otherwise all reference-kind metadata objects with the attribute.
+Skip candidates lacking it. No candidates SHALL yield `UnknownField`; more than
+the 256-table SQL Server statement limit SHALL yield `UnsupportedFeature` naming
+`ВЫРАЗИТЬ`. Presentation of the result or a second hop SHALL yield
+`UnsupportedFeature`.
+
+#### Scenario: Composite candidate columns
+- **WHEN** multiple candidate targets provide the attribute
+- **THEN** `LEFT JOIN` each candidate via the shared join key guarded by type
+  number. `CASE` on reference type selects its column or `NULL` for other types.
+  Attribute variants must agree or yield a positional diagnostic. Use widest
+  string length, number without precision, or a runtime-typed reference payload
+  with the union of targets.
 
 #### Scenario: Any-reference field dereferenced by attribute scan
 - **WHEN** a query projects `Связь.СвязанныйОбъект.РегистрационныйНомер`
@@ -1969,14 +1941,11 @@ with `UnsupportedFeature`.
   suggests narrowing the field with `ВЫРАЗИТЬ`
 
 ### Requirement: Manage console session parameters
-The console SHALL provide `\session <Имя> [=] <литерал>` to store a session
-parameter from the same SDBL literals `\set` accepts, `\session` to list
-stored session parameters with their literal text and value kind, and
-`\session clear` to forget them all; `\session` with a malformed argument
-SHALL print the command syntax. Every query SHALL be compiled with all
-stored session parameters, so an unreferenced session parameter is never
-an error, and a `\set` parameter referenced by the statement SHALL take
-precedence over a session parameter of the same name.
+`\session <Имя> [=] <литерал>` SHALL store any literal accepted by `\set`. Bare
+`\session` lists literal text and value kind; `\session clear` forgets all;
+malformed arguments print syntax. Every query SHALL receive all session
+parameters, including unused ones without error. A referenced `\set` parameter
+takes precedence over the same session name.
 
 #### Scenario: Session parameter used by a query
 - **WHEN** the user enters `\session ТекущийПользователь = "Иванов"` and
@@ -1988,21 +1957,19 @@ precedence over a session parameter of the same name.
 - **THEN** the query compiles without a diagnostic
 
 ### Requirement: Manage console access restrictions
-The console SHALL provide `\restrict <Вид.Объект[.ТабличнаяЧасть]>
-<условие>` to store an access restriction for one metadata table or
-tabular section, resolving the name against the metadata snapshot at entry
-time and replacing an earlier restriction of the same target, `\restrict`
-to list stored restrictions with their target and condition, and
-`\restrict clear` to forget them all. Every restriction SHALL carry its
-origin — typed by the operator, or derived from the roles of the current
-user — and the listing SHALL mark the derived ones. A restriction the
-operator types SHALL replace a derived one of the same target and become
-a typed restriction, and a derived restriction SHALL never replace a
-typed one. Before compiling a batch the console
-SHALL pass only the restrictions whose target the prepared batch requested,
-together with the session parameters, and SHALL print `Restriction`
-diagnostics like every other compiler diagnostic. Without stored
-restrictions a `РАЗРЕШЕННЫЕ` query SHALL run unfiltered.
+`\restrict <Вид.Объект[.ТабличнаяЧасть]> <условие>` SHALL resolve the table or
+section in the snapshot at entry and store the condition by target. Bare
+`\restrict` lists targets and conditions, marking those derived from current-user
+roles; `\restrict clear` forgets all. Operator entries SHALL replace earlier
+entries at their target and have typed origin. Derived restrictions SHALL never
+replace typed ones.
+
+#### Scenario: Using stored restrictions
+- **WHEN** a batch is compiled
+- **THEN** the console passes only restrictions requested by the prepared batch
+  and the session parameters. `Restriction` diagnostics display like other
+  compiler diagnostics. Without stored restrictions a `РАЗРЕШЕННЫЕ` query runs
+  unfiltered.
 
 #### Scenario: Restricted query
 - **WHEN** the user enters `\restrict Справочник.Номенклатура Организация =
@@ -2042,16 +2009,12 @@ on Sunday. The result kind SHALL be date.
 - **THEN** the results are `2020-06-20 23:59:59` and `2020-02-29 23:59:59`
 
 ### Requirement: Shift dates by periods
-The compiler SHALL accept `ДОБАВИТЬКДАТЕ`/`DATEADD` with a date
-expression, one of the bilingual second, minute, hour, day, week, ten-day,
-month, quarter, half-year, or year periods, and a count that is a numeric
-expression, field, or parameter. Month-based shifts SHALL clamp to the
-last day of the target month. A fractional count SHALL be rounded half
-away from zero for second, minute, hour, day, week, and month, and
-truncated toward zero for ten-day, quarter, half-year, and year, matching
-the platform. The result kind SHALL be date and the count SHALL be a
-number-kind, parameter, or unknown-kind expression, otherwise compilation
-fails with a `Syntax` diagnostic.
+`ДОБАВИТЬКДАТЕ`/`DATEADD` SHALL shift a date by bilingual second, minute, hour,
+day, week, ten-day, month, quarter, half-year or year using a numeric expression,
+field or parameter count. Month-based shifts clamp to the target month’s last day.
+Fractional counts round half away from zero for second through week and month, and
+truncate toward zero for ten-day, quarter, half-year and year. Result kind is
+date; counts outside number, parameter or unknown kind SHALL give `Syntax`.
 
 #### Scenario: Month-end clamping
 - **WHEN** `ДОБАВИТЬКДАТЕ(ДАТАВРЕМЯ(2020, 1, 31, 23, 59, 59), МЕСЯЦ, 1)`
@@ -2069,16 +2032,12 @@ fails with a `Syntax` diagnostic.
 - **THEN** generated SQL adds the field's rounded value in days
 
 ### Requirement: Compute date differences
-The compiler SHALL accept `РАЗНОСТЬДАТ`/`DATEDIFF` with two date
-expressions and one of the bilingual second, minute, hour, day, month,
-quarter, or year units and SHALL return the number of unit boundaries
-crossed from the first date to the second (negative when the second date
-is earlier), as SQL Server's `DATEDIFF` counts them; `НЕДЕЛЯ`, `ДЕКАДА`,
-and `ПОЛУГОДИЕ` SHALL be `Syntax` diagnostics. Seconds, minutes, and hours
-SHALL not overflow 32 bits over the full 1C date range on either provider.
-On MSSQL with a non-zero year offset both operands SHALL be shifted to
-the logical date before the difference is taken. The result kind SHALL be
-number.
+`РАЗНОСТЬДАТ`/`DATEDIFF` SHALL return numeric signed boundaries crossed between
+two dates as SQL Server `DATEDIFF` does, for bilingual second, minute, hour, day,
+month, quarter or year. Earlier second dates yield negative counts. `НЕДЕЛЯ`,
+`ДЕКАДА` and `ПОЛУГОДИЕ` SHALL give `Syntax`. Seconds, minutes and hours MUST
+avoid 32-bit overflow across the full 1C date range on both providers. MSSQL SHALL
+apply any year offset to obtain logical dates before subtraction.
 
 #### Scenario: Boundary counting
 - **WHEN** `РАЗНОСТЬДАТ(ДАТАВРЕМЯ(2020, 12, 31, 23, 59, 59), ДАТАВРЕМЯ(2021, 1, 1), ДЕНЬ)`
@@ -2095,18 +2054,18 @@ number.
 - **THEN** compilation fails with a `Syntax` diagnostic at the unit token
 
 ### Requirement: Extract date parts
-The compiler SHALL accept `ГОД`, `КВАРТАЛ`, `МЕСЯЦ`, `ДЕНЬГОДА`, `ДЕНЬ`,
-`НЕДЕЛЯ`, `ДЕНЬНЕДЕЛИ`, `ЧАС`, `МИНУТА`, `СЕКУНДА` and their English
-spellings with one date field or date-kind expression and SHALL return an
-integer number on PostgreSQL and MSSQL: the calendar year, quarter (1–4),
-month, day of year, day of month, hour, minute, and second; `ДЕНЬНЕДЕЛИ`
-SHALL be 1 for Monday through 7 for Sunday regardless of the server's
-first-weekday setting; `НЕДЕЛЯ` SHALL number weeks as the platform does:
-the week containing 1 January is week 1, weeks start on Monday, and
-numbering restarts on 1 January. On MSSQL with a non-zero year offset the
-parts SHALL be taken from the logical date. A non-date argument SHALL be a
-`Syntax` diagnostic. The functions SHALL nest with the other date
-functions and SHALL be accepted as `GROUP BY` keys.
+Both providers SHALL support `ГОД`, `КВАРТАЛ`, `МЕСЯЦ`, `ДЕНЬГОДА`, `ДЕНЬ`,
+`НЕДЕЛЯ`, `ДЕНЬНЕДЕЛИ`, `ЧАС`, `МИНУТА`, `СЕКУНДА` and English equivalents on a
+date field or date-kind expression. Return the integer calendar part (quarter 1–4,
+day of year or month as requested); on MSSQL use the logical date after
+year-offset correction. Non-date input SHALL give `Syntax`. The functions SHALL
+nest with other date functions and work as `GROUP BY` keys.
+
+#### Scenario: Week and weekday numbering
+- **WHEN** a query extracts `НЕДЕЛЯ` or `ДЕНЬНЕДЕЛИ`
+- **THEN** weekdays run Monday 1 through Sunday 7 regardless of server settings.
+  Weeks begin Monday, the week containing January 1 is week 1, and numbering
+  restarts on January 1.
 
 #### Scenario: Grouping by year
 - **WHEN** `ВЫБРАТЬ ГОД(Т.Дата) КАК Год, КОЛИЧЕСТВО(*) КАК Н ИЗ … СГРУППИРОВАТЬ ПО ГОД(Т.Дата)`
@@ -2126,18 +2085,19 @@ functions and SHALL be accepted as `GROUP BY` keys.
   before taking the parts
 
 ### Requirement: Test reference types with the REFS operator
-The compiler SHALL accept `<поле> ССЫЛКА <Вид>.<Объект>` /
-`<field> REFS <Kind>.<Object>` as a predicate wherever comparisons are
-accepted, the operand being a direct field, a one-hop reference
-property, or `ВЫРАЗИТЬ(<поле> КАК <Вид>.<Объект>)` naming the same
-target as the operator — such a cast keeps a reference of that type and
-turns any other into NULL, so the test is the field's. For a composite reference field it SHALL compare the field's
-type member with the target's database type number; for a runtime-typed
-nested-query column it SHALL compare the first four payload bytes; for a
-fixed-target field of the named table it SHALL be a constant true
-predicate, which also holds for the empty reference. A fixed-target
-field of another table and a non-reference operand SHALL be `Syntax`
-diagnostics, and a source-free statement SHALL refuse the operator.
+`<поле> ССЫЛКА <Вид>.<Объект>` / `<field> REFS <Kind>.<Object>` SHALL work
+wherever comparisons are supported. The operand MAY be a direct field, a one-hop
+reference property or `ВЫРАЗИТЬ(<поле> КАК <Вид>.<Объект>)` to the same target.
+The cast retains that type and otherwise yields NULL, so the test applies to the
+field. A different fixed target or non-reference operand SHALL give Syntax.
+Source-free statements SHALL reject REFS.
+
+#### Scenario: Reference type evidence
+- **WHEN** a REFS predicate tests a composite field, runtime-typed nested column
+  or fixed field of the requested table
+- **THEN** compare the composite type member to the target database type number,
+  compare the first four payload bytes, or return constant true respectively.
+  Fixed-target truth includes the empty reference.
 
 #### Scenario: Composite attribute
 - **WHEN** `ГДЕ Т.Объект ССЫЛКА Справочник.Товары` is compiled for a
@@ -2163,28 +2123,28 @@ diagnostics, and a source-free statement SHALL refuse the operator.
   catalog's type number, as the uncast field would
 
 ### Requirement: Compute query totals
-The compiler SHALL accept `ИТОГИ [<поле> [КАК Псевдоним], …] ПО [ОБЩИЕ]
-[<контрольная точка> [ПЕРИОДАМИ(<период>[, <дата>[, <дата>]])] [КАК
-Псевдоним], …]` / `TOTALS … BY [OVERALL] …` at the end of a top-level
-statement and SHALL return the rows of the platform's linear traversal:
-the overall row when `ОБЩИЕ` is present, then for every value of the
-first control point one total row followed by the rows of that group,
-recursively for deeper control points. Groups SHALL be ordered by the
-first appearance of their value in the statement's ordered result and
-detail rows SHALL keep that order inside their group. A total row SHALL
-carry the control points of its own and enclosing levels, the totals
-fields aggregated over the result columns of its group, and `NULL` in
-every other column. A totals field SHALL be an expression over
-aggregates of result columns; a bare aggregate targets its argument
-column, an expression targets the column its alias names, an alias
-naming no result column SHALL be a `Syntax` diagnostic, and a later
-field naming the same column wins. `ПЕРИОДАМИ` SHALL be validated (a
-date control point, date literals or parameters) and SHALL not alter the
-rows. `ИТОГИ` with `ПОМЕСТИТЬ`/`ДОБАВИТЬ` SHALL be a `Syntax` diagnostic,
-`ИТОГИ` inside a nested query and a control point that is not a result
-column SHALL be `UnsupportedFeature` diagnostics.
-`CompileOptions::totals_level(true)` SHALL append a numeric `__level`
-column equal to the platform's `Уровень()`; the console SHALL enable it.
+Top-level `ИТОГИ`/TOTALS SHALL emit platform linear traversal: optional
+`ОБЩИЕ`/OVERALL row, then a group total before its rows recursively at each
+control point. Groups follow first appearance in the ordered result; details
+retain order. Each total carries current and enclosing keys, aggregates its
+group’s result columns and sets other columns to `NULL`.
+`CompileOptions::totals_level(true)` SHALL append numeric `__level` matching
+`Уровень()`; the console enables it.
+
+#### Scenario: Totals syntax and targets
+- **WHEN** a statement ends in `ИТОГИ [<поле> [КАК Псевдоним], …] ПО [ОБЩИЕ]
+  [<контрольная точка> [ПЕРИОДАМИ(<период>[, <дата>[, <дата>]])] [КАК Псевдоним],
+  …]` or `TOTALS … BY [OVERALL] …`
+- **THEN** a totals field is an expression over aggregates of result columns. A
+  bare aggregate targets its argument column; an expression targets its alias.
+  Unknown result aliases give `Syntax`; later fields for a column win.
+
+#### Scenario: Totals validation
+- **WHEN** `ПЕРИОДАМИ`, a placement or a nested query accompanies totals
+- **THEN** `ПЕРИОДАМИ` requires a date control point and date literals or
+  parameters and leaves rows unchanged. Combining totals with
+  `ПОМЕСТИТЬ`/`ДОБАВИТЬ` gives `Syntax`. Nested totals or a control point outside
+  the result columns give `UnsupportedFeature`.
 
 #### Scenario: Overall and one level
 - **WHEN** `ВЫБРАТЬ Т.Родитель КАК Родитель, Т.Наименование КАК Имя,
@@ -2211,27 +2171,27 @@ column equal to the platform's `Уровень()`; the console SHALL enable it.
   token
 
 ### Requirement: Compute hierarchy totals
-The compiler SHALL accept `ИЕРАРХИЯ` and `ТОЛЬКО ИЕРАРХИЯ` on one control
-point that is a fixed single-target reference to a hierarchical catalog.
-With `ИЕРАРХИЯ` the result SHALL contain, before the rows of each value,
-one hierarchy total row per ancestor folder of the values present,
-aggregating every row beneath the folder; with `ТОЛЬКО ИЕРАРХИЯ` the rows
-SHALL be grouped by the parent folder of the value and hierarchy rows
-SHALL appear only for folders above those parents. A hierarchy row SHALL
-aggregate the rows keyed by the folder itself and by every descendant. A
-folder's level SHALL be its depth in the tree, a group total one deeper
-than the row above it (its folder's hierarchy row, or its own hierarchy
-row when the value is a folder with rows beneath), a detail row one
-deeper than its group, all shifted by one under `ОБЩИЕ`. The parent
-lookup SHALL read the catalog's extension tables as well as its base
-table.
-Sibling folders SHALL be ordered by the first appearance of any row
-beneath them in the ordered result. A plain control point on the same
-column right before the hierarchical one SHALL be ignored. A second
-hierarchical control point SHALL be an `UnsupportedFeature` diagnostic;
-a control point without a hierarchical catalog target SHALL be a
-`Syntax` diagnostic. The standard fields `ParentID` and `OwnerID` SHALL
-also answer to `Родитель`/`Parent` and `Владелец`/`Owner`.
+`ИЕРАРХИЯ` or `ТОЛЬКО ИЕРАРХИЯ` SHALL apply to one fixed single-target reference
+control point for a hierarchical catalog. `Parent` lookup SHALL include extension
+and base tables. Sibling folders follow first appearance of any row beneath them.
+Ignore a plain key on the same column immediately before the hierarchy key. A
+second hierarchy key yields `UnsupportedFeature`; a nonhierarchical target yields
+`Syntax`. `ParentID`/`OwnerID` also accept `Родитель`/`Parent` and
+`Владелец`/`Owner`.
+
+#### Scenario: Hierarchy traversal and aggregation
+- **WHEN** `ИЕРАРХИЯ` is requested
+- **THEN** before value rows, emit one total per ancestor folder of the values
+  present, aggregating the folder’s own rows and all descendants. `ТОЛЬКО
+  ИЕРАРХИЯ` instead groups values by parent folder and emits hierarchy rows only
+  for folders above those parents.
+
+#### Scenario: Hierarchy levels
+- **WHEN** a hierarchy total, group or detail row is emitted
+- **THEN** a folder’s level is its tree depth. A group is one deeper than the
+  preceding hierarchy row (its folder, or its own row for a folder with rows
+  beneath). A detail is one deeper than its group. `ОБЩИЕ` shifts all these levels
+  by one.
 
 #### Scenario: Hierarchy totals
 - **WHEN** `… ПО Товар ИЕРАРХИЯ` is executed over items of folders
@@ -2251,26 +2211,26 @@ also answer to `Родитель`/`Parent` and `Владелец`/`Owner`.
 - **THEN** it resolves to the `_ParentIDRRef` column
 
 ### Requirement: Compile type literals and the value-type function
-The compiler SHALL accept `ТИП(Строка | Число | Дата | Булево |
-<Вид>.<Объект>)` / `TYPE(String | Number | Date | Boolean | …)` as a
-constant of kind `Type` and `ТИПЗНАЧЕНИЯ(<выражение>)` /
-`VALUETYPE(…)` as an expression of kind `Type`. A type value SHALL be
-the five-byte encoding of `TypeValue`. `ТИПЗНАЧЕНИЯ` of a composite
-field SHALL read the `_TYPE` member and, when the tag says the value is
-a reference, the table number from the `_RTRef` member or from the
-field's single reference target; of a composite field that reached the
-query through a derived source, the `_TYPE` column that source projects
-next to the reference payload; of a runtime-typed payload without such a
-column, the payload prefix; of a field, literal, bound parameter, or
-expression of a primitive or fixed reference kind, the constant type of
-that kind; and of a `NULL` value or an unbound parameter, the `NULL`
-type, so the result is never SQL `NULL`. Comparisons and `В (…)` SHALL
-compare the encoded values. `ТИП` of any other argument SHALL be a
-`Syntax` diagnostic; `ТИПЗНАЧЕНИЯ` of a UUID, binary, or unclassified
-expression SHALL be an `UnsupportedFeature` diagnostic; both work in
-source-free statements when the argument does. The console SHALL
-render a `Type` column by name: `Null`, `Неопределено`, `Булево`,
-`Число`, `Строка`, `Дата`, or `<Вид>.<Имя>` of the referenced object.
+`ТИП(Строка | Число | Дата | Булево | <Вид>.<Объект>)` / `TYPE(String | Number |
+Date | Boolean | …)` SHALL yield a Type constant; invalid arguments give Syntax.
+`ТИПЗНАЧЕНИЯ(<выражение>)` / `VALUETYPE(…)` SHALL yield a Type expression; UUID,
+binary or unclassified inputs give UnsupportedFeature. Both functions work
+source-free when their argument does. Comparisons and `В (…)` use the five-byte
+TypeValue encoding.
+
+#### Scenario: Determining a value’s type
+- **WHEN** `ТИПЗНАЧЕНИЯ` inspects a composite field
+- **THEN** read `_TYPE` and, for references, the table number from `_RTRef` or the
+  single reference target. For a derived composite use the `_TYPE` column beside
+  the payload; for a runtime-typed payload without it use its prefix. Primitive or
+  fixed-reference fields, literals, bound parameters and expressions yield their
+  constant type. `NULL` or an unbound parameter yields the `NULL` type, never SQL
+  `NULL`.
+
+#### Scenario: Console type names
+- **WHEN** the console renders a `Type` column
+- **THEN** it displays `Null`, `Неопределено`, `Булево`, `Число`, `Строка`, `Дата`
+  or the referenced object’s `<Вид>.<Имя>`
 
 #### Scenario: Composite attribute
 - **WHEN** `ГДЕ ТИПЗНАЧЕНИЯ(Т.Объект) = ТИП(Справочник.Товары)` is
@@ -2290,16 +2250,12 @@ render a `Type` column by name: `Null`, `Неопределено`, `Булев�
 - **THEN** compilation fails with a `Syntax` diagnostic
 
 ### Requirement: Compile the undefined literal
-The compiler SHALL accept `НЕОПРЕДЕЛЕНО` / `UNDEFINED` as a literal of
-kind `Undefined` rendered as SQL `NULL`. `<выражение> = НЕОПРЕДЕЛЕНО`
-SHALL compare the value's type with the undefined type, so a composite
-field holding the undefined value matches and no other value does;
-comparing an expression whose kind cannot hold the undefined value SHALL
-be a constant false predicate (`<>`: true), as the platform returns no
-rows rather than an error.
-In `ВЫБОР`, `ЕСТЬNULL`, and `ОБЪЕДИНИТЬ` the literal SHALL be
-compatible with every kind like `NULL`; a column made only of the
-literal SHALL report kind `Undefined`.
+`НЕОПРЕДЕЛЕНО`/`UNDEFINED` SHALL have kind `Undefined` and render as SQL `NULL`.
+`<выражение> = НЕОПРЕДЕЛЕНО` SHALL test the expression’s type, matching only an
+undefined value, including in a composite. For kinds unable to hold undefined it
+returns constant false (`<>` true). The literal is compatible with every kind like
+`NULL` in `ВЫБОР`, `ЕСТЬNULL` and `ОБЪЕДИНИТЬ`; a column consisting solely of it
+reports `Undefined`.
 
 #### Scenario: Composite filter
 - **WHEN** `ГДЕ Т.Объект = НЕОПРЕДЕЛЕНО` is compiled
@@ -2311,18 +2267,13 @@ literal SHALL report kind `Undefined`.
 - **THEN** generated SQL contains a false predicate and no diagnostic
 
 ### Requirement: Order by computed expressions
-`УПОРЯДОЧИТЬ ПО` / `ORDER BY` SHALL accept any supported expression as an
-ordering key, alongside the field path and projection alias forms. A
-branch that orders by physical expressions SHALL render the compiled
-expression in `ORDER BY`, keeping the written order of the keys and the
-`ВОЗР`/`УБЫВ` direction. A branch whose ordering must name projected
-columns — a joined branch, a grouped branch, or a union — SHALL refuse an
-expression key with the diagnostic it already reports for a field that is
-not projected. A statement with `ИТОГИ` SHALL project an expression key
-as a hidden column so the totals wrapper can order by it. Ordering by a
-type value SHALL follow the encoding, which puts the undefined type
-first, then the primitive types, then references by table number, as the
-platform orders them.
+`УПОРЯДОЧИТЬ ПО`/`ORDER BY` SHALL accept supported expressions as well as field
+paths and aliases. For physical expressions it SHALL emit the expression with
+written key order and `ВОЗР`/`УБЫВ` direction. Joined, grouped and union branches
+requiring projected keys SHALL use their unprojected-field diagnostic for
+expression keys. `ИТОГИ` SHALL project expression keys as hidden columns for
+wrapper ordering. Type ordering follows encoding: undefined, primitives,
+references by table number.
 
 #### Scenario: Conditional ordering
 - **WHEN** `… УПОРЯДОЧИТЬ ПО ВЫБОР КОГДА Цена > 10 ТОГДА 0 ИНАЧЕ 1 КОНЕЦ, Имя`
@@ -2376,19 +2327,19 @@ not match, as on the platform.
 - **THEN** generated SQL is `(NOT (… BETWEEN … AND …))`
 
 ### Requirement: Compile hierarchy membership
-The compiler SHALL accept `<поле> [НЕ] В ИЕРАРХИИ (<список> | <запрос>)` /
-`<field> [NOT] IN HIERARCHY (…)` wherever `В` is accepted. The predicate
-SHALL be true when the value equals one of the seeds or descends from one
-through the catalog's `_ParentIDRRef` chain, and `НЕ` SHALL negate it.
-The descent SHALL be rendered as one recursive CTE per predicate, defined
-at statement level — `WITH RECURSIVE` on PostgreSQL, `WITH` on SQL Server
-— and tested with `EXISTS`, so a `NULL` seed cannot swallow the result. A
-target catalog without a live parent column SHALL degenerate to plain
-membership. The tested value SHALL be a field referencing exactly one
-catalog, otherwise an `UnsupportedFeature` diagnostic; seeds SHALL be a
-nested query or constants, and a field among them SHALL be an
-`UnsupportedFeature` diagnostic. A statement that defines a temporary
-table SHALL refuse the predicate.
+`<поле> [НЕ] В ИЕРАРХИИ (<список> | <запрос>)` / `<field> [NOT] IN HIERARCHY (…)`
+SHALL work wherever `В` is accepted. Membership includes seeds and descendants
+through `_ParentIDRRef`; `НЕ` negates it. A catalog without a live parent column
+uses plain membership. The tested field SHALL reference exactly one catalog; seeds
+must be constants or a subquery. Other targets or field seeds yield
+`UnsupportedFeature`. Statements defining temporary tables SHALL refuse the
+predicate.
+
+#### Scenario: Recursive hierarchy descent
+- **WHEN** a membership predicate needs descendants
+- **THEN** emit one statement-level recursive CTE per predicate, `WITH RECURSIVE`
+  on PostgreSQL or `WITH` on SQL Server, tested via `EXISTS` so a `NULL` seed
+  cannot swallow the result
 
 #### Scenario: Folder subtree
 - **WHEN** `ГДЕ Т.Ссылка В ИЕРАРХИИ (ВЫБРАТЬ Г.Ссылка ИЗ Справочник.Товары КАК Г ГДЕ Г.Наименование = "Мебель")`
@@ -2409,20 +2360,20 @@ table SHALL refuse the predicate.
 - **THEN** the predicate is plain membership in the seeds
 
 ### Requirement: Compile the scalar string and arithmetic functions
-The compiler SHALL accept `ПОДСТРОКА(x, n, m)`, `ДлинаСтроки(x)`,
-`СокрЛП(x)`, `СокрЛ(x)`, `СокрП(x)`, `ВРег(x)`, `НРег(x)`, `Лев(x, n)`,
-`Прав(x, n)`, `СтрНайти(x, s)`, `СтрЗаменить(x, s, r)`, `Окр(x[, n])`,
-`Цел(x)`, `Sqrt`, `Exp`, `Log`, `Log10`, `Pow`, `Cos`, `Sin`, `Tan`,
-`ACos`, `ASin`, and `ATan`, with their English spellings, and SHALL
-render each per dialect. String functions SHALL return a string and the
-others a number. An argument of the wrong kind SHALL be a `Syntax`
-diagnostic, `NULL` and unclassified values passing. The arity SHALL be
-checked at parse time. PostgreSQL renderings SHALL stay within the targeted
-minimum server,
-and a character column of the 1C extension types SHALL be cast to `text`
-before the call. `Log` SHALL be the natural logarithm, `Log10` the
-decimal one, `Окр` SHALL round half away from zero and accept a negative
-scale, and `Цел` SHALL truncate toward zero, as measured on the platform.
+The compiler SHALL translate supported string and numeric functions per dialect,
+check arity at parse time and report `Syntax` for wrong argument kinds while
+accepting `NULL` and unclassified values. String functions return string and
+others number. PostgreSQL SQL SHALL fit the minimum server version and cast 1C
+extension character columns to `text` before the call.
+
+#### Scenario: Scalar function repertoire
+- **WHEN** an SDBL expression calls a supported function
+- **THEN** accept `ПОДСТРОКА(x, n, m)`, `ДлинаСтроки(x)`, `СокрЛП(x)`, `СокрЛ(x)`,
+  `СокрП(x)`, `ВРег(x)`, `НРег(x)`, `Лев(x, n)`, `Прав(x, n)`, `СтрНайти(x, s)`,
+  `СтрЗаменить(x, s, r)`, `Окр(x[, n])`, `Цел(x)`, `Sqrt`, `Exp`, `Log`, `Log10`,
+  `Pow`, `Cos`, `Sin`, `Tan`, `ACos`, `ASin` and `ATan` and their English
+  spellings. `Log` is natural and `Log10` decimal. `Окр` rounds half away from
+  zero including negative scales; `Цел` truncates toward zero.
 
 #### Scenario: String functions
 - **WHEN** `ПОДСТРОКА(Т.Наименование, 2, 3)`, `Лев(Т.Наименование, 3)`,
@@ -2489,16 +2440,16 @@ answers one row per period. `Регистратор` and `Запись` SHALL be
 
 ### Requirement: Compile the balance-and-turnovers table
 `РегистрНакопления.X.ОстаткиИОбороты(Начало, Конец, Периодичность,
-МетодДополненияПериодов, Условие)` SHALL compile for a balance register
-and SHALL expose, per resource, `НачальныйОстаток`, `Приход`, `Расход`,
-`Оборот` and `КонечныйОстаток` beside the register's dimensions. The
-opening balance SHALL be the signed movement before `Начало`, the
-receipts and expenses the movements of `[Начало, Конец)` split by record
-kind, the turnover their difference, and the closing balance the sum of
-the opening balance and the turnover. The five columns SHALL be summed
-over the dimensions the statement never reads, like every register
-table. A turnover-only register SHALL be refused. The periodicity and
-the period completion method SHALL be `UnsupportedFeature` diagnostics.
+МетодДополненияПериодов, Условие)` SHALL expose dimensions and per-resource
+`НачальныйОстаток`, `Приход`, `Расход`, `Оборот` and `КонечныйОстаток` for balance
+registers. Sum all five across unread dimensions. Turnover-only registers SHALL be
+refused; periodicity and period completion method yield `UnsupportedFeature`.
+
+#### Scenario: Opening and closing balance
+- **WHEN** a balance-and-turnovers read specifies a period
+- **THEN** opening is signed movement before `Начало`. Receipts and expenses split
+  `[Начало, Конец)` movements by record kind; turnover is their difference and
+  closing is opening plus turnover.
 
 #### Scenario: Whole register
 - **WHEN** `ВЫБРАТЬ О.Товар, О.КоличествоПриход, О.КоличествоКонечныйОстаток ИЗ РегистрНакопления.Продажи.ОстаткиИОбороты КАК О`
@@ -2536,15 +2487,12 @@ platform.
   its own row
 
 ### Requirement: Walk reference paths of any depth
-A field path SHALL dereference any number of single-target references,
-joining each hop's target to the alias the previous hop produced and
-reading the last segment from the table the walk ended on. Identical hops
-of one branch SHALL share one join. The path SHALL work wherever a
-one-hop path does: projections, `ГДЕ`, `СГРУППИРОВАТЬ ПО` and
-`УПОРЯДОЧИТЬ ПО`. A path that continues through a composite reference
-SHALL be an `UnsupportedFeature` diagnostic naming that field, because
-such a reference selects its value by type and has no single table to
-continue from.
+A field path SHALL follow any number of single-target references, joining each
+target to the preceding alias and reading the last segment from the final table.
+Identical hops within a branch share one join. Paths work in projections, `ГДЕ`,
+`СГРУППИРОВАТЬ ПО` and `УПОРЯДОЧИТЬ ПО` wherever one hop works. Continuation
+through a composite reference SHALL give `UnsupportedFeature` naming the field
+because no single table determines the next hop.
 
 #### Scenario: Two hops
 - **WHEN** `ВЫБРАТЬ Т.Поставщик.Родитель.Наименование ИЗ Справочник.Товары КАК Т`
@@ -2581,20 +2529,13 @@ and its `ВЫРАЗИТЬ` advice unchanged.
   the others answer `NULL`
 
 ### Requirement: Keep a recorded corpus of real queries
-The repository SHALL carry the query texts of a real 1C configuration
-together with the result the compiler produces for each, and a metadata
-fixture of that configuration pruned to the objects those queries reach.
-A test SHALL recompile every query against the fixture and compare the
-result with the recorded one, failing on any difference, and SHALL assert
-the number of queries that compile.
-
-Only text the lexer and parser accept as a query SHALL be recorded, so
-that interface captions beginning with a query keyword stay out of the
-corpus. Each recorded entry SHALL carry the values its parameters take, so
-a query is compiled against a value of the type its use requires rather
-than against an untyped `NULL`. An entry whose metadata the pruned fixture
-does not carry SHALL be recorded as such, and the asserted count SHALL
-cover the applicable entries only.
+The repository SHALL retain real 1C query texts, recorded compiler results, typed
+parameter values and a configuration fixture pruned to reachable objects. Only
+lexer- and parser-accepted queries qualify, excluding captions beginning with a
+query keyword. Tests SHALL recompile every entry with its typed parameters rather
+than untyped `NULL`, fail on any difference and assert the applicable compile
+count. Entries missing required fixture metadata SHALL be marked and excluded from
+that count.
 
 #### Scenario: Unchanged compiler
 - **WHEN** the corpus test runs against an unchanged compiler
@@ -2648,15 +2589,11 @@ bit on SQL Server.
   reference is empty
 
 ### Requirement: Resolve the predefined-data name
-`ИмяПредопределенныхДанных` / `PredefinedDataName` SHALL resolve to the
-symbolic name of the predefined item a row is, taken from the predefined
-values of the owning object, and to an empty string for a row that is not
-predefined, because the platform derives the name from the stored
-`PredefinedID` rather than storing it. It SHALL answer in a projection, a
-predicate, a grouping key and an ordering key, SHALL carry the string
-column kind, and SHALL be refused on an object without a `PredefinedID`
-column. Through a reference it SHALL answer from the joined table and
-stay `NULL` where the reference matched no row.
+`ИмяПредопределенныхДанных`/`PredefinedDataName` SHALL derive the symbolic string
+name from the owner’s predefined values and stored `PredefinedID`, yielding an
+empty string for ordinary rows. It SHALL work in projections, predicates, grouping
+and ordering and be refused without a `PredefinedID` column. Through a reference
+it SHALL read the joined table and remain `NULL` when no row matches.
 
 #### Scenario: Predefined items of a catalog
 - **WHEN** `ВЫБРАТЬ Т.ИмяПредопределенныхДанных ИЗ Справочник.Товары КАК Т`
@@ -2762,16 +2699,11 @@ projection SHALL keep failing with `UnsupportedFeature`.
 - **THEN** compilation fails, because a section is a table and not a value
 
 ### Requirement: Carry a unique identifier in a composite value
-A value whose branches differ in type and include a unique identifier or
-raw bytes SHALL compile, spreading the identifier over a member `_U` and
-the bytes over a member `_B` of the composite value. The type tag of such
-a branch SHALL be the `Null` tag, which is what the platform answers for
-`ТИПЗНАЧЕНИЯ` of such a value. Branches of other types SHALL write the
-zero of those members, as they do for every other member.
-
-The layout is an extension of what 1C stores: the platform keeps a
-composite value over `_TYPE/_L/_N/_T/_S/_RTRef/_RRRef` and has no binary
-member, because such a value never reaches a table.
+Mixed-type branches containing UUIDs or raw bytes SHALL compile using composite
+members `_U` and `_B` respectively. Such branches carry the `Null` type tag,
+matching `ТИПЗНАЧЕНИЯ`; other branches write typed zeroes to those members. This
+extends the platform’s stored `_TYPE/_L/_N/_T/_S/_RTRef/_RRRef` layout for
+transient query values; the platform has no stored binary member.
 
 #### Scenario: Identifier beside a reference
 - **WHEN** `ВЫБОР КОГДА Т.Цена > 5 ТОГДА УНИКАЛЬНЫЙИДЕНТИФИКАТОР(Т.Ссылка)
@@ -2790,14 +2722,10 @@ member, because such a value never reaches a table.
   answers
 
 ### Requirement: Test a tabular-section column in a predicate
-A comparison MAY name a column of a tabular section of one of the
-statement's sources as `<источник>.<Состав>.<Поле>`. It SHALL compile into
-an `EXISTS` over the section correlated with the owner row, because that
-is what the platform answers: a row of the owner appears once when any of
-its section rows satisfies the comparison, never once per matching row.
-
-The path SHALL remain refused outside a comparison — in a projection, a
-grouping key or an ordering key — where existence is not its meaning.
+Comparisons MAY use `<источник>.<Состав>.<Поле>` for a source’s tabular section
+column. They SHALL compile as `EXISTS` correlated with the owner, returning the
+owner once if any section row satisfies the comparison. Outside comparisons,
+including projections, grouping and ordering, the path SHALL remain unsupported.
 
 #### Scenario: Owner with several matching rows
 - **WHEN** `ВЫБРАТЬ Д.Номер ИЗ Документ.Продажа КАК Д ГДЕ
@@ -2818,15 +2746,11 @@ grouping key or an ordering key — where existence is not its meaning.
   the owner row
 
 ### Requirement: Present a ВЫБОР whose branches differ in type
-`ПРЕДСТАВЛЕНИЕ` of a `ВЫБОР` SHALL present each branch on its own and
-answer one string column: a string branch answers itself, a reference
-branch answers the presentation the application's plan builds, and a
-`NULL` branch answers `NULL`. The branches SHALL NOT be required to share
-one kind, because the platform answers such a `ВЫБОР` branch by branch.
-
-A branch that can only be answered by the deferred protocol — a reference
-expression that is not a field — SHALL fail with `UnsupportedFeature`,
-since a column is either deferred as a whole or built from a plan.
+`ПРЕДСТАВЛЕНИЕ` of `ВЫБОР` SHALL present each branch independently in one string
+column, allowing mixed kinds. A string yields itself, a reference yields the
+application plan’s presentation and `NULL` yields `NULL`. A non-field reference
+expression requiring deferred presentation SHALL give `UnsupportedFeature` because
+deferral applies to a whole column.
 
 #### Scenario: String beside a reference
 - **WHEN** `ПРЕДСТАВЛЕНИЕ(ВЫБОР КОГДА Т.Цена > 5 ТОГДА "нет" ИНАЧЕ
@@ -2907,17 +2831,17 @@ another way SHALL keep its diagnostic.
 - **THEN** compilation fails, naming the column
 
 ### Requirement: Compile system enumeration values
-`ЗНАЧЕНИЕ`/`VALUE` SHALL accept a two-segment path naming a system
-enumeration and one of its values, bilingually, and SHALL compile it to
-the number the platform stores for that value: `ВидДвиженияНакопления`
-(`AccumulationRecordType`) with `Приход`/`Receipt` 0 and
-`Расход`/`Expense` 1; `ВидДвиженияБухгалтерии` (`AccountingRecordType`)
-with `Дебет`/`Debit` 0 and `Кредит`/`Credit` 1; `ВидСчета`
-(`AccountType`) with `Активный`/`Active` 0, `Пассивный`/`Passive` 1 and
-`АктивноПассивный`/`ActivePassive` 2. The expression SHALL be accepted
-wherever a numeric literal is, including the conditions of virtual
-tables, and an unknown enumeration or value SHALL be a `Syntax`
-diagnostic naming it.
+`ЗНАЧЕНИЕ`/`VALUE` SHALL accept bilingual two-part system enumeration paths
+wherever a numeric literal is allowed, including virtual-table conditions. Unknown
+types or values SHALL give `Syntax` naming them.
+
+#### Scenario: Stored system enumeration values
+- **WHEN** a supported type and member are selected
+- **THEN** `ВидДвиженияНакопления`/`AccumulationRecordType` maps
+  `Приход`/`Receipt` to 0 and `Расход`/`Expense` to 1;
+  `ВидДвиженияБухгалтерии`/`AccountingRecordType` maps `Дебет`/`Debit` to 0 and
+  `Кредит`/`Credit` to 1; `ВидСчета`/`AccountType` maps `Активный`/`Active`,
+  `Пассивный`/`Passive` and `АктивноПассивный`/`ActivePassive` to 0, 1 and 2.
 
 #### Scenario: Movement kind in a predicate
 - **WHEN** `ГДЕ Т.ВидДвижения = ЗНАЧЕНИЕ(ВидДвиженияНакопления.Расход)` is compiled
@@ -3007,17 +2931,19 @@ parameter is not supported.
 - **THEN** compilation fails with `UnsupportedFeature` at `&ТаблицаТоваров`
 
 ### Requirement: Split by the fields the statement reads under Auto
-Under the `Авто`/`Auto` periodicity, `Обороты` and `ОстаткиИОбороты`
-SHALL expose `Период` (the record period), `ПериодСекунда`, `ПериодМинута`,
-`ПериодЧас`, `ПериодДень`, `ПериодНеделя`, `ПериодДекада`, `ПериодМесяц`,
-`ПериодКвартал`, `ПериодПолугодие`, `ПериодГод` (`SecondPeriod` …
-`YearPeriod`: the beginning of that period of the record), `Регистратор`
-and `НомерСтроки`, and SHALL treat them as dimensions of the relation:
-the ones the statement reads split the rows, the others are summed away
-like an unread dimension. `ОстаткиИОбороты` SHALL refuse its balance
-columns with an `UnsupportedFeature` diagnostic when the statement reads
-one of these split fields, and SHALL answer them otherwise; a period
-completion method SHALL be accepted with `Авто`.
+`Авто`/`Auto` periodicity on `Обороты` and `ОстаткиИОбороты` SHALL expose record
+period, calendar period starts, recorder and line number as dimensions. Fields
+read split rows; unread fields are summed away. `ОстаткиИОбороты` SHALL refuse
+balance columns with `UnsupportedFeature` when a split field is read and return
+them otherwise. `Авто` accepts a period completion method.
+
+#### Scenario: Auto split field names
+- **WHEN** periodicity is `Авто`
+- **THEN** `Период` gives the record period. `ПериодСекунда`, `ПериодМинута`,
+  `ПериодЧас`, `ПериодДень`, `ПериодНеделя`, `ПериодДекада`, `ПериодМесяц`,
+  `ПериодКвартал`, `ПериодПолугодие` and `ПериодГод` (`SecondPeriod` …
+  `YearPeriod`) give period starts. `Регистратор` and `НомерСтроки` expose the
+  recorder and line number.
 
 #### Scenario: Turnovers by month and recorder
 - **WHEN** `ВЫБРАТЬ О.ПериодМесяц, О.Регистратор, О.СуммаОборот ИЗ РегистрНакопления.Продажи.Обороты(&Н, &К, Авто, ) КАК О` is compiled
@@ -3033,14 +2959,11 @@ completion method SHALL be accepted with `Авто`.
 - **THEN** compilation fails with an `UnsupportedFeature` diagnostic
 
 ### Requirement: Compile tuple membership tests
-`(<expression>, <expression>, …) [НЕ] В (<query>)` SHALL compile when
-the subquery projects one column per tuple item of a compatible kind:
-the test SHALL render as `EXISTS` over the subquery with an equality per
-column, `NOT EXISTS` when negated, on both dialects, and SHALL be
-accepted wherever a predicate is, including the condition of a virtual
-table. A tuple anywhere else, a column count that differs from the
-tuple, an incompatible column, or a reference of several types on either
-side SHALL be an `UnsupportedFeature` diagnostic.
+`(<expression>, <expression>, …) [НЕ] В (<query>)` SHALL accept one compatible
+subquery column per expression and render `EXISTS` with one equality per column,
+or `NOT EXISTS` for negation, on both dialects wherever predicates work, including
+virtual-table conditions. Other tuple uses, count or kind mismatches and
+multi-type references on either side SHALL yield `UnsupportedFeature`.
 
 #### Scenario: Pair in a slice condition
 - **WHEN** `РегистрСведений.Цены.СрезПоследних(&Дата, (Номенклатура, Характеристика) В (ВЫБРАТЬ С.Номенклатура, С.Характеристика ИЗ Документ.Заказ.Товары КАК С ГДЕ С.Ссылка = &Заказ))` is compiled
@@ -3051,14 +2974,12 @@ side SHALL be an `UnsupportedFeature` diagnostic.
 - **THEN** compilation fails with an `UnsupportedFeature` diagnostic
 
 ### Requirement: Expose accounting-register main-table fields
-The main table `РегистрБухгалтерии.<Имя>` SHALL expose `СчетДт`/`СчетКт`
-(`AccountDr`/`AccountCr`) for a register with correspondence and `Счет`
-(`Account`) without it, every balance dimension and resource under its
-own name, every non-balance dimension and resource as `<Имя>Дт`/`<Имя>Кт`
-(`<Name>Dr`/`<Name>Cr`), the attributes, and the standard fields `Период`,
-`Регистратор`, `НомерСтроки`, `Активность`. The names come from Config
-purposes and the physical side suffix of the column, never guessed from
-a column's data.
+`РегистрБухгалтерии.<Имя>` SHALL expose `СчетДт`/`СчетКт`
+(`AccountDr`/`AccountCr`) with correspondence or `Счет` (`Account`) without it,
+balance dimensions/resources by name, non-balance ones as `<Имя>Дт`/`<Имя>Кт`
+(`<Name>Dr`/`<Name>Cr`), attributes and `Период`, `Регистратор`, `НомерСтроки`,
+`Активность`. Names SHALL derive from Config purposes and physical side suffixes
+independently of column data.
 
 #### Scenario: Debit account
 - **WHEN** `ВЫБРАТЬ Т.СчетДт, Т.Сумма, Т.СуммаВалДт ИЗ РегистрБухгалтерии.Управленческий КАК Т`
@@ -3094,24 +3015,23 @@ calculation types SHALL stay refused until their resources are measured.
   `_PredefinedID` equal to the stable identifier of `ПрочиеРасходы`
 
 ### Requirement: Compile accounting turnovers
-`РегистрБухгалтерии.<Имя>.Обороты(Начало, Конец, Периодичность,
-УсловиеСчета, Субконто, Условие, УсловиеКорСчета, КорСубконто)` of a
-register with correspondence — or `Обороты(Начало, Конец, Периодичность,
-УсловиеСчета, Условие, УсловиеКорСчета)` when the register keeps no
-extra dimensions, the platform omitting the `Субконто` arguments then
-(measured on the UNF configuration) — SHALL answer, per account (`Счет`), the
-dimensions in use and the calendar period when a periodicity is given,
-`<Ресурс>Оборот` (debit minus credit), `<Ресурс>ОборотДт` and
-`<Ресурс>ОборотКт`, computed from the active records of `[Начало,
-Конец)` folded into a debit row and a credit row each; a non-balance
-dimension or resource SHALL be read from the side's own column under its
-side-less name. Unread dimensions SHALL be summed away like every
-register table. `УсловиеСчета` SHALL be a predicate on `Счет`, the
-side's account; `Условие` SHALL be a predicate on the side's view of the
-record. The extra-dimension list, the balanced-account arguments, the
-`Авто` periodicity and a register without correspondence SHALL be
-`UnsupportedFeature` diagnostics naming what is missing; `Регистратор`
-and `Запись` SHALL split the rows like the accumulation table does.
+For a corresponding accounting register, Обороты SHALL fold each active record in
+`[Начало, Конец)` into debit and credit rows and group by `Счет`, used dimensions
+and the calendar period if specified. It SHALL expose `<Ресурс>Оборот` (debit
+minus credit), `<Ресурс>ОборотДт` and `<Ресурс>ОборотКт.` Each side reads its
+non-balance dimensions/resources by side-less name from its own columns. Unread
+dimensions are summed away.
+
+#### Scenario: Accounting turnover arguments
+- **WHEN** the compiler binds `РегистрБухгалтерии.<Имя>.Обороты(Начало, Конец,
+  Периодичность, УсловиеСчета, Субконто, Условие, УсловиеКорСчета, КорСубконто)`
+- **THEN** a register without extra dimensions omits both `Субконто` slots, as
+  measured on UNF: `Обороты(Начало, Конец, Периодичность, УсловиеСчета, Условие,
+  УсловиеКорСчета)`. `УсловиеСчета` filters the side’s account `Счет`; `Условие`
+  sees its view of the record. Extra-dimension lists, balanced-account arguments,
+  `Авто` and noncorresponding registers give `UnsupportedFeature` naming the
+  unsupported construct. `Регистратор` and `Запись` split as in accumulation
+  tables.
 
 #### Scenario: Turnovers by account and organization
 - **WHEN** `ВЫБРАТЬ О.Счет, О.Организация, О.СуммаОборотДт ИЗ РегистрБухгалтерии.Управленческий.Обороты(&Н, &К, , Счет = &Счет) КАК О`
@@ -3135,16 +3055,12 @@ and `Запись` SHALL split the rows like the accumulation table does.
 - **THEN** compilation fails with an `UnsupportedFeature` diagnostic
 
 ### Requirement: Compile accounting balances
-`РегистрБухгалтерии.<Имя>.Остатки(Период, УсловиеСчета, [Субконто],
-Условие)` of a register with correspondence SHALL answer, per account
-and dimensions in use, `<Ресурс>Остаток` — the debit rows minus the
-credit rows of the active records before `Период` (all records when it
-is omitted) — and `<Ресурс>ОстатокДт`/`<Ресурс>ОстатокКт` as the
-positive part and the negated negative part of that balance at the grain
-the statement reads, computed after unread dimensions are summed away,
-and SHALL drop combinations whose every balance is zero. The
-`Субконто` argument SHALL be absent for a register without extra
-dimensions.
+`РегистрБухгалтерии.<Имя>.Остатки(Период, УсловиеСчета, [Субконто], Условие)` on a
+corresponding register SHALL return `<Ресурс>Остаток` per account and used
+dimensions: active debit minus credit before `Период`, or all active records if
+omitted. After summing away unread dimensions, `<Ресурс>ОстатокДт` is its positive
+part and `<Ресурс>ОстатокКт` its negated negative part. Drop all-zero groups; omit
+`Субконто` for registers without extra dimensions.
 
 #### Scenario: Balance parts after pruning
 - **WHEN** `ВЫБРАТЬ О.Счет, О.СуммаОстатокДт ИЗ РегистрБухгалтерии.Управленческий.Остатки(&Д) КАК О`
@@ -3157,17 +3073,19 @@ dimensions.
 - **THEN** the combination is absent from the result
 
 ### Requirement: Compile accounting balances and turnovers
-`РегистрБухгалтерии.<Имя>.ОстаткиИОбороты(Начало, Конец, Периодичность,
-МетодДополненияПериодов, УсловиеСчета, [Субконто], Условие)` SHALL
-answer, per account and dimensions in use, `<Ресурс>НачальныйОстаток`
-(the balance of the records before `Начало`), `<Ресурс>Оборот`,
-`<Ресурс>ОборотДт`, `<Ресурс>ОборотКт` of `[Начало, Конец)`, and
-`<Ресурс>КонечныйОстаток`, with the debit and credit parts of both
-balances derived at the grain read. A calendar or record periodicity
-SHALL split the rows and refuse the balance columns; `Авто` SHALL expose
-the split fields as dimensions and refuse the balance columns only when
-one of them is read; the completion method follows the accumulation
-table's rules.
+`РегистрБухгалтерии.<Имя>.ОстаткиИОбороты` SHALL return opening balance before
+`Начало`, net/debit/credit turnover over `[Начало, Конец)` and closing balance per
+account and used dimensions. Derive debit/credit parts of both balances at the
+grain read. Calendar or record periodicity splits rows and refuses balances;
+`Авто` exposes split dimensions and refuses balances only if read. Completion
+follows accumulation-table rules.
+
+#### Scenario: Accounting balance-and-turnovers signature
+- **WHEN** the caller reads `РегистрБухгалтерии.<Имя>.ОстаткиИОбороты(Начало,
+  Конец, Периодичность, МетодДополненияПериодов, УсловиеСчета, [Субконто],
+  Условие)`
+- **THEN** each resource exposes `<Ресурс>НачальныйОстаток`, `<Ресурс>Оборот`,
+  `<Ресурс>ОборотДт`, `<Ресурс>ОборотКт` and `<Ресурс>КонечныйОстаток`
 
 #### Scenario: Balances by account
 - **WHEN** `ВЫБРАТЬ О.Счет, О.СуммаНачальныйОстаток, О.СуммаКонечныйОстатокКт ИЗ РегистрБухгалтерии.Управленческий.ОстаткиИОбороты(&Н, &К, , , Счет = &Счет) КАК О`
@@ -3183,15 +3101,11 @@ table's rules.
   well fails with an `UnsupportedFeature` diagnostic
 
 ### Requirement: Dereference in virtual-table conditions
-A reference path in the condition or the account condition of
-`Остатки`, `Обороты` or `ОстаткиИОбороты` of an accumulation or an
-accounting register SHALL compile: the target table is joined to the
-relation the condition filters with the `LEFT JOIN` and type guard an
-ordinary query renders, on the alias of that relation — each side's
-branch of a folded accounting table on its own account, the totals and
-the movement branch of an accumulation balance on their own base — and
-the predicate reads the joined column. A dereference in the access
-restriction of such a table SHALL be rendered the same way.
+Reference paths in conditions, account conditions and access restrictions of
+accumulation or accounting `Остатки`, `Обороты` and `ОстаткиИОбороты` SHALL use
+ordinary type-guarded LEFT JOINs from the filtered relation’s alias and read the
+joined column. Each folded accounting branch joins from its own account;
+accumulation balance totals and movement branches join from their own bases.
 
 #### Scenario: Account condition through the account's kind
 - **WHEN** `РегистрБухгалтерии.Управленческий.Обороты(&Н, &К, , Счет.Вид = ЗНАЧЕНИЕ(ВидСчета.Активный))` is compiled
@@ -3205,21 +3119,21 @@ restriction of such a table SHALL be rendered the same way.
   catalog on their own alias
 
 ### Requirement: Running balances of a split table
-On PostgreSQL and SQL Server 2012 and newer, `ОстаткиИОбороты` of an
-accumulation or an accounting register split by a calendar period, the
-recorder, the record, or — under `Авто` — by the split fields the
-statement reads, SHALL answer its balance columns as running sums: the
-active movements before `Конец` are bucketed by the grain, the
-movements before `Начало` forming one bucket that sorts first and is
-dropped after the window; `НачальныйОстаток` is the sum of the buckets
-before the current one, `КонечныйОстаток` the sum up to it, partitioned
-by the dimensions; the debit and credit parts of an accounting balance
-are derived from those sums. Under `Авто` the grain SHALL be the record
-when `НомерСтроки` is read, the recorder when `Регистратор` or `Период`
-is read, otherwise the finest calendar level read; a statement reading
-no balance column SHALL keep the relation without windows. On SQL
-Server 2008 the balance columns of a split table SHALL be refused with
-an `UnsupportedFeature` diagnostic naming the server.
+On PostgreSQL and SQL Server 2012+, split accumulation or accounting
+`ОстаткиИОбороты` SHALL compute opening and closing balances as running sums
+partitioned by dimensions, including accounting debit/credit parts derived from
+those sums. Splits include calendar period, recorder, record and read `Авто`
+fields. A query reading no balances keeps the relation without windows. SQL Server
+2008 SHALL refuse split balance columns with `UnsupportedFeature` naming the
+server.
+
+#### Scenario: Running-sum buckets
+- **WHEN** the split table computes balances
+- **THEN** bucket active movements before `Конец` by grain. Movements before
+  `Начало` form a first bucket dropped after the window. `НачальныйОстаток` sums
+  preceding buckets; `КонечныйОстаток` includes the current one. Under `Авто`,
+  `НомерСтроки` selects record grain; otherwise `Регистратор` or `Период` selects
+  recorder grain; otherwise use the finest calendar level read.
 
 #### Scenario: Balances by recorder
 - **WHEN** `ВЫБРАТЬ О.Регистратор, О.КоличествоНачальныйОстаток, О.КоличествоКонечныйОстаток ИЗ РегистрНакопления.Остатки.ОстаткиИОбороты(&Н, &К, Авто, , ) КАК О`
@@ -3250,18 +3164,18 @@ types) and `Значение` (a value of several types).
   `_Correspond` of the register's `_AccRgED` table
 
 ### Requirement: Extra dimensions of the aggregating tables
-`Остатки`, `Обороты` and `ОстаткиИОбороты` of an accounting register
-SHALL expose `Субконто<k>` (`ExtDimension<k>`) and `ВидСубконто<k>`
-(`ExtDimensionType<k>`) for `k` up to the register's level count, read
-from the side's inline columns (`_ValueDt<k>_*`/`_KindDt<k>RRef` on the
-debit side, `Ct` on the credit side) under one name, as dimensions
-summed away when unread; `Условие` SHALL see them. Without the
-`Субконто` argument the positions are the account's own order. With
-the argument — one kind or a parenthesized list of kinds, each
-`ЗНАЧЕНИЕ(ПланВидовХарактеристик.…)` or a parameter bound to a
-reference — `Субконто<j>` SHALL take the value of whichever level
-carries the `j`-th listed kind, and records whose account lacks a listed
-kind SHALL be excluded.
+Accounting `Остатки`, `Обороты` and `ОстаткиИОбороты` SHALL expose
+side-independent `Субконто<k>`/`ExtDimension<k>` and
+`ВидСубконто<k>`/`ExtDimensionType<k>` through the register’s level count. Read
+debit `_ValueDt<k>_*` and `_KindDt<k>RRef` or corresponding `Ct` columns.
+`Условие` sees these dimensions and aggregation sums away unread ones. Without
+`Субконто`, positions follow the account’s own order.
+
+#### Scenario: Remapping extra-dimension positions
+- **WHEN** `Субконто` specifies one kind or a parenthesized list, each a
+  `ЗНАЧЕНИЕ(ПланВидовХарактеристик.…)` or reference-bound parameter
+- **THEN** `Субконто<j>` takes the value of the level carrying the `j`-th kind.
+  Exclude records whose account lacks any listed kind.
 
 #### Scenario: Positional extra dimensions
 - **WHEN** `ВЫБРАТЬ О.Счет, О.Субконто1, О.СуммаОстаток ИЗ РегистрБухгалтерии.Хозрасчетный.Остатки(&Д, Счет = &Счет) КАК О` is compiled
@@ -3279,18 +3193,19 @@ kind SHALL be excluded.
 - **THEN** the extra dimensions are summed away like any dimension
 
 ### Requirement: Compile debit-credit turnovers
-`РегистрБухгалтерии.<Имя>.ОборотыДтКт(Начало, Конец, Периодичность,
-УсловиеСчетаДт, СубконтоДт, УсловиеСчетаКт, СубконтоКт, Условие)` — the
-`Субконто` arguments absent for a register without extra dimensions —
-SHALL answer one row per `СчетДт`/`СчетКт` pair, the balance
-dimensions, the `Дт`/`Кт` sides of the non-balance dimensions,
-`СубконтоДт<k>`/`ВидСубконтоДт<k>`/`СубконтоКт<k>`/`ВидСубконтоКт<k>` in
-use and the split of the periodicity, over the active records of
-`[Начало, Конец)`, with `<Ресурс>Оборот` per balance resource and
-`<Ресурс>ОборотДт`/`<Ресурс>ОборотКт` per non-balance one, unread
-dimensions summed away. A listed kind of one side SHALL map that side's
-`Субконто<j>` and exclude the records whose account on that side lacks
-it. The conditions SHALL see the record's own fields.
+ОборотыДтКт SHALL group active `[Начало, Конец)` records by `СчетДт`/`СчетКт`,
+balance dimensions, `Дт`/`Кт` sides of non-balance dimensions, used side-specific
+extra dimensions/types and periodicity split, summing away unread dimensions.
+Balance resources expose `<Ресурс>Оборот`; non-balance resources expose
+`<Ресурс>ОборотДт`/`<Ресурс>ОборотКт`. Conditions see the record’s own fields.
+
+#### Scenario: Debit-credit turnover arguments and kinds
+- **WHEN** the caller uses `РегистрБухгалтерии.<Имя>.ОборотыДтКт(Начало, Конец,
+  Периодичность, УсловиеСчетаДт, СубконтоДт, УсловиеСчетаКт, СубконтоКт, Условие)`
+- **THEN** omit `Субконто` slots without extra dimensions.
+  `СубконтоДт<k>`/`ВидСубконтоДт<k>` and `СубконтоКт<k>`/`ВидСубконтоКт<k>` expose
+  the used levels. Each listed kind maps its side’s `Субконто<j>` and excludes
+  records where that side’s account lacks it.
 
 #### Scenario: Correspondence with extra dimensions
 - **WHEN** `ВЫБРАТЬ О.СчетДт, О.СчетКт, О.СубконтоДт1, О.СуммаОборот ИЗ РегистрБухгалтерии.Хозрасчетный.ОборотыДтКт(&Н, &К, , СчетДт В (&Счета), , , , Организация = &Орг) КАК О`
@@ -3364,16 +3279,13 @@ truncated to the provider's limit or suffixed for uniqueness.
   truncated label the nested SELECT emitted
 
 ### Requirement: Correspondence of accounting turnovers
-`РегистрБухгалтерии.<Имя>.Обороты` SHALL expose `КорСчет`
-(`BalancedAccount`), `<Измерение>Кор` (`<Dimension>Balanced`) for each
-non-balance dimension and `КорСубконто<k>`/`ВидКорСубконто<k>`
-(`BalancedExtDimension<k>`/`BalancedExtDimensionType<k>`): for a debit
-row the credit side's values, for a credit row the debit side's. The
-`КорСубконто` argument SHALL list the kinds of the correspondence the
-way `Субконто` lists the account's, excluding the records whose other
-side lacks the kind. `УсловиеКорСчета` SHALL be compiled with the
-account condition and the condition, over the same names. An unread
-correspondence SHALL be summed away.
+`РегистрБухгалтерии.<Имя>.Обороты` SHALL expose `КорСчет`/`BalancedAccount`,
+`<Измерение>Кор`/`<Dimension>Balanced` for each non-balance dimension, and
+`КорСубконто<k>`/`ВидКорСубконто<k>`
+(`BalancedExtDimension<k>`/`BalancedExtDimensionType<k>`) from the opposite side.
+`КорСубконто` lists kinds as `Субконто` does for the account, excluding rows
+missing an opposite kind. `УсловиеКорСчета` compiles with the account and record
+conditions using those names. Unread correspondence is summed away.
 
 #### Scenario: Turnovers with the correspondent account
 - **WHEN** `ВЫБРАТЬ О.Счет, О.КорСчет, О.СуммаОборотДт ИЗ РегистрБухгалтерии.Хозрасчетный.Обороты(&Н, &К, , , , , НЕ КорСчет В (&Счета), ) КАК О`
@@ -3547,19 +3459,18 @@ an `UnsupportedFeature` diagnostic naming the full join.
 - **THEN** the diagnostic is `UnsupportedFeature`
 
 ### Requirement: Value table parameters as sources
-`ParameterValue::Table { columns, rows }` SHALL bind a value table whose
-columns are `ParameterColumn { name, kind }` with a declared kind: a
-string, a number, a boolean, a date, raw bytes, or a reference — to one
-object (a 16-byte identifier), to several objects or to none (the
-`RTRef ‖ RRRef` payload of a reference of several types). A source
-written `&Таблица [КАК Псевдоним]` — after `ИЗ` or a join keyword —
-SHALL read that table: the compiler SHALL inline its rows as a common
-table expression of the statement, `SELECT 1 AS "__row", CAST(<value>
-AS <type>) … UNION ALL SELECT 2, <values>, …`, the first row cast to the
-column types and an empty table as a single row of typed `NULL`s with
-`WHERE 1 = 0`, and the source SHALL read the CTE by name. Dates SHALL be
-rendered in the storage domain. In a statement with
-`ПОМЕСТИТЬ`/`ДОБАВИТЬ` the CTE SHALL travel with the table's definition.
+`ParameterValue::Table { columns, rows }` SHALL bind columns declared as
+`ParameterColumn { name, kind }` of string, number, boolean, date, bytes or
+reference kind. A single target uses a 16-byte identifier; several or no targets
+use runtime-typed `RTRef ‖ RRRef`. `ИЗ` or a join MAY read `&Таблица [КАК
+Псевдоним]` by its statement CTE name. Dates remain in storage domain; with
+`ПОМЕСТИТЬ`/`ДОБАВИТЬ` the CTE travels with the definition.
+
+#### Scenario: Inlining a value table
+- **WHEN** a statement reads bound table rows
+- **THEN** emit `SELECT 1 AS "__row", CAST(<value> AS <type>) … UNION ALL SELECT
+  2, <values>, …`, typing the first row. An empty table uses one row of typed
+  NULLs with `WHERE 1 = 0`.
 
 #### Scenario: Two rows joined to a catalog
 - **WHEN** `ВЫБРАТЬ Т.Код, П.Code ИЗ &Таблица КАК Т ВНУТРЕННЕЕ СОЕДИНЕНИЕ Справочник.X КАК П ПО П.Code = Т.Код`
@@ -3574,15 +3485,12 @@ rendered in the storage domain. In a statement with
   `WHERE 1 = 0`
 
 ### Requirement: Diagnostics of value table parameters
-A parameter read as a source that is unbound or not a table, a table
-with uneven rows, a value that does not fit its column's kind, a
-reference to an object outside the column's targets, a duplicate or
-empty column name, no columns, a column of kind `Null`, `Undefined`,
-`Type`, `Uuid` or `Unknown`, or a list or table inside a row SHALL be a
-`Parameter` diagnostic at the parameter token; a table used where a
-scalar is expected SHALL be a `Parameter` diagnostic as well. The
-unbound preparation pass SHALL not fail on such a source: it exposes the
-columns the statement names, of no kind.
+A table source SHALL give `Parameter` at the parameter token for unbound or
+non-table values, uneven rows, incompatible values, reference targets outside the
+declaration, duplicate/empty names, zero columns,
+`Null`/`Undefined`/`Type`/`Uuid`/`Unknown` columns or nested lists/tables in a
+row. A table used as a scalar SHALL also give `Parameter`. Unbound preparation
+SHALL allow the source and expose the statement’s named columns without kinds.
 
 #### Scenario: Uneven row
 - **WHEN** a row has two values for one column
@@ -3610,14 +3518,11 @@ diagnostic naming zero arguments.
 - **THEN** the first column is the row number
 
 ### Requirement: Dereferences of grouping keys
-In a statement with `СГРУППИРОВАТЬ ПО`, a projection or a scalar
-operand whose path extends a key written as a field path —
-`Сотрудник.Наименование` over the key `Сотрудник` — SHALL be accepted,
-and every column it reads SHALL be added to the `GROUP BY` list. An
-`УПОРЯДОЧИТЬ ПО` key of a grouped statement SHALL be accepted when it is
-a grouping key, a dereference of one (its columns joining the grouping)
-or an expression containing an aggregate; other unprojected fields SHALL
-stay an `UnsupportedFeature` diagnostic.
+`СГРУППИРОВАТЬ ПО` SHALL accept projected or scalar paths extending a field-path
+key, e.g. `Сотрудник.Наименование` for `Сотрудник`, and add every read column to
+`GROUP BY`. Grouped `УПОРЯДОЧИТЬ ПО` SHALL accept grouping keys, their
+dereferences (adding columns to grouping), and expressions containing an
+aggregate. Other unprojected fields SHALL give `UnsupportedFeature`.
 
 #### Scenario: Projected dereference
 - **WHEN** `ВЫБРАТЬ p.Орг, p.Орг.Код … СГРУППИРОВАТЬ ПО p.Орг` is compiled
@@ -3640,14 +3545,12 @@ position.
   descending
 
 ### Requirement: First records of the accounting records table
-`РегистрБухгалтерии.<Имя>.ДвиженияССубконто(Начало, Конец, Условие,
-Порядок, Первые)` SHALL keep the first `Первые` records — a number
-literal or a parameter bound to a number, rendered as `LIMIT` on
-PostgreSQL and `TOP (N)` on SQL Server — ordered by `Порядок`: record
-fields ascending, singly or as a tuple, or the record order (period,
-recorder, line number) when `Порядок` is absent or a parameter bound to
-`NULL`. `Порядок` without `Первые` SHALL change nothing. Another
-`Первые` or `Порядок` SHALL be an `UnsupportedFeature` diagnostic.
+`РегистрБухгалтерии.<Имя>.ДвиженияССубконто(Начало, Конец, Условие, Порядок,
+Первые)` SHALL take a numeric literal or number-bound parameter for `Первые`,
+rendering `LIMIT` on PostgreSQL or `TOP (N)` on SQL Server. Order by ascending
+record fields singly or as a tuple; absent or `NULL`-bound `Порядок` means period,
+recorder, line number. `Порядок` alone has no effect. Other `Первые` or `Порядок`
+forms SHALL give `UnsupportedFeature`.
 
 #### Scenario: First record by period
 - **WHEN** `ДвиженияССубконто(&Н, &К, , Период, 1)` is compiled for PostgreSQL
@@ -3672,15 +3575,14 @@ carry no leading underscore, and the identifiers.
   document's number and its reference column with the derived column
 
 ### Requirement: Expanded balances of the accounting register
-`Остатки` SHALL expose `<Ресурс>РазвернутыйОстатокДт` and
-`<Ресурс>РазвернутыйОстатокКт`, and `ОстаткиИОбороты` without a
-periodicity `<Ресурс>НачальныйРазвернутыйОстатокДт/Кт` and
-`<Ресурс>КонечныйРазвернутыйОстатокДт/Кт`: per account, dimensions and
-extra dimensions the positive part of the balance and the negated
-negative part, which the outer aggregation sums over the dimensions the
-statement does not read. A periodic `ОстаткиИОбороты` SHALL refuse them
-with an `UnsupportedFeature` diagnostic. The period completion method
-SHALL be accepted without a periodicity.
+`Остатки` SHALL expose
+`<Ресурс>РазвернутыйОстатокДт`/`<Ресурс>РазвернутыйОстатокКт`; nonperiodic
+`ОстаткиИОбороты` SHALL expose `<Ресурс>НачальныйРазвернутыйОстатокДт/Кт` and
+`<Ресурс>КонечныйРазвернутыйОстатокДт/Кт`. At account, dimension and
+extra-dimension grain take the positive balance and negated negative balance; the
+outer aggregation sums over unread dimensions. Periodic `ОстаткиИОбороты` SHALL
+give `UnsupportedFeature` for these fields. Without periodicity, accept period
+completion.
 
 #### Scenario: Expanded balance by account
 - **WHEN** `ВЫБРАТЬ О.Счет, О.СуммаРазвернутыйОстатокДт ИЗ РегистрБухгалтерии.Хозрасчетный.Остатки(&Д, , , ) КАК О`
@@ -3724,43 +3626,40 @@ otherwise.
   with the payload of the empty reference
 
 ### Requirement: Browse users, roles and their rights in the console
-The console SHALL provide `\users` listing the users of the base — name,
-description, operating-system login, the e-mail, the show-in-list,
-authentication and administrative flags and the role count — `\user
-<имя>` showing one user with the names of its roles, `\roles
-[<подстрока>]` listing the roles of the configuration by name and
-synonym, `\role <имя> [<Вид.Объект>]` listing what the role grants —
-every object with its granted rights, or one object with its rights and
-restriction texts — and `\rls <Вид.Объект> [<право>]` showing, for the
-current user or every role when no user is set, the raw restriction of
-each role and the expanded access: `не ограничено`, `запрещено` or the
-condition. `\rls` without an object SHALL list the restrictions of the
-rights already read — the role, the object and the right of each, and
-for a current user only the roles of that user — reading nothing, and
-SHALL say which command reads rights when none are read yet.
+The console SHALL expose user, role, restriction and template commands in name
+completion. It SHALL lazily load users and rights via the read-only path on the
+first command needing them and forget them on `\refresh`. Unknown users, roles,
+objects or rights SHALL be reported without changing state.
 
-`\role <имя>` without an object SHALL also list the restriction templates
-of the role by signature — the name with its parameter names — and
-`\template <роль> [<имя>]` SHALL show those templates with the size of
-each body and whether it parses, or, with a template name, the body of
-that one template as the role records it, preceded by what the body is
-made of: the number of conditions, the calls by template name, and the
-parameters the body reads. A template name the role does not carry SHALL
-be reported without changing the console state, and a body that does not
-parse SHALL be reported with the position of the error.
+#### Scenario: User and role directory commands
+- **WHEN** an operator uses the directory commands
+- **THEN** `\users` lists name, description, OS login, e-mail, show-in-list,
+  authentication and administrative flags, and role count. `\user <имя>` shows the
+  user and role names. `\roles [<подстрока>]` lists configuration roles by name
+  and synonym. `\role <имя> [<Вид.Объект>]` lists each object’s granted rights, or
+  one object’s rights and restriction texts.
 
-A role whose rights resource `Config` does not carry — a role deleted
-from the configuration, or one of an extension — SHALL be remembered as
-unreadable and asked for once; it SHALL grant nothing, and a command
-reading the roles of a user SHALL report how many such roles it holds and
-name them without failing. A command naming one role SHALL report that
-its rights are not in `Config`.
+#### Scenario: Inspecting restrictions
+- **WHEN** the operator runs `\rls <Вид.Объект> [<право>]`
+- **THEN** show each relevant role’s raw restriction and expanded access (`не
+  ограничено`, `запрещено` or the condition) for the current user, or all roles
+  without one. Bare `\rls` lists already-read role/object/right restrictions,
+  limited to current-user roles when set, without reading. If nothing is loaded it
+  names the command that reads rights.
 
-Every command of this requirement SHALL be offered by name completion.
-Users and
-rights SHALL be read on the first command that needs them through the
-read-only query path and forgotten on `\refresh`; an unknown user, role,
-object or right SHALL be reported without changing the console state.
+#### Scenario: Template inspection
+- **WHEN** the operator inspects a role’s templates
+- **THEN** `\role <имя>` lists signatures (names and parameter names). `\template
+  <роль> [<имя>]` lists sizes and parse status or shows the named body as stored,
+  preceded by condition count, calls by template name and parameters read. An
+  absent template leaves state intact; a parse error gives its position.
+
+#### Scenario: Role absent from Config
+- **WHEN** `Config` lacks a role’s rights resource, as for deleted or extension
+  roles
+- **THEN** remember it as unreadable, request it once and grant nothing. User-role
+  commands report the count and names without failing. A command naming that role
+  reports its rights are absent from `Config`.
 
 #### Scenario: Users listed
 - **WHEN** the user enters `\users` on the УНФ demo base
@@ -3807,57 +3706,46 @@ object or right SHALL be reported without changing the console state.
   changes nothing
 
 ### Requirement: Run allowed queries as a user
-`\as <пользователь>` SHALL make that user current and `\as clear` SHALL
-forget it; `\as` alone SHALL print the current user. While a user is
-current, the console prompt SHALL name it instead of `open-sdbl`, and
-the continuation prompt SHALL keep its width; `\as clear` and `\refresh`
-SHALL restore `open-sdbl=>`.
+The console SHALL set the current user with `\as <пользователь>`, print it with
+bare `\as` and forget it with `\as clear`. The prompt SHALL use the user name in
+place of `open-sdbl` and retain continuation-prompt width. Clearing or refreshing
+restores `open-sdbl=>`. `РАЗРЕШЕННЫЕ` batches SHALL apply the current user’s
+`Чтение` decisions and session-expanded restrictions to every requested target.
 
-The rights of a role the configuration does not carry SHALL be looked for
-in the configuration extensions: the console SHALL read their resource
-index once, take the rights resource `<guid>.0` of the role from the
-store, and name the role by its descriptor there. Only a role neither the
-configuration nor an extension carries SHALL be reported as granting
-nothing.
+#### Scenario: Finding extension roles
+- **WHEN** the configuration lacks a role’s rights
+- **THEN** read the extensions’ resource index once, fetch its `<guid>.0` rights
+  resource from the store and use the extension descriptor’s role name. Only a
+  role absent from both configuration and extensions is reported as granting
+  nothing.
 
-`\as <пользователь>` SHALL read the session parameters the base carries
-for its restriction templates — the values the information register
-`ПараметрыОграниченияДоступа` stores, the element of
-`Справочник.Пользователи` whose `ИдентификаторПользователяИБ` is the
-identifier of that user as `ТекущийПользователь`, and the empty reference
-of `Справочник.ВнешниеПользователи` for the current external user, each
-when the configuration has it — SHALL store only the ones no `\session`
-already holds, so what the operator typed always wins, and SHALL name
-those it stored. A configuration without those tables, and a user without
-a row in the catalog, SHALL be no error. A register the configuration
-carries whose values could not be read — the reading of it needs a
-session parameter the operator has not set, such as the value of a data
-separator — SHALL be reported with the reason, so that what the read
-needs can be set and `\as` run again.
+#### Scenario: Loading restriction session parameters
+- **WHEN** `\as <пользователь>` selects a user
+- **THEN** load available `ПараметрыОграниченияДоступа` register values,
+  `ТекущийПользователь` from `Справочник.Пользователи` matched by
+  `ИдентификаторПользователяИБ`, and the empty `Справочник.ВнешниеПользователи`
+  reference for the current external user. Store and name only parameters not
+  already held by `\session`. Absent tables or user row are allowed. For
+  unreadable values in a present register report the reason, including a missing
+  separator value, so the operator can supply it and retry `\as`.
 
-`\as <пользователь>` SHALL then expand, against the session parameters,
-the `Чтение` restrictions every object the user's roles restrict carries,
-and SHALL store each expanded condition in the restriction store as a
-derived restriction of that object, on one line, leaving the targets a
-typed restriction already covers untouched. It SHALL report how many
-restrictions it derived and, for the objects whose expansion failed, each
-distinct message with the number of objects it applies to, without
-failing the command. `\as clear` and `\refresh` SHALL forget the derived
-restrictions, and a `\session` command that stores or clears a value
-SHALL derive them again while a user is current, reporting as `\as` does,
-so a stored condition is never older than the parameters it was expanded
-with.
+#### Scenario: Deriving and refreshing restrictions
+- **WHEN** a current user is selected or `\session` stores or clears a value while
+  one is current
+- **THEN** expand each object’s role `Чтение` restrictions against current session
+  values. Store each condition on one line as derived, preserving typed targets.
+  Report the derived count and each distinct expansion failure message with its
+  object count without failing the command. `\as clear` and `\refresh` forget
+  derived restrictions.
 
-With a current user,
-every target a `РАЗРЕШЕННЫЕ` batch requests that no restriction covers
-SHALL take the access of the user's roles for `Чтение`, expanded against
-the session parameters: no restriction when unrestricted, `ЛОЖЬ` when no
-role grants the right, and the restrictions joined by `ИЛИ` otherwise.
-A tabular section SHALL take its owner's access as
-`Ссылка В (ВЫБРАТЬ <псевдоним>.Ссылка ИЗ <владелец> КАК <псевдоним> ГДЕ <условие>)`.
-An expansion error — a session parameter without a value, an outdated
-template — SHALL abort the query with the message, naming the role and
-the parameter to set with `\session`.
+#### Scenario: Requested target without a stored restriction
+- **WHEN** a current user runs a `РАЗРЕШЕННЫЕ` batch
+- **THEN** use the roles’ session-expanded `Чтение` access: no filter for
+  unrestricted access, `ЛОЖЬ` if no role grants it, otherwise combine restrictions
+  with `ИЛИ`. Sections inherit owner access via `Ссылка В (ВЫБРАТЬ
+  <псевдоним>.Ссылка ИЗ <владелец> КАК <псевдоним> ГДЕ <условие>)`. Expansion
+  failure, including missing parameters or outdated templates, aborts the query
+  with the message, role and parameter to set with `\session`.
 
 #### Scenario: Restricted table for a user
 - **WHEN** `\as Петрова (бухгалтер)` is set and a `РАЗРЕШЕННЫЕ` query
@@ -4189,3 +4077,77 @@ and unchecked server details.
   SQLSTATE
 - **THEN** the CLI prints the operation and available safe cause without
   inventing a SQLSTATE or a remedy
+
+### Requirement: Explain the next SDBL batch
+
+Both providers' consoles SHALL accept `\explain [--db-plan]` at an empty
+prompt to plan the next complete SDBL batch once, using the active execution
+context. Both forms SHALL show the 1C stage graph without executing the
+compiled queries or modifying the console's temporary definitions. Only
+`--db-plan` SHALL request the native estimated plan. Help and completion
+SHALL expose the command and its optional flag.
+
+#### Scenario: Explain and return to normal input
+- **WHEN** the user enters `\explain`, a multiline SDBL query with a bound
+  parameter, then a second query
+- **THEN** the first yields the logical graph using that parameter, access
+  restrictions, catalog and available statistics, issues zero EXPLAIN or
+  SHOWPLAN requests, and the second query executes normally
+
+#### Scenario: Explain a batch with temporary tables or nested sections
+- **WHEN** the explained batch references or changes temporary definitions
+  or produces separate nested-section queries
+- **THEN** compilation uses an isolated copy of the active definitions,
+  reports each generated statement under its own label or reports that
+  there is no SQL to plan, and identifies any runtime-only presentation work
+
+#### Scenario: Provider refinement for one batch
+- **WHEN** the user enters `\explain --db-plan` and supplies a query, then
+  uses plain `\explain` for another query
+- **THEN** only the first graph is enriched from PostgreSQL EXPLAIN JSON or
+  SQL Server Showplan XML, using the active connection and session limits
+
+#### Scenario: Provider refinement unavailable
+- **WHEN** SQL Server denies SHOWPLAN or the provider cannot supply a usable
+  plan for a compiled statement
+- **THEN** the console prints the logical graph and identifies the unavailable
+  refinement and reason
+
+#### Scenario: Unknown option
+- **WHEN** a user enters `\explain --unknown`
+- **THEN** the console prints the supported syntax and leaves explain mode off
+
+#### Scenario: Error or interruption
+- **WHEN** compilation fails, plan permission is denied, input is discarded
+  or an in-flight plan request fails or is cancelled
+- **THEN** the one-shot mode is cleared, the console reports the outcome and
+  accepts further SQL only on a usable session with normal execution restored
+
+#### Scenario: Piped input and plain terminals
+- **WHEN** the command is used with piped input or color is disabled
+- **THEN** operator edges, estimates, coverage, multi-field filters and
+  suggestions remain distinguishable by text, and provider data is escaped
+  according to the existing terminal output rules
+
+### Requirement: Collect missing optimizer statistics automatically
+
+Both `\explain` and `\explain --db-plan` SHALL check referenced
+physical tables before estimation and attempt to populate missing
+statistics used by the logical estimator, under the connected user's
+permissions. The console SHALL explain this persistent catalog effect in
+help and report maintenance attempts and failures. The submitted query
+SHALL never execute in either mode.
+
+#### Scenario: Missing movement or predicate statistics
+- **WHEN** a compiled query requires a missing column distribution or
+  supported joint distinct count
+- **THEN** collect the missing statistics, reload the catalog and use
+  the new facts in the same command before any provider plan request.
+  Repeating the command with complete statistics performs no maintenance.
+
+#### Scenario: Collection unavailable
+- **WHEN** the server refuses maintenance, the catalog is unavailable,
+  or an explicit transaction is active
+- **THEN** retain available evidence, report the limitation and keep
+  unavailable estimates unknown. Do not retry maintenance for the same
+  target within one command or elevate privileges.

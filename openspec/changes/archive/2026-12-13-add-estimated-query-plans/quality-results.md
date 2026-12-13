@@ -5,7 +5,7 @@ on the four existing approved databases. The final script passed
 both provider controls, all eight captures and the release gate. Each
 deployment produced two byte-identical JSONL ledgers, including all
 diagnostics and hashes of the rendered output. The database checks
-detected no drift. The [sanitized baseline](../../../crates/open-sdbl-plan/tests/fixtures/quality/)
+detected no drift. The [sanitized baseline](../../../../crates/open-sdbl-plan/tests/fixtures/quality/)
 contains a row for every provider and input, including failures.
 Each linked review gives the ten largest positive errors per reader and
 a diagnosis. Its JSON companion includes the build, environment, grouped

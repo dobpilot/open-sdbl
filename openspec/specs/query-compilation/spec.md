@@ -68,13 +68,11 @@ reused for an access requiring different guard semantics.
   guarded join and column references resolve against the matching join
 
 ### Requirement: Emit unique result column labels
-Generated result column labels SHALL be unique within a statement and SHALL
-respect the target dialect's identifier length limit, truncating on a UTF-8
-character boundary. PostgreSQL limits are measured in UTF-8 bytes and MSSQL
-limits in UTF-16 code units. The compiled query's column metadata SHALL match
-the labels actually emitted and SHALL pair every label with its column kind.
-A nested statement SHALL allocate its own label set, so the same alias MAY
-appear in a nested statement and in the statement that projects it.
+Result labels SHALL be unique per statement and fit the dialect limit: UTF-8 bytes
+for PostgreSQL, UTF-16 code units for MSSQL. Truncation SHALL end on a UTF-8
+character boundary. Column metadata SHALL pair each emitted label with its kind.
+Nested statements SHALL allocate independent label sets, permitting reuse of an
+outer alias.
 
 #### Scenario: Long colliding aliases
 - **WHEN** two projection aliases exceed the dialect identifier limit and
@@ -181,17 +179,19 @@ silent failure or invalid SQL.
   naming the table
 
 ### Requirement: Expose structured output column kinds
-Every compiled query SHALL describe each output column with its emitted label
-and a structured `ColumnKind`: a reference with resolved target object IDs and
-a runtime-typed flag, binary with optional length, string with optional length,
-number with optional precision and scale, boolean, date-time, UUID, the `NULL`
-literal, the `НЕОПРЕДЕЛЕНО` literal, a type value, or an unknown catalog type
-carrying its raw type name. Kinds SHALL be derived from the resolved live
-catalog and SchemaStorage without database round trips, and every physical
-member of a queryable field SHALL expose the same kind. A type value SHALL be
-encoded as five bytes, the platform's `_TYPE` tag followed by the big-endian
-`RTRef` table number, and the public `TypeValue` codec SHALL decode and encode
-that representation and name the type through a snapshot.
+Every compiled output SHALL pair its emitted label with a structured `ColumnKind`
+derived from the resolved live catalog and SchemaStorage without database round
+trips. Each physical member of a queryable field SHALL expose that same kind. The
+public `TypeValue` codec SHALL encode and decode the five-byte platform
+representation (`_TYPE` tag then big-endian `RTRef` table number) and name the
+type through a snapshot.
+
+#### Scenario: Output kind detail
+- **WHEN** a caller inspects an output column
+- **THEN** references carry resolved target object IDs and a runtime-typed flag;
+  binary and string carry optional length, number optional precision and scale.
+  Other kinds distinguish boolean, date-time, UUID, literal `NULL`, literal
+  `НЕОПРЕДЕЛЕНО`, type value and unknown catalog type with its raw name.
 
 #### Scenario: Numeric catalog column
 - **WHEN** a projected column is declared as `numeric(10,2)` on PostgreSQL or
@@ -214,17 +214,17 @@ that representation and name the type through a snapshot.
   the five bytes `0x08` + `RTRef` into the referenced object
 
 ### Requirement: Emit native-typed projections
-Generated SQL SHALL project physical columns, scalar expressions, and
-aggregates in their native database types without converting them to text.
-The only conversions permitted are the MSSQL `_YearOffset` correction that
-returns logical dates for date columns and a text cast for PostgreSQL
-`mchar`/`mvarchar` values of the 1C extension, whose binary wire format is
-undocumented. That cast SHALL apply both to a projected column of such a
-type and to a projected computed expression of kind `String`, whose
-operands may carry the extension type, in nested statements as well as in
-the outer statement; an expression already rendered with a trailing text
-cast SHALL NOT be cast again. Presentation functions MAY still convert
-their arguments to text because their result is a string.
+SQL SHALL project physical columns, scalar expressions and aggregates in native
+types. Permitted conversions are MSSQL `_YearOffset` correction to logical dates
+and a PostgreSQL text cast for 1C `mchar`/`mvarchar` with undocumented binary wire
+format. Presentation functions MAY convert arguments to text for their string
+result.
+
+#### Scenario: Extension strings in projections
+- **WHEN** an outer or nested PostgreSQL statement projects an `mchar`/`mvarchar`
+  column or a computed `String` expression whose operands may carry that type
+- **THEN** the projection casts it to text, avoiding another cast if the
+  expression already ends with one
 
 #### Scenario: Native reference projection
 - **WHEN** a query projects a catalog `Ссылка`
@@ -265,16 +265,13 @@ Other members of a compound field SHALL remain separate columns.
 - **THEN** those members are projected as separate string and number columns
 
 ### Requirement: Diagnose UNION kind mismatches
-When UNION branches project different column kinds at the same position, the
-compiler SHALL fail with an unsupported-feature diagnostic positioned at the
-union token before execution. The `NULL` literal and unknown catalog types
-SHALL be compatible with every kind, and parameters such as length or
-precision SHALL NOT participate in the comparison. Reference columns whose
-branches differ in target or width SHALL be widened to one runtime-typed
-payload column whose targets are the union of the branch targets, so every
-branch emits the same byte width. When branches project the same count of
-fields over different counts of SQL columns, the diagnostic SHALL name the
-first field whose width differs.
+Incompatible UNION kinds at the same position SHALL fail before execution with an
+unsupported-feature diagnostic at the union token. `NULL` and unknown catalog
+types match any kind; type parameters, including length and precision, are
+ignored. Branch references differing in width or targets SHALL widen to one
+equal-width runtime-typed payload with the union of targets. For equal field
+counts but different SQL column counts, the diagnostic SHALL name the first field
+of differing width.
 
 #### Scenario: Reference joined with string
 - **WHEN** the first branch projects a reference and the second projects a
@@ -381,14 +378,11 @@ non-exhaustive enum SHALL keep their fallback arm.
 - **THEN** the diagnostic kind is `TemporaryTable` at the second name token
 
 ### Requirement: Accept the allowed keyword in statement position
-The parser SHALL accept `РАЗРЕШЕННЫЕ`/`ALLOWED` directly after `ВЫБРАТЬ`
-of the first top-level branch of a statement, before
-`РАЗЛИЧНЫЕ`/`DISTINCT` and `ПЕРВЫЕ`/`TOP`, and SHALL apply it to every
-nested query and union branch of that statement. The keyword in a later
-union branch or inside a nested query SHALL be a `Syntax` diagnostic at the
-keyword token. Statements of a batch SHALL be independent: a statement
-without the keyword reads its sources unrestricted even when another
-statement of the batch carries it.
+The first top-level branch SHALL accept `РАЗРЕШЕННЫЕ`/`ALLOWED` directly after
+`ВЫБРАТЬ`, before `РАЗЛИЧНЫЕ`/`DISTINCT` and `ПЕРВЫЕ`/`TOP`. It applies to all
+nested queries and union branches of that statement. In a later branch or nested
+query it SHALL produce `Syntax` at the keyword. Other batch statements without the
+keyword read unrestricted.
 
 #### Scenario: Keyword order
 - **WHEN** a statement starts with `ВЫБРАТЬ РАЗРЕШЕННЫЕ РАЗЛИЧНЫЕ ПЕРВЫЕ 10`
@@ -418,21 +412,25 @@ the keyword.
 - **THEN** the request is empty
 
 ### Requirement: Apply access restrictions as source-level conjunctions
-`CompileOptions::restrictions` SHALL supply `AccessRestriction` values, each
-naming a target object, an optional tabular-section name, and an SDBL
-condition. A plain source read by a statement with the keyword whose target
-has a restriction SHALL render as a derived table projecting every physical
-column of the source, aliased `__restricted`, with the condition compiled
-as if written in `ГДЕ` over `ИЗ <target>`: fields unqualified, one-hop
-dereferences rendered as `LEFT JOIN`s inside the derived table, nested
-`В (ВЫБРАТЬ …)` allowed, parameters resolved against session parameters
-only. Sources reached by a restriction's own nested queries SHALL NOT be
-restricted. The same wrapper SHALL be used for `ИЗ` and every join kind.
-Slice, balance, and turnover sources SHALL conjoin the compiled condition
-with their virtual-table predicate and SHALL accept only the direct fields
-their own condition accepts. A target without a restriction, and every
-statement without the keyword, SHALL generate the same SQL as before;
-restrictions SHALL NOT be merged with the query's own predicates.
+`CompileOptions::restrictions` SHALL supply `AccessRestriction` values with target
+object, optional section name and SDBL condition. In a statement with the keyword,
+restricted plain FROM and join sources SHALL use the same derived-table wrapper.
+Virtual sources SHALL conjoin restrictions with their own predicates. An
+unrestricted target or statement without the keyword SHALL keep its SQL.
+Restrictions SHALL remain separate from user predicates.
+
+#### Scenario: Plain restriction wrapper
+- **WHEN** a plain source has a matching restriction
+- **THEN** the derived table aliased `__restricted` projects every physical
+  column. The condition compiles as `ГДЕ` over `ИЗ <target>`, with unqualified
+  fields, one-hop `LEFT JOIN` dereferences inside the wrapper, nested `В (ВЫБРАТЬ
+  …)` and session-only parameters. Sources of the restriction’s nested queries are
+  unrestricted.
+
+#### Scenario: Virtual-table restriction vocabulary
+- **WHEN** a restriction applies to a slice, balance or turnover source
+- **THEN** only direct fields supported by that virtual table’s own condition are
+  accepted
 
 #### Scenario: Restricted catalog in a join
 - **WHEN** a restricted catalog is the right side of a `ЛЕВОЕ СОЕДИНЕНИЕ`
@@ -489,7 +487,27 @@ NOT require restrictions.
 - **THEN** compilation fails with a `Restriction` diagnostic naming it
 
 ### Requirement: Resolve data separator values from session parameters
-The use/value rules and scenarios below SHALL apply when no global conditional-separation constant is bound or its supplied value is true. Global conditions SHALL be resolved first; their missing/false/unsupported states SHALL follow the global separation condition requirement. Bound compilation SHALL resolve the use flag before the value when Config binds a use parameter. An unset bound use parameter SHALL produce the existing structural missing-session-parameter diagnostic naming that use parameter at the first source token reading a table with the separator column. A false Independent use flag SHALL reject that table before SQL execution, regardless of a supplied value, and SHALL NOT emit unrestricted SQL or request the value. A true use flag SHALL resolve the configured value binding, or the common-attribute name when no value is bound. A missing Independent value SHALL retain the structural missing-session-parameter diagnostic. Query parameters SHALL NOT supply either binding. Separators of tables not read SHALL NOT require any parameters. Preparation SHALL collect existing restriction requests without values and SHALL NOT fail on separator state. A false IndependentAndShared use flag SHALL disable its predicates and SHALL NOT require a value parameter. Without a bound use parameter, a missing IndependentAndShared value SHALL retain its typed empty-value predicate.
+Bound compilation SHALL resolve global conditional separation first under the
+global-condition rules for missing, false or unsupported states. With no global
+binding or a true condition, it SHALL resolve the bound use flag before the value,
+using session parameters only. Unread tables require no parameters. Preparation
+SHALL collect restriction requests without values and without failing on separator
+state.
+
+#### Scenario: Bound use flag
+- **WHEN** a table read needs a separator whose bound use parameter is unset
+- **THEN** the structural missing-session-parameter diagnostic names the use
+  parameter at the first source token reading a table with its column. A false
+  Independent flag rejects the table before execution even with a supplied value,
+  without unrestricted SQL or a value request.
+
+#### Scenario: Resolving the separator value
+- **WHEN** the use flag is true
+- **THEN** use the configured value binding or, absent one, the common-attribute
+  name. A missing Independent value retains the structural
+  missing-session-parameter diagnostic. A false IndependentAndShared use flag
+  disables its predicates without requiring a value; with no bound use flag a
+  missing IndependentAndShared value retains its typed empty predicate.
 
 #### Scenario: Disabled independent separator
 - **WHEN** a read table has an Independent separator with a false use parameter
@@ -528,22 +546,26 @@ The use/value rules and scenarios below SHALL apply when no global conditional-s
 - **THEN** no separator predicate is emitted and no value parameter is required
 
 ### Requirement: Filter every separated table by its separator
-The compiler SHALL conjoin `<alias>."_Fld<N>" = <value>` for each
-separator column declared by the physical table it reads: main tables,
-tabular sections, each extension `UNION ALL` branch that declares the
-column, change-registration and calculation-kind tables, dereference and
-presentation joins, the base reads of slices, balances, and turnovers,
-constants, sources inside nested queries and `В (ВЫБРАТЬ …)`, and sources
-inside restriction bodies. A source introduced by `ВНУТРЕННЕЕ` or
-`ЛЕВОЕ` SHALL carry its predicate in its own `ON`; the first source and a
-source introduced by `ПРАВОЕ` SHALL carry it in the `ON` of the next
-`ПРАВОЕ` join that null-extends them, or in `WHERE` when none follows;
-dereference and presentation joins SHALL carry it in their `ON`. Each
-direction of the `ПОЛНОЕ СОЕДИНЕНИЕ` emulation SHALL filter its
-null-extended side in `ON` and its preserved side in `WHERE`. Temporary
-tables and derived sources SHALL NOT be filtered.
-A snapshot without separators, and a table without the column, SHALL
-generate SQL byte-identical to a compilation without this requirement.
+The compiler SHALL conjoin `<alias>."_Fld<N>" = <value>` for each declared
+separator column on every physical table read, including each extension `UNION
+ALL` branch declaring it. Temporary tables and derived sources SHALL receive no
+filter. Tables without the column and snapshots without separators SHALL produce
+SQL byte-identical to compilation without this rule.
+
+#### Scenario: Physical reads requiring separation
+- **WHEN** compilation reads main tables, tabular sections, change-registration or
+  calculation-kind tables, dereference or presentation joins,
+  slice/balance/turnover bases, constants, nested sources including `В (ВЫБРАТЬ
+  …)`, or restriction bodies
+- **THEN** each physical read applies its declared separator predicates
+
+#### Scenario: Separator placement across joins
+- **WHEN** a query uses joins
+- **THEN** `ВНУТРЕННЕЕ` and `ЛЕВОЕ` sources put their predicate in their own `ON`,
+  as do dereference and presentation joins. The first source and right-joined
+  sources use the next null-extending right join’s `ON` or otherwise `WHERE`. Each
+  direction of full-join emulation filters the null-extended side in `ON` and the
+  preserved side in `WHERE`.
 
 #### Scenario: Reference filter seeks the primary key
 - **WHEN** `ВЫБРАТЬ … ИЗ Справочник.Номенклатура ГДЕ Ссылка = &Ссылка`
@@ -572,18 +594,19 @@ generate SQL byte-identical to a compilation without this requirement.
 - **THEN** the generated SQL is unchanged
 
 ### Requirement: Compile the constants table source
-The compiler SHALL accept `Константы`/`Constants` as a source whose
-fields are the names of every constant with a live `_Const<N>` table,
-typed as the single-constant source types them, with no standard fields.
-The source SHALL render as a derived table reading only the constants the
-statement references (`*` references all): a `UNION ALL` of one `SELECT`
-per constant projecting its physical columns and `CAST(NULL AS <catalog
-type>)` for the columns of the other constants, aggregated with `MAX` per
-column and without `GROUP BY`, so the result is exactly one row; a
-statement referencing no constant reads a one-row stand-in. Separator predicates SHALL
-apply inside every branch; a referenced constant whose separator is
-disabled for the statement SHALL be an `UnsupportedFeature` diagnostic at
-the source naming the constant. `Константа.Имя` SHALL keep its rendering.
+`Константы`/`Constants` SHALL expose each constant with a live `_Const<N>` table
+by name, typed as in its single-constant source, without standard fields. The
+derived source SHALL read only referenced constants (`*` selects all), produce
+exactly one row and use a one-row stand-in if none are referenced. Each branch
+SHALL apply separators. A referenced constant with a disabled separator SHALL
+yield `UnsupportedFeature` at the source naming the constant. `Константа.Имя`
+keeps its rendering.
+
+#### Scenario: Combining constant columns
+- **WHEN** the source reads multiple constants
+- **THEN** one `SELECT` per constant projects its physical columns and `CAST(NULL
+  AS <catalog type>)` for other constants’ columns; `UNION ALL` combines them and
+  `MAX` per column without `GROUP BY` yields the single row
 
 #### Scenario: Two constants
 - **WHEN** `ВЫБРАТЬ К.А, К.Б ИЗ Константы КАК К` compiles
@@ -610,15 +633,11 @@ the source naming the constant. `Константа.Имя` SHALL keep its rende
   the constant
 
 ### Requirement: Compare a composite field with a value
-A field stored in several physical members SHALL be comparable with a
-value by `=`, `<>` and `В (…)`. The rendered predicate SHALL test the
-`_TYPE` discriminator against the type tag of the value and the member
-that carries a value of that type, which is how the platform renders its
-own comparison. A reference value SHALL also test the `RTRef` member, and
-where the field admits a single reference type and stores no `RTRef`
-member the comparison SHALL synthesize it from the discriminator. A value
-whose type the field cannot hold SHALL compare false instead of failing,
-and an unbound parameter SHALL render as a comparison with `NULL`.
+Multi-member fields SHALL support `=`, `<>` and `В (…)`. Each predicate SHALL test
+the value’s `_TYPE` tag and corresponding member. A reference also tests `RTRef`;
+a single-reference-type field without `RTRef` synthesizes it from the
+discriminator. An impossible type SHALL compare false; an unbound parameter SHALL
+render as a comparison with `NULL`.
 
 #### Scenario: Reference value
 - **WHEN** `ГДЕ Т.Объект = &Ссылка` compares a composite field with a
@@ -778,14 +797,11 @@ statement returns no nested result.
 - **THEN** the same diagnostic is reported
 
 ### Requirement: Read a filter criterion
-`КритерийОтбора.<Имя>(<значение>)` / `FilterCriterion` SHALL be a source
-that answers every object whose field listed in the criterion's content
-holds the value. It SHALL compile as one `SELECT` per content field united
-by `UNION ALL`, each projecting the found object as the `RTRef ‖ RRRef`
-payload of the single field `Ссылка`, so that the field dereferences,
-groups and joins like a reference of a derived source. A reference value
-SHALL be compared by its 16-byte identifier. A criterion whose content
-reaches no live field SHALL be refused.
+`КритерийОтбора.<Имя>(<значение>)`/`FilterCriterion` SHALL return every object
+whose listed content field holds the value. `UNION ALL` combines one `SELECT` per
+field, projecting a single `Ссылка` as `RTRef ‖ RRRef`. It SHALL dereference,
+group and join as a derived-source reference. Reference values compare by 16-byte
+identifier; a criterion without a live content field SHALL be refused.
 
 #### Scenario: Objects found by a criterion
 - **WHEN** `ВЫБРАТЬ К.Ссылка ИЗ КритерийОтбора.X(&Значение) КАК К` is
@@ -799,14 +815,10 @@ reaches no live field SHALL be refused.
   payload reference
 
 ### Requirement: Correlated subquery of a predicate
-A subquery written in a predicate SHALL resolve the qualifiers of the
-enclosing statement's sources and render them as the outer alias, so that
-it filters by the row being tested. A qualifier naming both a source of
-the subquery and one of the enclosing statement SHALL resolve to the
-subquery's own source, which hides the outer one. An unqualified name
-SHALL keep resolving against the subquery's own sources only, and a derived source
-SHALL keep refusing an outer qualifier, because SQL evaluates it before
-the outer row exists.
+Predicate subqueries SHALL resolve enclosing source qualifiers to the outer alias
+and filter by the current outer row. A local source shadows an outer qualifier of
+the same name. Unqualified names SHALL resolve only against local sources. Derived
+sources SHALL continue to reject outer qualifiers.
 
 #### Scenario: Existence check
 - **WHEN** `ГДЕ Т.Код В (ВЫБРАТЬ Л.Код ИЗ Справочник.X КАК Л ГДЕ
@@ -842,19 +854,18 @@ refused with a diagnostic naming it.
   reference
 
 ### Requirement: Alternatives of different types
-A projected `ВЫБОР` or `ЕСТЬNULL` whose alternatives differ in type SHALL
-be rendered as the members of a composite value, the way the platform
-stores one: the `_TYPE` discriminator naming the type of each row, one
-column per type present among the alternatives, and the reference payload
-when a branch carries a reference. Each branch SHALL write its value into
-its own member and the zero of the type into the others. Each member
-SHALL carry the output label of the projection with the suffix a projected
-composite field uses. Compared with a value, such a `ВЫБОР` SHALL render
-an alternative of another kind than the value as `NULL`, so that the
-comparison never holds for it, as the platform answers; compared with
-`NULL` or a parameter without a value, the alternatives SHALL be
-measured against the first typed one. `<>` against such an alternative
-answers `NULL` rather than the platform's true.
+Projected `ВЫБОР` or `ЕСТЬNULL` with differently typed alternatives SHALL emit the
+platform composite representation: per-row `_TYPE`, one column per alternative
+type and the reference payload when used. Each branch fills its own member and
+writes typed zeroes to the rest. Member labels SHALL use the projection label and
+ordinary composite-field suffixes.
+
+#### Scenario: Comparing mixed ВЫБОР alternatives
+- **WHEN** `ВЫБОР` is compared with a value
+- **THEN** an alternative of another kind renders as `NULL` and cannot satisfy the
+  comparison. Comparison with `NULL` or an unbound parameter uses the first typed
+  alternative as the reference kind. For a mismatched alternative `<>` returns
+  `NULL`, unlike the platform’s true.
 
 #### Scenario: String and reference alternatives
 - **WHEN** `ВЫБОР КОГДА … ТОГДА "дорого" ИНАЧЕ Т.Клиент КОНЕЦ КАК Смесь`
@@ -974,14 +985,11 @@ refuses it.
 - **THEN** the compiler refuses it
 
 ### Requirement: The point-in-time standard field
-`МоментВремени` / `PointInTime` SHALL resolve on a document and on a
-register record that carries a recorder, as the pair of that row's date
-(`Дата` of a document, `Период` of a register record) and its reference
-(`Ссылка` of a document, `Регистратор` of a register record). The pair
-SHALL occupy two output columns, the date first under `<имя>_T` and the
-reference second under `<имя>`, and SHALL expand into both members
-wherever the field is used as a whole. A source that carries no such pair
-SHALL keep reporting the field as unknown, as the platform does.
+`МоментВремени`/`PointInTime` SHALL resolve to `Дата` and `Ссылка` on documents,
+or `Период` and `Регистратор` on register records with a recorder. It SHALL emit
+the date first as `<имя>_T` and the reference second as `<имя>`, expanding both
+members wherever used as a whole. Sources lacking the pair SHALL report an unknown
+field.
 
 #### Scenario: Point in time of a document
 - **WHEN** `ВЫБРАТЬ Д.МоментВремени КАК М ИЗ Документ.X КАК Д` is
@@ -1085,14 +1093,11 @@ in a predicate position it SHALL stay a plain predicate.
 - **THEN** the filter stays a plain predicate
 
 ### Requirement: A reference pair used as a value
-A field stored as an `RTRef`/`RRRef` pair — a register recorder, a
-document journal reference — SHALL be accepted wherever a value is
-expected and SHALL render as its `RTRef ‖ RRRef` payload, carrying the
-runtime-typed reference kind. An aggregate over such a field SHALL be
-taken over the payload and SHALL carry the same runtime-typed kind, so
-the aggregated column needs no widening; an aggregate over one member
-keeps that member's kind. `ТИПЗНАЧЕНИЯ` of such a field SHALL answer
-the reference tag beside the table number of the row.
+An `RTRef`/`RRRef` pair such as a register recorder or document journal reference
+SHALL be accepted wherever a value is expected as a runtime-typed `RTRef ‖ RRRef`
+payload. An aggregate over the pair SHALL operate on the payload and keep its kind
+without widening; one over a member keeps the member kind. `ТИПЗНАЧЕНИЯ` SHALL
+return the reference tag and row table number.
 
 #### Scenario: The type of a recorder
 - **WHEN** `ВЫБРАТЬ ТИПЗНАЧЕНИЯ(Р.Регистратор) ИЗ РегистрНакопления.X КАК Р`
@@ -1134,16 +1139,17 @@ field that is not a reference at all SHALL keep reporting that.
 - **THEN** the query is refused, naming the field
 
 ### Requirement: A composite subquery of `В (…)`
-`В (<подзапрос>)` SHALL accept a subquery whose columns are the members of
-one composite value and SHALL compare the members side by side. A value
-that is itself composite SHALL answer with its own members, and SHALL be
-refused with a diagnostic naming the member it cannot answer. Every other
-value SHALL be spread over the subquery's members: its own member carries
-the value, the discriminator its tag, every other member the zero of its
-type, and each member stays `NULL` while the value is `NULL`. The string
-member SHALL be compared as text on both sides. A subquery whose columns
-are separate values SHALL keep reporting that. A dialect without a row
-comparison SHALL refuse the composite form, naming the reason.
+`В (<подзапрос>)` SHALL compare the members of a single composite subquery value
+side by side. A composite operand supplies its own members; a diagnostic names any
+it cannot supply. String members compare as text on both sides. A subquery of
+separate values retains its diagnostic. A dialect lacking row comparison SHALL
+refuse the composite form with the reason.
+
+#### Scenario: Scalar operand of composite membership
+- **WHEN** a noncomposite value is compared with a composite subquery
+- **THEN** the matching member carries the value, the discriminator its tag and
+  other members their typed zeroes. While the value is `NULL` every member stays
+  `NULL`.
 
 #### Scenario: A composite value against a composite subquery
 - **WHEN** `ГДЕ Т.Составное В (ВЫБРАТЬ Т2.Составное ИЗ Справочник.X КАК Т2)`
@@ -1207,16 +1213,12 @@ be refused with a diagnostic naming the reason.
 - **THEN** the query is refused
 
 ### Requirement: Types the server can resolve
-Generated SQL SHALL carry the types the server needs to resolve it. A
-value known to be `NULL` SHALL state the type it stands for wherever an
-operator, a function, a grouping key or a recursive anchor is resolved by
-it. `+` over strings SHALL report the string kind, because it
-concatenates. A string alternative that mixes a stored string with a value
-already rendered as text SHALL be rendered as text throughout, and a
-comparison or a join between a stored string and a value of another string
-type SHALL bring that value to the stored type, leaving the stored column
-as it is. A reference path continuing past a composite hop SHALL join the
-targets from the alias the composite field lives on.
+SQL SHALL type a known `NULL` wherever it determines an operator, function,
+grouping key or recursive anchor. String `+` SHALL report String. Mixed
+stored-string/text alternatives SHALL render as text throughout. Comparisons and
+joins with another string type SHALL convert that value to the stored type and
+leave the stored column untouched. A path continuing beyond a composite hop SHALL
+join targets from the alias containing the composite field.
 
 #### Scenario: A date function over a null value
 - **WHEN** a date function receives a value known to be `NULL`
@@ -1276,21 +1278,17 @@ and its workspace SHALL remain buildable in continuous integration.
   fixed snapshot without requiring database I/O
 
 ### Requirement: Carry nested results of tabular sections
-A compiled query MAY carry nested results, one per tabular section the
-statement projects. Each nested result SHALL provide a SELECT-only
-statement, the columns that statement returns, the label and position the
-section takes in the logical result, and the structural link between the
-statements: the index of the main-result column holding the owner key and
-the index of the nested-result column matching it. The link SHALL be data,
-so that a consumer building its own plan never parses the generated SQL.
+A compiled query MAY expose one nested result per projected tabular section. Each
+SHALL supply its SELECT-only statement, columns, logical label and position, and
+both column indices linking its owner key to the main result. A consumer SHALL be
+able to plan from this data without parsing SQL. Each nested query SHALL filter by
+the main statement’s owner keys and order by owner then line number.
 
-The main statement SHALL select the owner key, adding it as a trailing
-service column when the query does not already select it, and SHALL list
-every service column so a consumer can leave it out of what it shows.
-
-The nested statement SHALL be self-contained: it SHALL filter its rows by
-the owner keys of the main statement, and SHALL order them by owner and
-then by line number.
+#### Scenario: Owner key absent from the projection
+- **WHEN** a nested result needs an owner key the main query does not already
+  select
+- **THEN** the main statement appends the key as a trailing service column and
+  lists every service column so consumers can omit them from display
 
 #### Scenario: Document with a projected section
 - **WHEN** `ВЫБРАТЬ Д.Номер, Д.Товары ИЗ Документ.Продажа КАК Д` is
@@ -1310,24 +1308,21 @@ then by line number.
   reading the SQL text
 
 ### Requirement: Restriction condition in the platform's full form
-A restriction condition SHALL be accepted in the platform's full form:
-an optional leading `ТекущаяТаблица`, an optional alias after `КАК`, the
-join clauses of the form, an optional `ГДЕ`, then the condition.
-`ТекущаяТаблица` and the alias SHALL qualify the fields of the restricted
-table, in a nested query of the condition as well, while an unqualified
-field keeps resolving against it.
+Restrictions SHALL accept optional `ТекущаяТаблица`, optional `КАК` alias, join
+clauses, optional `ГДЕ` and the condition. Both `ТекущаяТаблица` and its alias
+qualify restricted fields, including in nested condition queries; unqualified
+fields still resolve against the restricted table. Joins SHALL name aliased
+metadata tables with `ПО` conditions. Subqueries, parameter or temporary tables,
+constants tables and criteria as joined sources SHALL produce `Restriction`
+diagnostics.
 
-A join clause SHALL name a metadata table, take an alias, and carry its
-condition after `ПО`; a nested query, a parameter table, a temporary
-table, a constants table or a criterion SHALL be refused with a
-`Restriction` diagnostic. The joins SHALL compile as one correlated
-predicate of the restricted row — the joined tables read under their
-aliases with their data-separator predicates, the conditions of the
-clauses in their `ON`, and the restriction's own condition after them —
-so that a row of the restricted table passes when its joined rows carry
-at least one row satisfying the condition, an outer join contributing its
-unmatched row. The restricted table SHALL stay a plain derived table, so
-no join multiplies its rows.
+#### Scenario: Correlated restriction joins
+- **WHEN** a full-form restriction includes joins
+- **THEN** the compiler emits one correlated predicate with joined tables under
+  their aliases and separators, join conditions in `ON` and the restriction
+  condition after them. At least one satisfying joined row admits the restricted
+  row; outer joins contribute their unmatched row. The restricted table remains a
+  plain derived table without join multiplication.
 
 #### Scenario: Correlated key check
 - **WHEN** the restriction is `ТекущаяТаблица ГДЕ ИСТИНА В (ВЫБРАТЬ ПЕРВЫЕ 1 ИСТИНА ИЗ Справочник.Y КАК К ГДЕ К.Объект = ТекущаяТаблица.Ссылка)`
@@ -1349,14 +1344,11 @@ no join multiplies its rows.
 - **THEN** compilation fails with a `Restriction` diagnostic
 
 ### Requirement: Select a restricted compilation mode at preparation
-Preparation SHALL accept a restriction mode independent of the query text:
-`Statement`, the default, restricts the statements that carry
-`РАЗРЕШЕННЫЕ`, and `Restricted` restricts every statement of the batch.
-The mode SHALL be chosen through prepare-time options, SHALL be stored on
-the prepared query, and SHALL be applied by every later compilation of
-that prepared query. No value passed at compile time SHALL be able to
-lower it. The mode SHALL NOT be implemented by inserting a keyword into
-the source text, and the source text SHALL NOT be altered by it.
+Prepare-time options SHALL select `Statement` (default), restricting statements
+with `РАЗРЕШЕННЫЕ`, or `Restricted`, restricting every batch statement regardless
+of text. The prepared query SHALL retain and apply the mode on every compilation.
+Compile-time values SHALL NOT lower it. Selection SHALL leave source text intact,
+without inserting a keyword.
 
 #### Scenario: A query without the keyword is still protected
 - **WHEN** a query that does not carry `РАЗРЕШЕННЫЕ` is prepared in
@@ -1376,15 +1368,12 @@ the source text, and the source text SHALL NOT be altered by it.
   `РАЗРЕШЕННЫЕ` statements restricted
 
 ### Requirement: Demand an explicit access decision for every target
-In `Restricted` mode the application SHALL answer every target of the
-restriction request with exactly one decision: allowed without a filter,
-allowed under a condition, or denied. A target with no decision SHALL be a
-`Restriction` diagnostic naming the metadata object and, when the target
-is a tabular section, the section name. A denial SHALL render the
-restricted derived table with a predicate that admits no row. Two
-decisions for one target SHALL be a `Restriction` diagnostic. No failure
-in resolving, compiling or applying a decision SHALL fall back to an
-unfiltered read.
+In `Restricted` mode each requested target SHALL receive exactly one decision:
+allowed, conditionally allowed or denied. Missing decisions SHALL produce
+`Restriction` naming the object and applicable section; duplicates also produce
+`Restriction`. Denial SHALL render a restricted derived table admitting no rows.
+Failure to resolve, compile or apply a decision SHALL NOT allow an unfiltered
+read.
 
 #### Scenario: Missing decision
 - **WHEN** a batch prepared in `Restricted` mode is compiled with
@@ -1408,16 +1397,11 @@ unfiltered read.
   produced
 
 ### Requirement: Cover the implicit reads of a restricted compilation
-In `Restricted` mode the restriction request SHALL list every metadata
-object a statement reads implicitly as well as explicitly: the target of a
-reference dereference, every candidate target of a composite reference
-hop, and the target of a reference presentation, beside the sources named
-by `ИЗ`, joins, nested queries, union branches and virtual tables. A
-decision for such a target SHALL be applied to that read: the joined
-relation SHALL be the restricted derived table, so rows the decision
-excludes contribute no attribute value. One target read through several
-aliases SHALL appear once in the request and SHALL be filtered at each
-read.
+`Restricted` requests SHALL include explicit FROM, join, nested, union and
+virtual-table sources, plus dereference targets, all candidate composite-hop
+targets and reference-presentation targets. Each target SHALL appear once across
+aliases, with its decision applied at every read. A joined target SHALL use its
+restricted derived table so excluded rows contribute no attribute value.
 
 #### Scenario: Dereference of a restricted catalog
 - **WHEN** a statement in `Restricted` mode projects
@@ -1439,19 +1423,17 @@ read.
   filtered
 
 ### Requirement: Refuse a construct whose restricted read is not implemented
-In `Restricted` mode a read of a base table that the compiler cannot
-filter SHALL fail with an `UnsupportedFeature` diagnostic positioned at
-the construct, before any SQL is generated. At minimum, hierarchy descents
-(`В ИЕРАРХИИ` and `ИТОГИ … ПО … ИЕРАРХИЯ`), filter-criterion sources, the
-constants source, a nested tabular-section projection, and a temporary
-table whose defining statement was not compiled in `Restricted` mode SHALL
-be refused this way. The nested projection is refused because its rows
-travel in a second query the caller runs itself, which this compilation
-does not filter.
+`Restricted` compilation SHALL reject unfilterable base reads before SQL
+generation with `UnsupportedFeature` at the construct. These include `В ИЕРАРХИИ`
+and `ИТОГИ … ПО … ИЕРАРХИЯ`, filter criteria, the constants source, nested
+tabular-section projections and temporary tables defined outside `Restricted`
+mode. Deferred reference presentations SHALL remain allowed through independently
+filtered lookups.
 
-A deferred reference presentation SHALL NOT be refused: the lookup that
-resolves it is filtered in its own right, so deferring reads nothing past
-the decisions of the compilation.
+#### Scenario: Nested section under restrictions
+- **WHEN** a restricted query projects a nested tabular section
+- **THEN** compilation refuses the projection because its rows would come from a
+  second caller-executed query outside this filter
 
 #### Scenario: Hierarchy descent
 - **WHEN** a statement in `Restricted` mode uses `В ИЕРАРХИИ`
@@ -1506,20 +1488,11 @@ SHALL NOT reach the compilation path of a condition.
 - **THEN** the condition resolves the session value
 
 ### Requirement: Tell which attribute a result column comes from
-Every column of a compiled query, and of a nested tabular-section result,
-SHALL report the metadata it was projected from when it was projected from
-metadata: the object, the tabular-section name when the source is a
-section of that object, the field identity, and whether the column is one
-member of a field that spreads over several columns.
-
-A column that is not a projection of a field SHALL report no origin. The
-origin SHALL be unaffected by what the label becomes: an alias given in
-the text, a label truncated to the provider's identifier limit, and a
-label suffixed to keep it unique all leave it as it is.
-
-The origin SHALL come from the field the compiler resolved, not from a
-lookup by name, so that a name several fields answer to cannot attach the
-wrong origin to a column.
+Every main or nested tabular-section result column projected from metadata SHALL
+report its resolved object, applicable section name, field identity and whether it
+is one member of a multi-column field. Non-field expressions SHALL have no origin.
+Origin SHALL come from the resolved field and survive aliases, provider-limit
+truncation and uniqueness suffixes, even if other fields have the same name.
 
 #### Scenario: A field projected under an alias
 - **WHEN** a statement projects `Т.ИНН КАК Х`
@@ -1556,17 +1529,12 @@ wrong origin to a column.
   not the document and its `Контрагент` field
 
 ### Requirement: Report where a query reads each field
-Preparation SHALL collect the fields a batch reads, each with the metadata
-object it belongs to, the tabular-section name when the source is a
-section, and the roles it is read in. The roles SHALL distinguish at least:
-a projection of the result, a `ГДЕ` predicate, a join condition, an
-`ИМЕЮЩИЕ` predicate, a grouping key, an ordering key, the argument of an
-aggregate function, and a part of a computed expression.
-
-One field read in several roles SHALL be reported in each of them, once
-per role, in a stable order. A dereferenced field SHALL be reported
-against the object the path ended on. The report SHALL be reachable from
-the prepared query, and collecting it SHALL change no generated SQL.
+Preparation SHALL report each batch field read with its owning object, applicable
+tabular section and roles: at least projection, `ГДЕ`, join condition, `ИМЕЮЩИЕ`,
+grouping, ordering, aggregate argument and computed expression. Each field/role
+pair SHALL appear once in stable order. A dereference belongs to the path’s final
+object. The prepared query SHALL expose this report without changing generated
+SQL.
 
 #### Scenario: A field only in a predicate
 - **WHEN** a statement projects one field and filters on another
@@ -1596,18 +1564,12 @@ the prepared query, and collecting it SHALL change no generated SQL.
 - **THEN** the statement is what it was before the report existed
 
 ### Requirement: Filter the deferred presentation lookup
-The batch that resolves deferred reference presentations SHALL accept
-access decisions and session parameters and apply the decision of its
-target to the table it reads, rendering it the way a filtered source of a
-statement is rendered. A lookup driven from a prepared query SHALL be
-compiled under that query's restriction mode.
-
-In `RestrictionMode::Restricted` a lookup whose target has no decision
-SHALL fail with a `Restriction` diagnostic naming the object, and a denied
-target SHALL be read through a predicate that admits no row, so a
-reference the decision excludes comes back with no presentation rather
-than an error or a value. The entry point that takes no decisions SHALL
-keep its signature and read unfiltered, and SHALL say so.
+Deferred presentation batches SHALL accept decisions and session parameters,
+render the target as a filtered source and inherit the prepared query’s
+restriction mode. In `RestrictionMode::Restricted` a missing decision SHALL
+produce `Restriction` naming the object. Denial SHALL admit no rows, leaving
+excluded references without a presentation or error. The entry point without
+decisions SHALL retain its signature and document its unfiltered read.
 
 #### Scenario: A filtered lookup
 - **WHEN** a lookup is compiled with a condition for its target
@@ -1631,7 +1593,12 @@ keep its signature and read unfiltered, and SHALL say so.
 - **THEN** it compiles the statement it compiled before, unfiltered
 
 ### Requirement: Compile using current global separation conditions
-The compiler SHALL accept host-provided boolean conditions keyed by constant GUID, separately from named session parameters. An applicable separator lacking its condition SHALL report the condition GUID structurally without claiming a missing session parameter. False conditions SHALL select the empty String, Number or Date area without requiring use/value parameters. Unsupported conditional empty types and unsupported settings of a named separator SHALL fail explicitly instead of assuming an absent condition. True conditions and separators without conditions SHALL retain existing mode semantics and rights/RLS.
+Host boolean conditions keyed by constant GUID SHALL be separate from named
+session parameters. A missing applicable condition SHALL report its GUID
+structurally without naming a missing parameter. False SHALL select the empty
+String, Number or Date area without use/value parameters. Unsupported conditional
+empty types or named separator settings SHALL fail explicitly. True or absent
+global conditions retain existing mode semantics and rights/RLS.
 
 #### Scenario: Missing applicable condition
 - **WHEN** a bound compilation reads a table with a conditional separator and no supplied condition
@@ -1732,7 +1699,18 @@ A projected standard PointInTime field SHALL identify its date and typed-referen
 - **THEN** one logical result position SHALL identify both physical members and the reference metadata type
 
 ### Requirement: Compile a scoped common-settings load
-The SDK SHALL compile a read-only PostgreSQL common-settings load for exact user, object and settings keys and explicit complete string or numeric separator states. It SHALL derive physical separator/flag pairs from acquired live columns and DBNames GUID mappings. Missing, duplicate, extra, unsupported or ambiguous scope SHALL fail before execution. An explicitly inactive separator SHALL match false and its typed empty stored value; active separators SHALL match true and their exact typed values. All literals and identifiers SHALL use the existing dialect renderer. The read SHALL return at most two payload rows so the host can reject ambiguity. Other backends SHALL fail explicitly until supported.
+The SDK SHALL compile a read-only PostgreSQL common-settings load for exact user,
+object and settings keys and complete explicit string or numeric separator states.
+Physical separator/flag pairs SHALL come from live columns and DBNames GUID
+mappings. Missing, duplicate, extra, unsupported or ambiguous scope SHALL fail
+before execution. Use the existing dialect renderer for every literal and
+identifier. Return at most two payload rows so the host can reject ambiguity.
+
+#### Scenario: Common-settings separator state and backend
+- **WHEN** the load is compiled
+- **THEN** inactive separators match false and their typed empty value; active
+  separators match true and their exact typed value. Other backends fail
+  explicitly until supported.
 
 #### Scenario: Complete active scope
 - **WHEN** every observed separator has one explicit active string state
@@ -1917,7 +1895,18 @@ Shared without a use binding SHALL retain its typed empty-value default. Shared 
 - **THEN** no value diagnostic is requested and the existing empty-area or disabled-predicate behavior is preserved
 
 ### Requirement: Compile an independently scoped system-settings load
-The SDK SHALL compile a read-only PostgreSQL SystemSettings load for exact user, object and settings keys and complete explicit string or numeric separator states. It SHALL validate the acquired SystemSettings table, required columns and scalar types and derive all separator mappings from DBNames. Missing, duplicate, extra, unsupported or ambiguous scope SHALL fail before execution. Inactive states SHALL use false and a typed empty value; globally disabled conditions SHALL use true and a typed empty value. Reads SHALL return at most two payloads. Unsupported backends SHALL fail explicitly. CommonSettings compilation SHALL remain unchanged. Authorization and user selection SHALL remain the caller's responsibility.
+A read-only PostgreSQL SystemSettings load SHALL use exact user, object and
+settings keys and explicit complete string or numeric separator states. It SHALL
+validate the acquired table, required columns and scalar types and derive every
+separator mapping from DBNames. Missing, duplicate, extra, unsupported or
+ambiguous scope SHALL fail before execution. At most two payloads SHALL be
+returned. Authorization and user selection remain caller responsibilities.
+
+#### Scenario: System-settings scope semantics
+- **WHEN** the caller supplies an inactive state or a globally disabled condition
+- **THEN** inactive uses false and a typed empty value; globally disabled uses
+  true and a typed empty value. Unsupported backends fail explicitly and
+  CommonSettings compilation is unchanged.
 
 #### Scenario: Independent system storage
 - **WHEN** system and common tables contain identical keys with different payloads
@@ -1983,3 +1972,61 @@ bounded, unique and validated for their enumeration owner.
 - **WHEN** a mapping contains duplicate, foreign or excessive identities or
   targets an object that is not an enumeration
 - **THEN** compilation reports a presentation-plan diagnostic
+
+### Requirement: Expose resolved stages and storage mappings for query analysis
+
+The compiler SHALL expose deterministic analysis inputs identifying SDBL
+stages, their inputs, source occurrences, resolved metadata fields, predicate
+branches and the storage references generated for each occurrence.
+
+#### Scenario: Self-join of a 1C object
+- **WHEN** a query uses the same object under two aliases
+- **THEN** the analysis input distinguishes both occurrences and associates
+  their predicates and generated storage references with the respective alias
+
+#### Scenario: Virtual table with multiple storage sources
+- **WHEN** compilation expands a virtual table into multiple storage reads
+- **THEN** the logical stage retains its 1C name and parameters and identifies
+  the storage reads it generated
+
+#### Scenario: Final placement returns the count of stored rows
+- **WHEN** a batch ends in a placement that returns a scalar count
+- **THEN** the compiler exposes that aggregate above the placed rows, including
+  when the placed relation is empty, and retains the relation as the input
+  to later reads for intermediate placements
+
+#### Scenario: Explicit NULL in a PostgreSQL comparison
+- **WHEN** a PostgreSQL ordinary comparison pairs a resolved single-column
+  field with a literal NULL or a parameter explicitly bound to NULL
+- **THEN** the analysis input distinguishes a known SQL NULL from missing
+  value statistics and preserves the operand label without changing SQL
+
+#### Scenario: Bound truth tests
+- **WHEN** a predicate tests a bound Boolean parameter or its negation,
+  or a PostgreSQL parameter explicitly bound to SQL NULL
+- **THEN** preserve the operand label and three-valued result in the
+  analysis graph. Keep missing bindings subject to compilation diagnostics.
+  Generated SQL stays unchanged.
+
+#### Scenario: Outer lookup against a runtime-typed reference
+- **WHEN** a direct join equality compares a compound reference with a
+  fixed reference on another source
+- **THEN** preserve both logical fields and the identifier and reference
+  type columns used by the renderer, independent of operand order.
+  Do not assume a comparison of the additional value tag or change SQL.
+
+### Requirement: Preserve limited owner selection in projected tabular sections
+
+A nested section statement SHALL retain the owner query's row limit and
+the ordering that determines which owners pass the limit. The outer
+section statement SHALL still order by owner and line number.
+
+#### Scenario: Ordered first owner
+- **WHEN** a projected section belongs to an ordered TOP 1 selection
+- **THEN** the embedded owner query includes the same ordering and
+  PostgreSQL LIMIT 1 or SQL Server TOP (1) as the main query.
+
+#### Scenario: Unrestricted ordering
+- **WHEN** an ordered owner query has no row limit
+- **THEN** omit that ordering within the derived owner table and preserve
+  it in the main query.

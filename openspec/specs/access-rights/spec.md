@@ -10,16 +10,16 @@ expansion of a restriction into a condition the compiler applies.
 ## Requirements
 
 ### Requirement: Decode the rights resource of a role
-The library SHALL decode a role's `<guid>.0` Config resource into
-`RoleRights`: the header flags `setForNewObjects`,
-`setForAttributesByDefault` and `independentRightsOfChildObjects`; one
-`ObjectRights` per metadata object or object member the resource lists,
-each right with whether it is granted (`1`) or refused (`-1`) and its
-restriction conditions with their field identifiers; and the restriction
-templates with their signature and body. The resource SHALL be decoded
-by shape, whatever its file name, so a `ConfigCas` resource decodes the
-same way. A resource of another format version SHALL be refused with a
-`MetadataError`.
+The library SHALL decode a role’s `<guid>.0` Config resource by shape, including
+in `ConfigCas`. `RoleRights` SHALL retain the three header flags, one
+`ObjectRights` per listed object or member, grant (`1`) or refusal (`-1`) for each
+right, restriction conditions and their field identifiers, and template signatures
+and bodies. Unsupported format versions SHALL return `MetadataError`.
+
+#### Scenario: Role header flags
+- **WHEN** a supported role resource is decoded
+- **THEN** the header retains `setForNewObjects`, `setForAttributesByDefault` and
+  `independentRightsOfChildObjects`
 
 #### Scenario: A read-only role with a restriction
 - **WHEN** the rights resource of `ЧтениеЭлектронныхДокументов` (БП 3.0)
@@ -35,14 +35,12 @@ same way. A resource of another format version SHALL be refused with a
 - **THEN** that right is present with `allowed == false`
 
 ### Requirement: Name the standard rights
-`Right` SHALL name the standard right identifiers by their platform
-names — `Read`, `Insert`, `Update`, `Delete`, `View`, `Edit`,
-`InputByString`, the interactive and data-history rights, the document
-posting rights, `TotalsControl`, `Use`, the business-process and task
-rights, the session-parameter rights `Get` and `Set`, and the
-configuration rights from `Administration` to `Output` — with their
-Russian synonyms where the platform has one, and SHALL carry any other
-identifier as `Right::Other(guid)`.
+`Right` SHALL name standard platform rights: `Read`, `Insert`, `Update`, `Delete`,
+`View`, `Edit`, `InputByString`, interactive and data-history rights, document
+posting rights, `TotalsControl`, `Use`, business-process and task rights,
+session-parameter `Get` and `Set`, and configuration rights from `Administration`
+to `Output`. It SHALL expose platform Russian synonyms where available and carry
+other identifiers as `Right::Other(guid)`.
 
 #### Scenario: The reading right
 - **WHEN** the identifier `1c87578f-9e09-4ec0-a991-5629c87b1588` is named
@@ -73,17 +71,17 @@ name and synonym, and SHALL find a role by name or by identifier.
   name and by identifier
 
 ### Requirement: Decode the information-base users
-The library SHALL decode the `Data` column of `v8users` — a blob whose
-first byte is the length of the XOR key that follows it, the rest being
-the brace-serialized user record XORed with that key, with a UTF-8
-byte-order mark in front — into `UserData`: the user identifier, the
-name, the full name and the role identifiers of the `{N, <guid>…}`
-block. The password hashes the record carries SHALL NOT be exposed.
-`InfoBaseUser` SHALL combine the row of `v8users` — name, description,
-operating-system login, e-mail (empty on a platform whose table has no
-such column), the show-in-list, standard-authentication and
-administrative flags — with the decoded data, and SHALL name the roles
-through a `RoleCatalog`.
+The library SHALL decode `v8users.Data` into `UserData` containing the identifier,
+name, full name and role identifiers, without exposing password hashes.
+`InfoBaseUser` SHALL combine this data with the row’s name, description, OS login,
+e-mail, show-in-list, standard-authentication and administrative flags, and
+resolve role names through `RoleCatalog`. A platform without an e-mail column
+SHALL yield empty e-mail.
+
+#### Scenario: User record encoding
+- **WHEN** the first byte of `Data` gives the length of the following XOR key
+- **THEN** decoding the remaining bytes with that key yields the UTF-8 BOM and
+  brace-serialized record, with role identifiers in the `{N, <guid>…}` block
 
 #### Scenario: A user with three roles
 - **WHEN** the `Data` of `Абдулов (директор)` (УНФ demo) is decoded
@@ -106,40 +104,41 @@ through a `RoleCatalog`.
   print it
 
 ### Requirement: Expand a restriction text
-The library SHALL expand a restriction text of a role into a condition:
-a template call `#Имя("аргумент", …)` SHALL be replaced by the body of
-the role's template of that name, with every argument unquoted — two
-double quotes standing for one inside it — and with `#Параметр(N)` and
-the named parameters of the signature replaced by the argument of that
-position, recursively up to a bounded depth. A `#Имя` naming a template
-SHALL be a call whether or not a parenthesis follows it; without one it
-passes no argument.
+The library SHALL expand role restriction templates, session expressions and
+directives to a condition with its restricted source alias and original join text.
+It SHALL bound recursive calls, discard `//` comments and report missing session
+values, labelled errors and invalid sources. `ExpandedRestriction::text` SHALL
+emit joins between the table and `ГДЕ`.
 
-`#ТекущаяТаблица` SHALL stand for the name of the restricted table and
-`#ИмяТекущейТаблицы` for that name as a string value, in quotes;
-`#ИмяТекущегоПраваДоступа` SHALL stand for the Russian name of the
-right; `##` SHALL stand for one `#` and SHALL be read as text wherever a
-directive, a call or a parameter is looked for.
+#### Scenario: Template argument substitution
+- **WHEN** the expander reads `#Имя("аргумент", …)` for a template of that name
+- **THEN** it unquotes each argument, decodes doubled quotes, and recursively
+  substitutes positional `#Параметр(N)` and named signature parameters in the
+  template body. A bare template name calls it with no arguments.
 
-`#Если <выражение> #Тогда`, `#ИначеЕсли`, `#Иначе` and
-`#КонецЕсли` SHALL keep the branch whose expression holds, where an
-expression combines `&Параметр` session values, string literals, the
-names above, `Истина`/`Ложь`, `+`, `=`, `<>`, `Не`, `И`, `Или`,
-parentheses and `СтрСодержит`; comments `//` SHALL be dropped. A
-session parameter the expression names without a value SHALL be an
-error naming the parameter. A result that is a labelled message —
-`Ошибка: …`, `НеверноеПраво: …` — SHALL be an error carrying the message.
+#### Scenario: Expansion names and escaped directives
+- **WHEN** the expander reads `#ТекущаяТаблица`, `#ИмяТекущейТаблицы` or
+  `#ИмяТекущегоПраваДоступа`
+- **THEN** it emits the table name, the quoted table name or the Russian right
+  name respectively. Anywhere a directive, call or parameter is recognized, `##`
+  emits one literal `#`.
 
-The expanded text SHALL be the platform's form
-`[ТекущаяТаблица [КАК <псевдоним>] [ИЗ <таблица> [КАК <псевдоним>]] [<соединения>]] [ГДЕ] <условие>`,
-returned as the condition with its alias and the text of its join
-clauses, where the source description SHALL name the restricted table —
-by its query name or as `ТекущаяТаблица` — and SHALL give the alias the
-condition reads. A source description naming another table, and a second
-source written with a comma, SHALL be an error naming what was found.
-The join clauses SHALL be answered as they were written, for the
-compiler to read, and [`ExpandedRestriction::text`] SHALL write them
-between the table and `ГДЕ`.
+#### Scenario: Conditional restriction text
+- **WHEN** a restriction uses `#Если <выражение> #Тогда`, `#ИначеЕсли`, `#Иначе`
+  and `#КонецЕсли`
+- **THEN** expansion keeps the applicable branch. Expressions support session
+  `&Параметр` values, strings, expansion names, `Истина`, `Ложь`, `+`, `=`, `<>`,
+  `Не`, `И`, `Или`, parentheses and `СтрСодержит`. A missing value names the
+  parameter. A result labelled `Ошибка: …` or `НеверноеПраво: …` returns the
+  message as an error.
+
+#### Scenario: Restriction source and joins
+- **WHEN** expanded text has the form `[ТекущаяТаблица [КАК <псевдоним>] [ИЗ
+  <таблица> [КАК <псевдоним>]] [<соединения>]] [ГДЕ] <условие>`
+- **THEN** the source names the restricted table by query name or `ТекущаяТаблица`
+  and supplies the alias used by the condition. Another table or a comma-separated
+  second source produces an error identifying it. Joins are returned verbatim for
+  the compiler.
 
 #### Scenario: Universal restriction branch
 - **WHEN** the condition of `ЧтениеЭлектронныхДокументов` is expanded
@@ -243,19 +242,17 @@ SHALL answer so, and `read_access` SHALL use it, so that `ПолныеПрава
 - **THEN** it grants no right on it
 
 ### Requirement: Parse a restriction text into its nodes
-The library SHALL parse a restriction text or a template body into a
-sequence of nodes, each carrying its byte offset in the text: literal
-text; a condition `#Если <выражение> #Тогда … [#ИначеЕсли …] [#Иначе …]
-#КонецЕсли` with the expression and the body of every branch and the
-body of the alternative; a call `#Имя(аргументы)` of a template the role
-carries, with the arguments unquoted as the expansion reads them; a
-numbered parameter `#Параметр(N)`; and any other `#Имя` as a name. A call
-SHALL be read by the same scanner the expansion uses, so a text that
-expands one way never parses another. Comments SHALL be dropped as the
-expansion drops them.
+The library SHALL parse restriction text and template bodies into nodes with byte
+offsets. It SHALL retain literals, conditional expressions and branch bodies,
+template calls with unquoted arguments, numbered parameters and other names. It
+SHALL use the expansion scanner for calls and discard comments as in expansion.
+Unbalanced directives SHALL report the missing directive and byte offset.
 
-A text whose directives do not balance SHALL be an error naming what is
-missing and the byte offset at which it is missing.
+#### Scenario: Restriction node forms
+- **WHEN** the parser reads `#Если <выражение> #Тогда … [#ИначеЕсли …] [#Иначе …]
+  #КонецЕсли`, a role template `#Имя(аргументы)`, `#Параметр(N)` or another `#Имя`
+- **THEN** it records each conditional branch with its expression and body and the
+  alternative body, a call, a numbered parameter or a name, respectively
 
 #### Scenario: Branches and calls
 - **WHEN** the restriction of `ЧтениеЭлектронныхДокументов` is parsed
@@ -273,15 +270,12 @@ missing and the byte offset at which it is missing.
 - **THEN** the first is a name node and the second a numbered parameter
 
 ### Requirement: Answer a restricted compilation with decisions
-The database layer SHALL answer the restriction request of a restricted
-compilation with one decision per target, derived from the access a user's
-roles grant for `Чтение`: a role granting the right without a restriction
-SHALL yield the unrestricted decision, restrictions SHALL yield the
-expanded condition, and a right no role grants SHALL yield the denied
-decision. The absence of a current user, a role whose rights the base does
-not carry, or any restriction-expansion error SHALL fail the whole answer.
-A partially expanded set SHALL NOT be offered as sufficient for execution,
-and missing data SHALL NOT be read as permission.
+The database layer SHALL return one decision per restricted-compilation target
+using the user’s role grants for `Чтение`: unrestricted for an unrestricted grant,
+the expanded condition for restricted access, or denied when no role grants the
+right. Missing current user, unavailable role rights or any expansion error SHALL
+fail the whole request. Neither missing data nor partial expansion authorizes
+execution.
 
 #### Scenario: A role grants the right outright
 - **WHEN** one of the user's roles grants `Чтение` of an object without a
@@ -308,15 +302,10 @@ and missing data SHALL NOT be read as permission.
 - **THEN** the answer fails rather than returning an empty decision set
 
 ### Requirement: Answer whether a user can authenticate
-`InfoBaseUser` SHALL answer whether the user has any way to log in: it
-SHALL be true when standard 1C authentication is on, or when the
-operating-system login is not blank once trimmed, and false otherwise.
-The answer SHALL NOT depend on whether the user is shown in the login
-list, on the administrative flag, on the roles the user holds, or on the
-name. The administrative flag is a right, not a way in.
-
-The rule SHALL live on `InfoBaseUser`; the database package and the
-console SHALL ask it rather than restate it.
+`InfoBaseUser` SHALL report login possible exactly when standard 1C authentication
+is enabled or the trimmed OS login is nonempty. Visibility in the login list,
+administrative rights, roles and name SHALL have no bearing on the result. The
+database package and console SHALL use this rule on `InfoBaseUser`.
 
 #### Scenario: Standard authentication
 - **WHEN** a user has standard authentication on and no operating-system
@@ -350,7 +339,12 @@ When restriction expansion reads a session parameter without a value, the databa
 - **THEN** deriving its access fails with a structured missing-session-parameter error carrying the original name
 
 ### Requirement: Check every field read for the selected user
-The database layer SHALL check the complete `FieldUsageRequest` against the selected user's loaded role rights and the metadata snapshot. It SHALL return success only when every read is proven permitted; an absent current user, unread rights, unresolved field, explicit denial without another granting role, or unsupported member path SHALL fail the whole check. It SHALL NOT return a partial authorization result or treat table-level `Read` as sufficient for a custom attribute with an explicit member `Read` refusal. Measured native catalog mappings MAY authorize supported programmatic reads independently of UI rights.
+The database layer SHALL check every `FieldUsageRequest` read against the selected
+user’s loaded role rights and metadata snapshot. Missing user, unread rights,
+unresolved field, unsupported path or denial without another grant SHALL fail the
+whole check. Table `Read` alone SHALL NOT override explicit custom-member `Read`
+refusal. Measured native catalog mappings MAY authorize supported programmatic
+reads independently of UI rights.
 
 #### Scenario: A denied attribute is projected
 - **WHEN** a role grants object `Read` but explicitly refuses `Read` of a projected custom attribute, and no other role grants that attribute
@@ -381,7 +375,11 @@ The database layer SHALL check the complete `FieldUsageRequest` against the sele
 - **THEN** the field check fails closed and names the mapping limitation
 
 ### Requirement: Authorize the value of a verified constant by object Read
-When a field read resolves to the value of a constant and its metadata field identifier equals that constant's identifier, the database layer SHALL authorize the value through the selected user's role object `Read` grants. This mapping SHALL NOT depend on `setForAttributesByDefault`. Unresolved fields, mismatched identifiers, unread rights and unsupported member paths SHALL remain fail closed. A role explicitly denying object `Read` SHALL NOT grant the value; a different role granting object `Read` MAY grant it.
+For a constant value whose metadata field ID equals the constant ID, the database
+layer SHALL use the selected user’s role object `Read` grants independently of
+`setForAttributesByDefault`. A denying role grants nothing; another granting role
+MAY grant access. Unresolved fields, mismatched IDs, unread rights and unsupported
+paths SHALL fail closed.
 
 #### Scenario: The constant value is read without a member entry
 - **WHEN** a role grants `Read` of a verified constant and no separate member entry exists
@@ -437,7 +435,16 @@ For a recognized catalog Config owner with complete own attribute membership and
 - **THEN** the existing unsupported mapping refusal remains
 
 ### Requirement: Map verified accumulation register programmatic reads
-For a recognized native accumulation register owner with verified Balance register kind and complete own dimension/resource collections, the SDK SHALL authorize reads of those own GUID fields with nonempty recognized declarations through the selected roles' object Read grants. This rule SHALL NOT depend on UI View or attribute-default flags. Missing users, unread roles, unresolved membership, ambiguous member paths and unsupported standard fields SHALL remain fail closed. Supported explicit member Read refusals SHALL retain their conservative refusal. Field checks SHALL NOT bypass existing RLS decisions or query compilation.
+The SDK SHALL use selected roles’ object Read for verified own GUID dimensions and
+resources with recognized nonempty declarations on a recognized native Balance
+accumulation register with complete collections. UI View and attribute defaults
+SHALL NOT govern these reads. Explicit member Read refusals, RLS and query
+compilation SHALL remain effective.
+
+#### Scenario: Unverified accumulation member
+- **WHEN** the user is missing, roles are unread, membership is unresolved, a path
+  is ambiguous or a standard field is unsupported
+- **THEN** the field check fails closed
 
 #### Scenario: Owner Read grants dimension and resource
 - **WHEN** a selected role grants owner Read for verified dimension/resource fields with View false and either attribute-default flag
@@ -456,14 +463,12 @@ For a recognized native accumulation register owner with verified Balance regist
 - **THEN** existing access decisions preserve the restrictions and combine multiple granting roles with OR
 
 ### Requirement: Verify only confirmed supported stored-password values
-The dependency-free, I/O-free core SHALL verify public `StoredPasswordValue`
-using the supplied Python v0.2 algorithm: legacy SHA-1 and IDs 1–3.
-`UserData::verify_password` SHALL verify against the stored password read
-from the confirmed measured positions of the `v8users.Data` record (H1/H2
-and the supported algorithm/salt suffix); when the record carries no stored
-value at that position it SHALL return `INDETERMINATE` /
-`SOURCE_PROFILE_UNCONFIRMED`. The stored value SHALL NOT appear in any
-public getter, `Debug` output, error, or log.
+The dependency-free, I/O-free core SHALL verify public `StoredPasswordValue` by
+the supplied Python v0.2 algorithm (legacy SHA-1 and IDs 1–3).
+`UserData::verify_password` SHALL use confirmed H1/H2 positions and the supported
+algorithm/salt suffix in `v8users.Data`. Absence there SHALL yield `INDETERMINATE`
+/ `SOURCE_PROFILE_UNCONFIRMED`. Public getters, `Debug`, errors and logs SHALL NOT
+expose the stored value.
 
 #### Scenario: Public property is supplied
 - **WHEN** a caller supplies a public `StoredPasswordValue` with the
@@ -807,12 +812,18 @@ H2 SHALL NOT alter H1's result. Non-ASCII H2 checks SHALL be skipped.
   preserving the salt exactly
 
 ### Requirement: Return typed verification outcomes without credentials
-Results SHALL carry status, reason, profile, optional non-secret
-`record_id`, `primary_match`, `uppercase_match`, `secondary_consistency`,
-and `verified` (true only for `MATCH`, false only for `NO_MATCH`, otherwise
-unset). All eight statuses and reason codes in the design SHALL remain
-distinct. Verification results, `Debug` and errors SHALL NOT expose passwords or stored hashes. An explicitly named sensitive diagnostic getter MAY expose a stored value to the gateway for operator-enabled sensitive diagnostics. Verification SHALL perform no I/O or
-modify user/password records.
+Results SHALL carry status, reason, profile, optional non-secret `record_id`,
+`primary_match`, `uppercase_match`, `secondary_consistency` and `verified` (true
+for `MATCH`, false for `NO_MATCH`, otherwise unset). All eight statuses and design
+reason codes SHALL remain distinct. Results, `Debug` and errors SHALL exclude
+passwords and stored hashes. Verification SHALL perform no I/O or user/password
+record writes.
+
+#### Scenario: Operator-enabled sensitive diagnostics
+- **WHEN** the gateway needs the stored value for operator-enabled sensitive
+  diagnostics
+- **THEN** an explicitly named sensitive diagnostic getter may expose it to the
+  gateway
 
 #### Scenario: Failure is distinct from a password mismatch
 - **WHEN** H2 is malformed, the source is unconfirmed, or a profile is
@@ -837,7 +848,13 @@ modify user/password records.
   identifier from the password or hashes
 
 ### Requirement: Authorize measured information-register programmatic fields
-For a recognized independent information-register owner with complete dimensions and resources, known write mode and periodicity, the SDK SHALL map verified declared dimension/resource fields to object Read. It SHALL map Period only for the measured Day periodicity. UI View/Edit and attribute-default flags SHALL NOT replace owner Read. Foreign fields, unknown declarations, incomplete owners and unmeasured standard fields SHALL fail closed. Existing complete-role, explicit member Read, role-union, selected-principal and RLS boundaries SHALL remain effective.
+For recognized independent information registers with complete
+dimensions/resources and known write mode and periodicity, the SDK SHALL map
+verified declared dimensions/resources to owner Read and Period only for measured
+Day periodicity. UI View/Edit and attribute defaults SHALL NOT substitute for
+Read. Foreign fields, unknown declarations, incomplete owners and unmeasured
+standard fields SHALL fail closed. Complete-role, explicit member Read,
+role-union, selected-principal and RLS rules apply.
 
 #### Scenario: Owner Read without attribute defaults
 - **WHEN** a selected user's loaded role grants register Read with either value of attribute defaults
@@ -852,7 +869,12 @@ For a recognized independent information-register owner with complete dimensions
 - **THEN** the field check refuses rather than authorizing by owner Read alone
 
 ### Requirement: Authorize measured document programmatic fields
-For a recognized document owner with complete own attribute membership and recognized document settings, the SDK SHALL map its reference and own attributes with verified nonempty declared types to object Read independently of UI View/Edit and attribute defaults. It SHALL retain explicit member Read overrides and complete-role/role-union behavior. Unknown standard fields, foreign attributes, unsupported tabular sections and unverified composition SHALL fail closed. Ordinary query and RLS enforcement SHALL NOT be bypassed.
+For recognized documents with complete own attributes and recognized settings, the
+SDK SHALL map the reference and own attributes of verified nonempty declared types
+to object Read independently of UI View/Edit and attribute defaults. Explicit
+member Read, complete-role and role-union rules SHALL apply. Unknown standard
+fields, foreign attributes, unsupported tabular sections and unverified
+composition SHALL fail closed. Ordinary query and RLS enforcement SHALL apply.
 
 #### Scenario: Document reference and own field are readable
 - **WHEN** the selected role grants document Read with defaults disabled or enabled
@@ -867,7 +889,12 @@ For a recognized document owner with complete own attribute membership and recog
 - **THEN** the field check refuses explicitly before SQL
 
 ### Requirement: Recognize a complete extension role with no rights subobject
-When an extension index declares a role descriptor but no rights resource for that role, the database fallback SHALL recognize an empty complete rights set only from the complete measured native Role descriptor form explicitly declaring no rights subobject, with the role's matching own identifier. The empty set SHALL contain no object rights, no restriction templates and no default grants. Unknown forms and unavailable descriptors SHALL remain unreadable. A declared rights resource SHALL continue to use the existing decoder; unavailable or malformed content SHALL NOT be replaced with empty rights.
+For an indexed extension role without a declared rights resource, database
+fallback SHALL return complete empty rights only if the complete measured native
+Role descriptor matches the role ID and explicitly declares no rights subobject.
+This grants no object rights, templates or defaults. Unknown or unavailable
+descriptors SHALL remain unreadable. Declared resources SHALL use the existing
+decoder; unavailable or malformed resources SHALL NOT yield empty rights.
 
 #### Scenario: Measured role without a rights subobject
 - **WHEN** the extension carries the preserved native descriptor of `ДемоПроф_ОбщиеПрава` and its index declares no `<guid>.0`
@@ -922,7 +949,19 @@ The SDK SHALL resolve known bilingual case-insensitive right names and acquired 
 - **THEN** resolution fails explicitly rather than guessing applicability
 
 ### Requirement: Evaluate cached metadata rights per complete role
-For an applicable resolved target, AccessStore SHALL evaluate already acquired rights only and require complete readable rights for every requested role. Owner Read/View SHALL use the existing RoleRights object grant rule. For AccessRight, standard View SHALL gate the owner within each role, then apply the exact member pair and explicit right or the attribute default, and combine whole-role results with OR. A separate verification evaluator SHALL preserve the measured independent-child distinction: with independent child rights enabled and attribute defaults disabled, an explicit child View grant MAY pass VerifyAccessRights despite a refused owner View. Unmeasured independent/default combinations without a proven member result SHALL fail explicitly. The SDK SHALL NOT combine owner and child permissions across roles. It SHALL NOT reinterpret this metadata API as SQL/RLS field authorization.
+For applicable resolved targets, AccessStore SHALL evaluate only acquired rights
+and require complete readable rights for every requested role. Owner Read/View
+SHALL use the RoleRights object rule. AccessRight SHALL gate standard View on the
+owner per role, then use the exact member pair and explicit right or attribute
+default. Only whole-role results SHALL be ORed. Metadata rights evaluation SHALL
+remain separate from SQL/RLS authorization.
+
+#### Scenario: Independent child verification
+- **WHEN** VerifyAccessRights checks an explicit child View grant with independent
+  child rights enabled and attribute defaults disabled
+- **THEN** the separate verification evaluator may accept it despite owner View
+  refusal. Unmeasured independent/default combinations without a proven member
+  result fail explicitly.
 
 #### Scenario: Split parent and child grants
 - **WHEN** one role grants owner View but refuses Code View and another grants Code View but refuses owner View
@@ -968,7 +1007,19 @@ Bound query compilation SHALL identify an absent direct parameter token inside a
 - **THEN** it does not satisfy the restriction and the missing session parameter is still reported
 
 ### Requirement: Resolve acquired Document rights targets
-The SDK SHALL resolve acquired Document owner Read/View and Number/Date standard Read/View independently of grants and privileged mode. It SHALL expose an additive owner-bound ordinary-own-attribute resolver requiring complete acquired membership and a uniquely acquired child descriptor. Valid child Read SHALL be NotApplicable; owner Read/View and child View SHALL be Applicable. Standard aliases SHALL be bilingual and case-insensitive. Unknown owners/rights/paths, nonmember attributes, incomplete or ambiguous descriptions, unsupported shapes and unknown or zero-length Number settings SHALL produce explicit structural errors rather than guessed grants or applicability. Other metadata kinds and rights SHALL retain their existing behavior.
+The SDK SHALL resolve acquired Document owner and Number/Date Read/View regardless
+of grants or privileged mode. An additive owner-bound ordinary-attribute resolver
+SHALL require complete membership and a unique acquired child descriptor. Owner
+Read/View and child View are Applicable; valid child Read is NotApplicable.
+Standard aliases SHALL be bilingual and case-insensitive. Other kinds and rights
+retain existing behavior.
+
+#### Scenario: Unresolved document rights target
+- **WHEN** an owner, right or path is unknown, an attribute is foreign,
+  descriptions are incomplete or ambiguous, the shape is unsupported, or Number
+  settings are unknown or zero-length
+- **THEN** resolution returns an explicit structural error without guessing grants
+  or applicability
 
 #### Scenario: Valid ordinary attribute Read
 - **WHEN** a Document attribute belongs to its complete acquired own-attribute list and has a unique acquired descriptor
@@ -983,7 +1034,20 @@ The SDK SHALL resolve acquired Document owner Read/View and Number/Date standard
 - **THEN** the corresponding standard target is identical
 
 ### Requirement: Evaluate retained Document child role profiles
-The existing cached role evaluator SHALL use exact compiled standard member pairs and ordinary-attribute rights object UUIDs, never fabricated owner-member paths. AccessRight child View SHALL require owner View within the same role before explicit child or attribute-default evaluation. Document VerifyAccessRights SHALL preserve retained independent-child profiles: with refused owner View it SHALL accept explicit child grants with defaults disabled and absent-child grants with defaults enabled when independent child rights are enabled. Explicit refusal SHALL override defaults in supported profiles; independent/default-enabled targets without parent View but with an explicit child record SHALL remain explicitly unsupported until measured. Whole-role results SHALL be combined only after evaluation, and every requested role SHALL have complete readable rights. Existing Catalog unsupported independent/default combinations and SQL/RLS authorization SHALL remain unchanged.
+The cached role evaluator SHALL use exact compiled standard member pairs and
+ordinary-attribute rights object UUIDs. AccessRight child View SHALL require owner
+View in the same role before explicit child or attribute-default evaluation. All
+requested roles SHALL have complete readable rights; only whole-role results are
+combined. Existing unsupported Catalog combinations and SQL/RLS authorization
+SHALL remain unchanged.
+
+#### Scenario: Document verification with refused owner View
+- **WHEN** Document VerifyAccessRights evaluates independent child rights with
+  owner View refused
+- **THEN** with defaults off an explicit child grant passes; with defaults on an
+  absent-child grant passes. Explicit refusal overrides defaults in supported
+  profiles. With defaults on and an explicit child record, the result remains
+  unsupported until measured.
 
 #### Scenario: Explicit refusal overrides enabled defaults
 - **WHEN** owner View and attribute defaults are enabled but Number View is explicitly refused

@@ -7,13 +7,11 @@ physical PostgreSQL schema used by an information base.
 ## Requirements
 
 ### Requirement: Decode platform metadata resources
-The library SHALL decode raw-DEFLATE `Params` and `Config` resources, accept
-UTF-8 data with or without a byte-order mark, and parse the nested 1C
-brace-serialized value format without changing string contents. Decoding
-SHALL be total: bounded output size, bounded nesting depth, and bounded
-per-block decoder work, so no malformed or adversarial resource can abort
-the process or exhaust memory. The decoder SHALL accept RFC 1951 dynamic
-blocks whose distance tree is empty when the block contains no matches.
+The library SHALL decode raw-DEFLATE `Params` and `Config` resources, UTF-8 with
+or without BOM, and nested 1C brace serialization, preserving string contents.
+Decoding SHALL bound output, nesting and per-block work so malformed or
+adversarial inputs cannot abort the process or exhaust memory. RFC 1951 dynamic
+blocks with an empty distance tree SHALL be accepted when they contain no matches.
 
 #### Scenario: Compressed descriptor with escaped text
 - **WHEN** a raw-DEFLATE configuration resource contains a BOM, nested
@@ -90,13 +88,11 @@ SHALL NOT be used as the source of metadata names.
 - **THEN** that string is not accepted as the object's metadata name
 
 ### Requirement: Parse the authoritative physical schema
-The library SHALL parse plaintext `SchemaStorage.CurrentSchema` for
-`SchemaID = 0` into physical tables, columns, declared indexes, column type
-tags, and reference targets. The parser SHALL preserve canonical 1C spelling
-and SHALL NOT require SQL foreign keys. For an `R` declaration, an explicitly
-empty target string SHALL be preserved and SHALL identify a universal
-reference whose concrete type is stored in the physical `RTRef` member; it
-SHALL remain distinguishable from a missing or malformed target.
+The library SHALL parse plaintext `SchemaStorage.CurrentSchema` (`SchemaID = 0`)
+into physical tables, columns, declared indexes, column type tags and reference
+targets, preserving canonical 1C spelling without SQL foreign keys. An explicit
+empty `R` target SHALL identify a universal reference with its concrete type in
+`RTRef` and remain distinguishable from a missing or malformed target.
 
 #### Scenario: Reference column
 - **WHEN** SchemaStorage contains a column definition with
@@ -377,14 +373,12 @@ public vectors.
   source-order first-match semantics
 
 ### Requirement: Stream PostgreSQL Config acquisition with bounded decoding
-The PostgreSQL adapter SHALL consume bare-GUID Config rows as an asynchronous
-stream, assemble multi-part resources in row order, and decode resources
-through a bounded set of blocking CPU jobs. Database row delivery and resource
-decoding SHALL be able to make progress concurrently. Completed descriptors
-SHALL be returned in ascending Config filename order and retain source order
-within each resource regardless of PostgreSQL row-delivery order. Decoder or
-database errors SHALL abort the read-only transaction. The adapter SHALL NOT
-materialize the complete compressed Config row set before decoding.
+The PostgreSQL adapter SHALL stream bare-GUID Config rows asynchronously, assemble
+multipart resources in row order and decode through bounded blocking CPU jobs
+concurrently with row delivery. It SHALL return descriptors in ascending Config
+filename order and source order within each resource, regardless of delivery
+order. Decoder or database errors SHALL abort the read-only transaction. Decoding
+SHALL start without materializing the entire compressed row set.
 
 #### Scenario: Network and decoder overlap
 - **WHEN** Config rows continue arriving while earlier resources are being decoded
@@ -564,14 +558,12 @@ fail nor emit findings that do not correspond to a real mismatch.
   physical names, and field sets
 
 ### Requirement: Detect the storage layout before acquisition
-Before reading DBNames, the application adapters SHALL determine with one
-SELECT-only catalog query that cannot fail whether `Params` and `Config`
-carry a `PartNo` column, whether `ConfigCAS` and `_ExtensionsRestruct` exist,
-and whether `SchemaStorage` exists. The core SHALL expose the result as a
-`StorageLayout` and SHALL select the matching query variant for every
-acquisition statement. Absent extension tables SHALL be treated as "no
-extensions" without issuing their queries; an absent `SchemaStorage` SHALL
-produce a typed error before any further statement.
+Before DBNames acquisition the adapters SHALL use one nonfailing SELECT-only
+catalog probe for `PartNo` on `Params` and `Config` and the presence of
+`ConfigCAS`, `_ExtensionsRestruct` and `SchemaStorage`. The core SHALL expose
+`StorageLayout` and select matching statements. Missing extension tables mean no
+extensions and no extension queries. Missing `SchemaStorage` SHALL give a typed
+error before any further statement.
 
 #### Scenario: Platform 8.2 base
 - **WHEN** `Config` has no `PartNo` column and `ConfigCAS` does not exist
@@ -666,14 +658,12 @@ object.
 
 ### Requirement: Acquire predefined-value metadata
 
-The application adapters SHALL load assembled bare-GUID Config resources,
-assembled `<guid>.1c` resources and assembled `<guid>.9` resources. The
-core SHALL decode only verified predefined-value rows — `{2, <index>,
-<column count>, {"#", <type>, {1, <guid>}}, …}` with the name in the
-first string column — and associate every value with the GUID encoded in
-its file name and with the resource kind it came from. Resolution SHALL
-keep `.9` values for charts of accounts only and `.1c` values for the
-other kinds only. Other Config suffixes SHALL remain excluded.
+Adapters SHALL load assembled bare-GUID, `<guid>.1c` and `<guid>.9` Config
+resources, excluding other suffixes. The core SHALL decode only verified `{2,
+<index>, <column count>, {"#", <type>, {1, <guid>}}, …}` predefined rows with the
+name in the first string column and retain the filename GUID and resource kind per
+value. Resolution SHALL use `.9` only for charts of accounts and `.1c` only for
+other kinds.
 
 #### Scenario: Catalog predefined values
 - **WHEN** `<catalog-guid>.1c` contains verified predefined rows
@@ -734,16 +724,16 @@ in key order.
   is identical to the legacy statement's result
 
 ### Requirement: Decode common-attribute separation settings
-The metadata decoder SHALL project, from a bare-GUID Config resource whose
-class id is the common-attribute class, the separated-data-use mode
-(`Independent` or `IndependentAndShared`), the GUID of the session
-parameter bound as the separator value, and the GUID of the session
-parameter bound as the use flag. Resolution SHALL attach the settings to
-the separator field, translating the GUIDs into the session parameter
-names found in their own descriptors, and SHALL expose every separator
-field through `MetadataSnapshot::separators`. A separator whose resource
-does not match the layout SHALL resolve as `IndependentAndShared` without
-bindings and SHALL be reported as a `SeparatorSettingsMissing` finding.
+For bare-GUID common-attribute-class Config resources the decoder SHALL read
+separated-data-use mode (`Independent` or `IndependentAndShared`) and the session
+parameter GUIDs for separator value and use flag. Resolution SHALL attach bindings
+by parameter descriptor name to the separator field and expose all fields via
+`MetadataSnapshot::separators`.
+
+#### Scenario: Unrecognized separation settings
+- **WHEN** the common-attribute resource does not match the layout
+- **THEN** the separator resolves as `IndependentAndShared` with no bindings and a
+  `SeparatorSettingsMissing` finding
 
 #### Scenario: Bound BSP separator
 - **WHEN** the common attribute `ОбластьДанныхОсновныеДанные` references
@@ -778,13 +768,11 @@ snapshot SHALL look a criterion up by name.
 - **THEN** its name and content field GUIDs are available on the snapshot
 
 ### Requirement: Reference targets from the Config type description
-The Config parser SHALL read, for the object a resource describes, the
-reference type other objects name it by, and, for every attribute, the
-reference types its type description names. A field whose SchemaStorage
-target is unnamed SHALL take its reference targets from that description,
-so a dereference reaches the tables the field may hold and no others. When
-the description names anything that is not a stored object, the list SHALL
-stay empty rather than narrow the field to a part of its targets.
+The Config parser SHALL read each object’s reference type and the reference types
+in its attributes’ type descriptions. A field with an unnamed SchemaStorage target
+SHALL use these targets so dereferences reach exactly its possible tables. If the
+description names anything other than a stored object, the target list SHALL stay
+empty.
 
 #### Scenario: A composite attribute names its targets
 - **WHEN** a Config resource declares an attribute with two reference
@@ -943,17 +931,12 @@ tabular section — or answer nothing for a kind a query cannot name.
 - **THEN** the name is `Документ.Заказ.Товары`
 
 ### Requirement: Read a value a column stores
-A `ХранилищеЗначения` column carries the stored value itself, or the
-reference to the parts the platform keeps apart — a record starting with
-`STORHDR`, carrying the sixteen-byte key of the content and its length.
-The library SHALL read that reference, SHALL provide, for both providers,
-a statement reading the parts of that content from the platform table
-`binarydata` in the order of their offsets, and SHALL decode the content —
-the column's own bytes, or the concatenated parts — into the serialized
-value: a ten-byte header, an optional byte-order mark, and the brace
-serialization, raw-deflated when the column compresses it. A column
-holding anything else SHALL answer that it is no such reference, without
-an error.
+For a `ХранилищеЗначения` column the library SHALL recognize a `STORHDR` reference
+with its sixteen-byte content key and length. Other contents SHALL report no such
+reference without error. Both providers SHALL supply a statement reading
+`binarydata` parts by offset. The decoder SHALL read inline bytes or concatenated
+parts as a ten-byte header, optional BOM and brace serialization, applying
+raw-DEFLATE when the column compresses it.
 
 #### Scenario: A stored map
 - **WHEN** a column holds a `STORHDR` reference and the parts of its
@@ -970,44 +953,32 @@ an error.
 - **THEN** reading the reference answers none
 
 ### Requirement: Read the resources of a configuration extension
-The library SHALL read the content-addressed store of the configuration
-extensions: `_ExtensionsInfo` names every extension and carries, in
-`ExtensionZippedInfo` after a four-byte marker, the twenty-byte key of
-its root resource; the store `ConfigCAS` holds every resource under the
-lower-case hexadecimal of its key; and the root resource lists the
-resources of the extension as pairs of a name and the base64 of the key
-of its content. The library SHALL provide, for both providers, a
-statement probing whether the base carries `_ExtensionsInfo`, a statement
-reading the extensions, and a statement reading the parts of one stored
-resource by its key.
+The library SHALL read content-addressed extension resources on both providers. It
+SHALL probe for `_ExtensionsInfo`, read extensions ordered by `_ExtensionOrder`
+and fetch resource parts by key. Each extension row SHALL return `_IDRRef`, order,
+`_ExtName` and `_ExtensionZippedInfo`. The decoder SHALL expose a typed
+zipped-info record and parse consecutive resource records, including the root, in
+sequence.
 
-The statement reading the extensions SHALL answer, for each extension and
-in ascending `_ExtensionOrder`: the reference `_IDRRef` that identifies
-it, that order, the name `_ExtName`, and the `_ExtensionZippedInfo`
-record.
+#### Scenario: Resolving an extension resource
+- **WHEN** `_ExtensionsInfo` names an extension
+- **THEN** the four-byte marker in `ExtensionZippedInfo` precedes its twenty-byte
+  root key. `ConfigCAS` stores resources under lowercase hexadecimal keys; the
+  root pairs each resource name with its base64 content key.
 
-A resource that carries several records one after another — the root
-does — SHALL be parsed into the sequence of its records.
+#### Scenario: Measured zipped-info fields
+- **WHEN** a zipped-info record contains the marker and root key
+- **THEN** the following tag-length-value stream supplies the UTF-16 synonym and
+  ASCII version. Only a terminated record of the measured shape supplies activity:
+  three bytes from the end, `0x82` means applied and `0x81` inactive. Other shapes
+  or values yield unknown activity.
 
-`_ExtensionZippedInfo` SHALL decode into a typed record rather than being
-treated as opaque: after the marker and the root key it is a
-tag-length-value stream carrying the synonym of the extension as a
-UTF-16 string and its version as an ASCII string.
-
-Whether the base applies the extension SHALL be answered only from the
-shape it was measured in: a record ending in the terminator, with the
-flag three bytes from its end, `0x82` where the base applies the
-extension and `0x81` where it does not. A record of any other shape, or
-carrying any other value there, SHALL answer that the activity is
-**unknown**. Decoding SHALL NOT derive the flag by scanning for
-high-bit bytes: a length-bearing tag the decoder does not know carries
-payload bytes indistinguishable from flags, and reading one of those as
-the flag would report an extension the base applies as inactive.
-
-Decoding SHALL answer `None` only when the record is too short to carry
-the marker and the root key. A stream that ends inside a field, or
-carries a tag the decoder does not know, SHALL answer the root key and
-whatever was decoded before it, with the activity unknown.
+#### Scenario: Partial zipped-info record
+- **WHEN** the input is too short for the marker and key, ends inside a field, or
+  contains an unknown tag
+- **THEN** only the short marker/key case yields `None`. Otherwise return the root
+  key and previously decoded fields with activity unknown. Do not scan for
+  high-bit flags: an unknown tag’s payload can contain those bytes.
 
 #### Scenario: The index of an extension
 - **WHEN** the root resource of `_ДемоРасширение` is parsed
@@ -1046,18 +1017,12 @@ whatever was decoded before it, with the activity unknown.
   and the activity is unknown
 
 ### Requirement: Expose localized synonyms and comments on resolved metadata
-Resolution SHALL carry the localized synonyms and the descriptor comment of
-a `Config` descriptor onto the metadata object or field it names, in the
-source order the descriptor lists them. An object or field with no
-descriptor, or one whose descriptor carries neither, SHALL expose an empty
-synonym list and no comment rather than failing.
-
-Both SHALL answer a synonym by language code, compared
-case-insensitively, with surrounding whitespace trimmed and an empty
-result reported as absent. Both SHALL answer a presentation for a
-language: the synonym when there is one, otherwise the metadata name. The
-snapshot SHALL answer the synonym and the presentation of an object
-addressed by its identifier.
+Resolution SHALL attach `Config` descriptor synonyms in source order and the
+descriptor comment to the named object or field. Missing descriptors or absent
+data SHALL yield empty synonyms and no comment. Both types SHALL look up language
+codes case-insensitively, trim surrounding whitespace and treat empty synonyms as
+absent. Presentation SHALL use the language synonym or metadata name. The snapshot
+SHALL expose synonym and presentation by object ID.
 
 #### Scenario: Attribute synonym
 - **WHEN** a bare-GUID resource contains `{1,0,<guid>},"КоррСчет",{2,"ru","Корр. счет"}`
@@ -1085,17 +1050,11 @@ addressed by its identifier.
   presentation is its metadata name when it has one
 
 ### Requirement: Fingerprint a configuration without reading it
-Both providers SHALL offer a SELECT-only statement that answers one value
-identifying the current content of the `Config` resources of the
-configuration. The value SHALL be computed by the server from a hash of
-each matched resource, combined in an order the server does not vary, and
-SHALL NOT transfer resource content to the client. The statement SHALL
-match the same resources the acquisition statements read, on both storage
-layouts, and SHALL be listed among the provider's acquisition statements.
-
-Two reads of an unchanged base SHALL answer the same value. A change to
-any matched resource SHALL change it, including a rewrite that leaves the
-resource the same length.
+Both providers SHALL list a SELECT-only acquisition statement returning one
+server-computed fingerprint over the `Config` resources matched by acquisition on
+either layout. It SHALL combine per-resource hashes in stable order without
+transferring contents. Unchanged data SHALL give the same value; any matched
+rewrite, including a same-length change, SHALL change it.
 
 #### Scenario: Unchanged base
 - **WHEN** the statement runs twice against a base nobody wrote to
@@ -1135,21 +1094,16 @@ and it is not the statement above.
   does today
 
 ### Requirement: Acquire every resource of the Config table
-Both providers SHALL offer SELECT-only statements reading every row of
-the `Config` table as `(name, part, data)`, ordered by name and part, in
-a variant for each storage layout: the multi-part variant orders by
-`PartNo` and returns it, and the legacy variant reports part zero for the
-single row a resource has. The statements SHALL carry no name filter, so
-that a resource the acquisition filter rejects — a name that is not a
-bare GUID or a GUID with `.1c`, `.9` or `.7` — is read like any other.
-Each provider SHALL also offer the matching totals statement counting the
-distinct resources and the compressed bytes of every part, and both
-statements SHALL be listed among the provider's acquisition statements.
+Both providers SHALL list SELECT-only full `Config` rows and totals statements for
+each layout. Rows SHALL be `(name, part, data)`, ordered by name and part without
+a name filter, including resources outside bare GUID, `.1c`, `.9` and `.7`.
+Multipart reads return and order by `PartNo`; legacy single rows report zero.
+Totals SHALL count distinct resources and compressed bytes across all parts.
 
-Parts SHALL be assembled by the rule that already governs multi-part
-resources: contiguous from zero, concatenated in ascending part order,
-and a gap, a repeat or a start after zero SHALL be a data error naming
-the resource.
+#### Scenario: Assembling a full Config resource
+- **WHEN** parts arrive for a resource
+- **THEN** concatenate contiguous parts starting at zero in ascending order. A
+  gap, repeated part or nonzero start returns a data error naming the resource.
 
 #### Scenario: A resource outside the acquisition filter
 - **WHEN** the table carries a resource whose name is not GUID-shaped
@@ -1173,14 +1127,11 @@ the resource.
   part zero, and the result is the same shape as on a modern base
 
 ### Requirement: Name the Config resources metadata resolution decodes
-The core SHALL expose one predicate answering whether a `Config` resource
-name is one metadata resolution decodes: a bare GUID, or a GUID followed
-by `.1c`, `.9` or `.7`. The predicate SHALL match exactly the names the
-filtered acquisition statements of both providers select, so that a read
-of the whole table and a filtered read decode the same set of resources.
-
-A name the predicate rejects SHALL NOT be handed to the resource decoder,
-and SHALL still be counted towards the progress a read reports.
+The core SHALL expose one predicate for `Config` names decoded by metadata
+resolution: bare GUIDs and GUIDs with `.1c`, `.9` or `.7`. It SHALL match both
+providers’ filtered acquisition predicates, so whole-table and filtered reads
+decode the same resources. Rejected names SHALL count toward progress without
+entering the decoder.
 
 #### Scenario: The shapes the statements match
 - **WHEN** the predicate is asked about a bare GUID and about the same
@@ -1193,16 +1144,12 @@ and SHALL still be counted towards the progress a read reports.
 - **THEN** it answers no
 
 ### Requirement: Read what the extensions table records about an extension
-The library SHALL provide, for both providers, a statement probing whether
-`_ExtensionsInfo` carries `_ExtensionScope` and
-`_UsedInDistributedInfoBase`, and a statement reading the extensions that
-answers, for each extension and in ascending `_ExtensionOrder`: the
-reference `_IDRRef`, that order, the name `_ExtName`, the
-`_ExtensionZippedInfo` record, the `_ExtensionScope` code as an integer,
-and `_UsedInDistributedInfoBase` as the integer `0` or `1`. For a column
-the probe did not find, the statement SHALL answer `NULL` in its place and
-SHALL NOT name the column. The statement SHALL be built from fixed
-fragments only.
+Both providers SHALL probe `_ExtensionsInfo` for `_ExtensionScope` and
+`_UsedInDistributedInfoBase` and build the extension query from fixed fragments.
+In ascending `_ExtensionOrder` it SHALL return `_IDRRef`, that order, `_ExtName`,
+`_ExtensionZippedInfo`, integer `_ExtensionScope` and integer `0`/`1`
+`_UsedInDistributedInfoBase`. For each absent column it SHALL select `NULL`
+without referencing its name.
 
 #### Scenario: A current base
 - **WHEN** both columns exist
@@ -1213,16 +1160,16 @@ fragments only.
 - **THEN** the statement names neither and answers `NULL` for both
 
 ### Requirement: Decode the catalog of an extension configuration
-The library SHALL answer the resource holding an extension's configuration
-object from the extension's root index, where a record `{2,<guid>,…}`
-names it, and SHALL decode that resource into the configuration's own
-identifier and, in stored order, each class with the identifiers of the
-objects the extension declares in it. The walk SHALL follow the measured
-shape of the configuration root — a count of groups, each group a class
-and its optionally versioned inclusion list, each inclusion list a count
-of entries, each entry a class, a count and that many identifiers — and
-SHALL answer an error for any entry of another shape rather than skip it.
-Classes SHALL be answered by identifier; the library SHALL NOT name them.
+The library SHALL locate the configuration object resource via the extension
+root’s `{2,<guid>,…}` record and decode the configuration ID and declared classes
+and object IDs in stored order. It SHALL return class identifiers without
+assigning names, and reject any unrecognized entry shape.
+
+#### Scenario: Measured class inclusion lists
+- **WHEN** the decoder walks the configuration root
+- **THEN** the group count precedes groups of a class and its optionally versioned
+  inclusion list. Each list counts its entries; each entry contains a class, a
+  count and that many identifiers.
 
 #### Scenario: The catalog of `Расширение1`
 - **WHEN** the configuration root of `Расширение1` of the demo base is
@@ -1379,7 +1326,11 @@ Metadata snapshot resolution SHALL expand known acquired named type declarations
 - **THEN** the affected complete declaration is absent rather than recursively overflowing or dropping members
 
 ### Requirement: Acquire own tabular-section attributes
-The metadata API SHALL expose `tabular_section_attributes: Option<Vec<Guid>>` on a tabular-section descriptor. A known list SHALL contain every directly owned attribute identity in configuration order, excluding document attributes and other sections. `Some([])` SHALL mean verified empty membership; unknown, duplicate or incomplete collection shapes SHALL produce `None`, without partial success. Attribute declarations and filling settings SHALL use the existing acquisition path and preserve unknown declarations.
+A tabular-section descriptor SHALL expose `tabular_section_attributes:
+Option<Vec<Guid>>` in configuration order for all and only directly owned
+attributes. Verified empty membership yields `Some([])`; unknown, duplicate or
+incomplete shapes yield `None` without partial success. Existing acquisition of
+declarations and filling settings SHALL preserve unknown declarations.
 
 #### Scenario: Independent ordered section fields
 - **WHEN** a native document contains two sections with different attributes and one empty section
@@ -1413,7 +1364,12 @@ The metadata API SHALL expose `document_registers: Option<Vec<Guid>>` on the own
 - **THEN** they do not enter the register membership
 
 ### Requirement: Acquire complete document numbering settings
-The metadata API SHALL expose an optional complete configured numbering-settings value for an own document descriptor. An acquired value SHALL contain the measured NumberPeriodicity and either the numerator configuration-object GUID or verified absence of a numerator. Unknown, malformed or unmeasured values SHALL leave the entire numbering-settings acquisition unknown; unknown absence SHALL NOT be represented as a verified empty numerator. Existing number type, length and allowed-length acquisition SHALL remain unchanged. Acquisition SHALL NOT promise number reservation or shared-numerator runtime behavior.
+Own document descriptors SHALL expose optional complete numbering settings:
+measured NumberPeriodicity and either the numerator object GUID or verified
+absence. Unknown, malformed or unmeasured data SHALL leave the entire value
+unknown. Existing number type, length and allowed-length acquisition SHALL remain
+unchanged. Acquisition makes no guarantee about reservation or shared-numerator
+runtime behavior.
 
 #### Scenario: Measured periodicity and no numerator
 - **WHEN** native XML and Config establish a supported periodicity and a nil numerator reference
@@ -1544,7 +1500,17 @@ The SDK SHALL expose the complete ordered native route-point membership of a rec
 - **THEN** ownership and member identities remain distinct even when copied members retain the same GUID, and neither replaces the generated reference type identity
 
 ### Requirement: Acquire business-process object metadata
-The SDK SHALL expose optional measured number type, length and allowed-length settings, complete ordered own attribute and tabular-section GUID collections, and complete ordered canonical standard-attribute filling-check policies on business-process owner descriptors. Existing nested descriptors SHALL retain names, synonyms, qualified types, filling values and checking settings. Section attributes SHALL use existing ordered membership. Generated object and reference type identities SHALL remain distinct. Unknown, malformed, duplicate or incomplete collections SHALL be None; verified empty collections SHALL be Some(empty). Other owner kinds SHALL not receive these fields. Route-point behavior SHALL remain unchanged.
+Business-process owners alone SHALL expose optional measured number type, length
+and allowed length, complete ordered own attribute and section GUIDs, and complete
+ordered canonical standard-attribute filling-check policies. Unknown, malformed,
+duplicate or incomplete collections SHALL yield None; verified empty collections
+yield Some(empty). Generated object and reference type IDs SHALL remain distinct
+and route-point behavior unchanged.
+
+#### Scenario: Nested business-process descriptors
+- **WHEN** a business-process owner has nested descriptors
+- **THEN** they retain names, synonyms, qualified types, filling values and
+  checking settings. Section attributes follow existing ordered membership.
 
 #### Scenario: Native business process has own fields and sections
 - **WHEN** native configuration contains distinguishable ordered own attributes and section attributes
@@ -1630,7 +1596,18 @@ The SDK SHALL retain measured catalog attribute ForItem, ForFolder and ForFolder
 - **THEN** that property remains unknown without inference from physical tables
 
 ### Requirement: Acquire complete measured common-attribute composition
-The SDK SHALL publish complete runtime content separately from explicit Config settings only when the full configuration inventory, separation mode and all applicable owner identities are acquired. For the measured native configuration profile it SHALL preserve ascending GUID iteration order, Auto for implicit content, explicit Auto/Use/DontUse, independently known Undefined and Boolean-constant conditional separation identity. In Separate mode constants SHALL participate and document journals and sequences SHALL not participate; in DontUse mode the inverse SHALL hold. Unknown inventory, missing applicable owners or unsupported nonempty external-source collections SHALL make the whole content unknown.
+The SDK SHALL publish complete runtime composition separately from explicit Config
+settings only with a full configuration inventory, known separation mode and all
+applicable owner IDs. On the measured native profile it SHALL iterate by ascending
+GUID, retain implicit Auto and explicit Auto/Use/DontUse, independently known
+Undefined and the Boolean-constant conditional separation identity.
+
+#### Scenario: Owners participating by separation mode
+- **WHEN** complete composition is requested
+- **THEN** Separate includes constants and excludes document journals and
+  sequences; DontUse reverses those choices. Unknown inventory, missing applicable
+  owners or unsupported nonempty external-source collections make the entire
+  content unknown.
 
 #### Scenario: Native applicability and iteration
 - **WHEN** paired native CF/XML and runtime receipts enumerate supported configuration classes in each separation mode

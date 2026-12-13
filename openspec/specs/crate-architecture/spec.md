@@ -33,22 +33,23 @@ be owned by the CLI package. Neither belongs to the core library.
   mssql` commands
 
 ### Requirement: Keep deterministic metadata work in the core
-The `open-sdbl` library SHALL generate fixed metadata acquisition queries for
-PostgreSQL and Microsoft SQL Server and SHALL decode, resolve, and compile
-caller-provided DBNames, Config, SchemaStorage, live-catalog records, and SDBL
-without opening a database connection. Query compilation SHALL be exposed
-through an immutable generic `QueryCompiler<B>` bound to a separate PostgreSQL
-or MSSQL backend value and backed by one shared functional core. Compilation
-inputs beyond the source text (presentation plans and named parameter
-values) SHALL be passed through one `CompileOptions` value accepted by
-`QueryCompiler::compile_with` and `Prepared::compile_with`; the existing
-`compile`, `compile_with_presentations`, and `Prepared::compile` methods
-SHALL remain equivalent to default options. Temporary-table state SHALL be
-carried by one public `TempTablesManager` value passed as `&mut` to
-`QueryCompiler::compile_batch` and `Prepared::compile_batch` and as `&` to
-`QueryCompiler::prepare_with`; the manager SHALL hold only compiled text
-and column metadata and SHALL perform no I/O. Former database-named free
-functions SHALL NOT remain part of the public API.
+The I/O-free `open-sdbl` core SHALL generate fixed PostgreSQL and SQL Server
+acquisition queries and decode, resolve and compile caller-supplied DBNames,
+Config, SchemaStorage, live-catalog records and SDBL. Immutable `QueryCompiler<B>`
+SHALL bind a separate backend value to a shared functional core. Former
+database-named free functions SHALL NOT be public.
+
+#### Scenario: Per-compilation options
+- **WHEN** a caller supplies presentation plans or named parameter values
+- **THEN** one `CompileOptions` carries them to `QueryCompiler::compile_with` or
+  `Prepared::compile_with`. Existing `compile`, `compile_with_presentations` and
+  `Prepared::compile` retain their default-options equivalences.
+
+#### Scenario: Temporary-table state across preparations
+- **WHEN** a caller maintains temporary tables
+- **THEN** one public `TempTablesManager` holds only compiled text and column
+  metadata without I/O. `QueryCompiler::compile_batch` and
+  `Prepared::compile_batch` take `&mut`; `QueryCompiler::prepare_with` takes `&`.
 
 #### Scenario: Caller-provided resources
 - **WHEN** an application supplies metadata blobs and typed live-catalog rows
@@ -171,18 +172,12 @@ SHALL exist exactly once regardless of how many sources a query joins.
   and produce consistent SQL
 
 ### Requirement: Publish the workspace under MIT with aligned versions
-Every package manifest in the repository SHALL declare `license = "MIT"`,
-the repository SHALL ship the MIT license text naming the copyright holder,
-and the `open-sdbl` library, the `open-sdbl-db` library and the
-`open-sdbl-cli` application SHALL share the same semantic version so that a
-CLI build names the library contract it was built against.
-
-The two libraries — `open-sdbl` and `open-sdbl-db` — SHALL be publishable,
-so an application outside this repository can depend on them from a
-registry rather than from a checkout. Every dependency of a publishable
-package on another package of this workspace SHALL name the shared version
-beside the path. The `open-sdbl-cli` application and the fuzz package are
-binaries of this repository and SHALL declare `publish = false`.
+Every package SHALL declare `license = "MIT"`; the repository SHALL ship the MIT
+text naming its copyright holder. The two publishable libraries (`open-sdbl` and
+`open-sdbl-db`) and `open-sdbl-cli` SHALL share a semantic version identifying the
+CLI’s library contract. Publishable packages SHALL include that version alongside
+paths to workspace dependencies so registry consumers can use them. The CLI and
+fuzz binaries SHALL declare `publish = false`.
 
 #### Scenario: Consistent manifests
 - **WHEN** the manifests of the core library, the database library, the CLI,
@@ -237,16 +232,11 @@ does not depend on the binary that drives it.
   the crate root
 
 ### Requirement: Carry one CLI feature per module
-Every module of `open-sdbl-cli` SHALL carry one feature — one reason to
-change. The console in particular SHALL be split so that the
-read-execute loop, completion, statement preparation, deferred
-presentations, meta commands, table rendering, metadata description and
-terminal handling each live in a module of their own, and each database
-provider SHALL be split so that driving a session, reading metadata and
-decoding provider values live in modules of their own.
-
-Unit tests SHALL live outside the implementation files, in `src/tests/`,
-one file per module they cover.
+Each `open-sdbl-cli` module SHALL own one feature. The console SHALL separate its
+read-execute loop, completion, statement preparation, deferred presentations, meta
+commands, table rendering, metadata description and terminal handling. Each
+provider SHALL separate session driving, metadata reading and value decoding. Unit
+tests SHALL live in `src/tests/`, one file per covered module.
 
 #### Scenario: Change the table rendering
 - **WHEN** a maintainer changes how a result table is printed
@@ -284,16 +274,17 @@ after the version.
   it needs no local Rust toolchain
 
 ### Requirement: Own the database layer in a library package
-`open-sdbl-db` SHALL own connecting to PostgreSQL and Microsoft SQL Server,
-the read-only transaction discipline, metadata acquisition and decoding,
-the SOCKS5 transport, result-cell decoding, the users and rights of roles,
-the expansion of access restrictions, the restriction store, the
-session-parameter cache of the Standard Subsystems Library, and the index
-of configuration extensions. Every item an application needs SHALL be
-public and documented in English; a public enumeration that may gain a
-variant SHALL be `#[non_exhaustive]`, while one that enumerates a closed
-set — the two providers this crate speaks to — SHALL NOT, so that adding
-a provider fails to compile at every place that must handle it.
+`open-sdbl-db` SHALL own PostgreSQL and SQL Server connections, read-only
+transactions, metadata acquisition/decoding, SOCKS5, result-cell decoding, users,
+role rights, restriction expansion and storage, the Standard Subsystems Library
+session-parameter cache and the extension index. Items applications need SHALL be
+public and documented in English.
+
+#### Scenario: Exhaustive provider handling
+- **WHEN** an application matches a public database enum
+- **THEN** extensible enums are `#[non_exhaustive]`. The closed two-provider enum
+  is exhaustive so adding a provider causes a compile error wherever handling is
+  required.
 
 #### Scenario: Read the restrictions of a user
 - **WHEN** an application connects with `DatabaseSession::connect`, reads
@@ -307,17 +298,11 @@ a provider fails to compile at every place that must handle it.
   database package carries documentation
 
 ### Requirement: Keep terminal and command-line policy out of the database package
-`open-sdbl-db` SHALL NOT print what it answers, SHALL NOT parse a command
-line, and SHALL NOT read the process environment or a password file.
-Metadata acquisition SHALL return the resolution report to its caller
-instead of printing it. Progress SHALL be reported through a trait whose
-methods default to doing nothing, so that an application that wants no
-progress implements nothing. Connection descriptions and the credential
-carrier SHALL be plain library types the CLI fills in.
-
-Two `warning:` lines about resources the Config decoder had to skip are
-written to standard error as they were before the extraction; turning them
-into reported findings is a change of its own.
+`open-sdbl-db` SHALL return results and resolution reports to the caller, use a
+progress trait with no-op defaults, and leave command lines, environment and
+password files to the CLI. The CLI SHALL populate plain library connection
+descriptions and credential carriers. The existing two stderr `warning:` lines for
+skipped Config resources remain the exception to silent library output.
 
 #### Scenario: Acquire metadata without a terminal
 - **WHEN** an application acquires metadata through the database package
@@ -404,43 +389,32 @@ instead of sending on a stream left between protocol messages.
   the server already bounds the statement by `statement_timeout`
 
 ### Requirement: Acquire a whole configuration in one read
-The database package SHALL offer one session operation answering the
-resolved metadata snapshot, the resolution report, the storage layout,
-every resource of the `Config` table, and the resources of each
-configuration extension. Every one of those SHALL be read inside the one
-read-only transaction the metadata acquisition opens, through the same
-`MetadataSource`, the same acquisition pipeline, the same part assembly
-and the same decoding the existing read uses. There SHALL NOT be a second
-metadata pipeline nor a second path to the database.
+One database session operation SHALL return the resolved snapshot, resolution
+report, storage layout, all `Config` resources and each extension’s resources. It
+SHALL retain the resources resolution decoded in the existing read-only
+transaction, using the same `MetadataSource`, acquisition pipeline, part assembly
+and decoding. The package root SHALL re-export the operation, result and
+acquired-extension type.
 
-The resources the operation answers SHALL be the very resources metadata
-resolution decoded. An implementation SHALL NOT resolve metadata, end the
-transaction and then read the configuration again.
+#### Scenario: Concurrent changes during acquisition
+- **WHEN** a writer commits between statements of the `READ COMMITTED` acquisition
+- **THEN** each statement sees commits as of its start. Documentation explains
+  that reusing acquired resources avoids a second read after the transaction and
+  does not guarantee atomic acquisition or one state of the base.
 
-The operation SHALL NOT claim that what it answers is one state of the
-base. The transaction is `READ COMMITTED`, under which each statement
-sees the rows committed when it began, so a base written to during the
-acquisition can answer one statement from before that write and the next
-from after it. The operation removes the *second* read a consumer would
-otherwise perform after the session ended — it does not make the reads
-atomic. The documentation SHALL say so. It SHALL restrict CONFIG_FINGERPRINT
-to Config rows with a bare GUID or a .1c/.9/.7 suffix. Other Config resources
-and ConfigCAS/_ExtensionsInfo/_ExtensionsRestruct SHALL be documented as
-excluded. Equal fingerprints SHALL NOT be presented as proof that a complete
-or selected configuration acquisition, extensions or resolved snapshot
-remained unchanged.
+#### Scenario: Configuration fingerprint coverage
+- **WHEN** a caller compares CONFIG_FINGERPRINT across acquisitions
+- **THEN** only bare GUID, .1c, .9 and .7 `Config` rows contribute. Documentation
+  excludes other `Config` rows, ConfigCAS, _ExtensionsInfo and
+  _ExtensionsRestruct. Equal fingerprints do not establish that whole or selected
+  acquisitions, extensions or the resolved snapshot stayed unchanged.
 
-The result SHALL be answered only after the whole acquisition succeeds.
-Any failure SHALL go through the rollback the provider already performs
-and SHALL answer that error; no partial result SHALL be answered.
-
-Resource bytes SHALL be answered as the base stores them — compressed,
-unmodified — and the type answering them SHALL document that. Bytes read
-once SHALL be shared rather than copied per holder, so that a resource
-two extensions both name is held once.
-
-The operation, the type it answers, and the type of one acquired
-extension SHALL be re-exported from the package root.
+#### Scenario: Failure and retained bytes
+- **WHEN** a whole-configuration acquisition ends
+- **THEN** only complete success returns a result. Any failure takes the
+  provider’s existing rollback path and returns the error without partial results.
+  The resource type documents compressed, unmodified storage bytes; multiple
+  holders, including extensions sharing a resource, share bytes read once.
 
 #### Scenario: Metadata and resources come from one read
 - **WHEN** the operation runs against a base
@@ -536,27 +510,20 @@ what it reads or what it retains.
   does not, and no resource is retained after it is decoded
 
 ### Requirement: Drive one session from synchronous code
-`open-sdbl-db` SHALL offer `BlockingDatabaseSession`, a value owning one
-single-threaded Tokio runtime and one `DatabaseSession`, with blocking
-`connect`, `configuration`, `metadata`, `query`, `query_each` and `close`.
-Each blocking operation SHALL drive the asynchronous `DatabaseSession`
-operation of the same name and SHALL NOT carry a statement, a provider
-type or decoding of its own, so that limits, timeouts, diagnostics,
-session poisoning and provider behaviour are those of the asynchronous
-session.
+The `open-sdbl-db` root SHALL export `Send` `BlockingDatabaseSession`, owning one
+single-threaded Tokio runtime and one connection. Blocking `connect`,
+`configuration`, `metadata`, `query`, `query_each` and `close` SHALL drive the
+matching `DatabaseSession` methods, without their own statements, provider types
+or decoders. Limits, timeouts, diagnostics, poisoning and provider behavior SHALL
+match the async session. The type is independent of consumers, languages, session
+parameters and the CLI.
 
-Each value SHALL own its own runtime and its own connection, so that
-several values opened side by side are independent and closing one leaves
-the others usable. The value SHALL be `Send`.
-
-`close` SHALL take the session out of the value. Every operation after it,
-a second `close` included, SHALL answer `DbError::SessionClosed`, whether
-the first `close` succeeded or failed. An operation called on a thread that
-is already driving a Tokio runtime SHALL answer `DbError::AsyncContext`
-rather than panic.
-
-The type SHALL NOT know about any consumer, programming language, session
-parameter or command line; the package root SHALL re-export it.
+#### Scenario: Blocking session lifetime and context
+- **WHEN** independent blocking sessions are open
+- **THEN** closing one removes its session and leaves the others usable. After
+  successful or failed `close`, every operation including `close` returns
+  `DbError::SessionClosed`. On a thread already driving Tokio, an operation
+  returns `DbError::AsyncContext` without panicking.
 
 #### Scenario: Same answer both ways
 - **WHEN** the same artificial provider answers a configuration read, a
@@ -581,15 +548,11 @@ parameter or command line; the package root SHALL re-export it.
 - **THEN** it names no statement, no provider session and no driver type
 
 ### Requirement: Build credentials from owned strings
-`Credentials` SHALL offer a constructor taking an owned `Option<String>`
-for each of the PostgreSQL, SQL Server and SOCKS5 secrets, and
-`EnvironmentSecret` SHALL offer one taking an owned `Option<String>`. Each
-SHALL move the string into zeroized memory inside the package, so that a
-caller never has to name the zeroizing crate.
-
-`Credentials` and `EnvironmentSecret` SHALL implement `Debug` without ever
-printing a secret. `DatabaseConnection` SHALL carry no secret, and no error
-the package answers SHALL contain one.
+`Credentials` SHALL accept owned `Option<String>` PostgreSQL, SQL Server and
+SOCKS5 secrets; `EnvironmentSecret` SHALL accept one owned `Option<String>`. Both
+SHALL move strings into zeroized memory without exposing the zeroizing crate to
+callers. `Debug` output and package errors SHALL exclude secrets.
+`DatabaseConnection` SHALL carry none.
 
 #### Scenario: A caller without zeroize
 - **WHEN** a caller builds credentials from `Some(String)` and `None`
@@ -608,34 +571,26 @@ the package answers SHALL contain one.
   contain the password
 
 ### Requirement: Describe each acquired extension
-Each extension a whole-configuration read answers SHALL carry, beside its
-identity, name, activity, order and resources: its version, the content
-hash of its root, whether safe mode is on, whether it is used in a
-distributed information base, its scope, the catalog of the classes and
-objects its configuration declares, and the object headers of its
-descriptors with the explicit link an adopted object carries to the
-main-configuration object it adopts.
+Each acquired extension SHALL include identity, name, activity, order, resources,
+version, root content hash, safe mode, distributed-base use, scope, declared
+classes and objects, and complete descriptor headers with adopted-object links.
+Both providers SHALL return the same row type and share subsequent processing.
+Unreliably decoded optional facts SHALL be `None`.
 
-A value the reader does not decode reliably SHALL be an `Option` and SHALL
-be `None` rather than a default: the version when the record carries none,
-safe mode for unsupported records, the distributed-base flag and the scope
-when the base lacks the column, the catalog when the configuration root is
-missing or not in the measured shape, and an object's link when it is
-nil. The link SHALL be read from the adopted object's own header; the name
-a resource has in `ConfigCAS` SHALL NOT be taken as a link. Both providers
-SHALL answer the same row type and share every step after it.
+#### Scenario: Optional extension facts
+- **WHEN** the version is absent, safe mode unsupported, distributed-base or scope
+  columns absent, or the configuration root missing or unmeasured
+- **THEN** the corresponding option is `None`. Adopted-object links come only from
+  the object’s own header, never its `ConfigCAS` filename. A nil link stays
+  absent; an unmeasured tail leaves belonging and link unknown.
 
-The object headers SHALL be answered whole or not at all, as an `Option`
-of the list. The list SHALL be `Some` only when every description
-resource of the extension — every resource its root index names by a bare
-identifier — inflated within the per-resource limit and parsed, the
-catalog is known, and every object the catalog declares has a header of
-its own read from the resource named by that object. In every other case
-the list SHALL be `None`; a shorter list SHALL NOT be answered as the
-list. Resources whose name carries a suffix are not descriptions and SHALL
-NOT affect completeness. Completeness SHALL add no data: a header whose
-tail is not in the measured shape keeps its belonging and link unknown,
-and an adopted object recording the nil identifier keeps no link.
+#### Scenario: Complete extension headers
+- **WHEN** the caller requests the optional header list
+- **THEN** `Some` requires a known catalog, successful bounded inflation and
+  parsing of every bare-ID description in the root index, and a header for each
+  catalog object from its own named resource. Otherwise the list is `None`.
+  Suffixed resources do not affect completeness, and completeness adds no inferred
+  data.
 
 #### Scenario: An applied and a not-applied extension
 - **WHEN** a base carries one extension it applies and one it does not
@@ -695,7 +650,12 @@ and an adopted object recording the nil identifier keeps no link.
 - **THEN** the object headers are answered as if it were intact
 
 ### Requirement: Acquire selected configuration resources
-The database crate SHALL let a consumer select Config resources to retain after it has inspected the `root` resource and the configuration descriptor named there. Both bootstrap resources SHALL be retained. Every other Config resource SHALL still be decoded when required for metadata resolution, while a resource not selected SHALL be discarded after decoding. The selected read SHALL preserve resolved metadata, extension information, rollback on failure, and the per-store retention limits of the whole read. The existing whole-configuration and metadata-only reads SHALL keep their contracts.
+The database crate SHALL let callers select Config resources after inspecting the
+`root` and its named configuration descriptor, retaining both. It SHALL decode all
+resources required for resolution and discard unselected ones after decoding.
+Selected reads SHALL preserve resolved metadata, extension information, rollback
+and whole-read per-store retention limits. Whole and metadata-only reads retain
+their contracts.
 
 #### Scenario: Consumer selects code and object resources
 - **WHEN** the consumer selects names from the configuration descriptor and excludes form assets
@@ -802,7 +762,11 @@ Asynchronous and blocking database sessions SHALL provide bootstrap acquisition 
 - **THEN** it returns exactly root, descriptor, layout and extension catalog without a full metadata read
 
 ### Requirement: Read explicitly addressed configuration resources
-Both session forms SHALL read requested Config names and typed ConfigCAS content keys using SQL predicates before resource collection. Repeated requests SHALL be deduplicated in first-request order. Missing resources and noncontiguous parts SHALL fail the complete call rather than return partial success. Empty requests SHALL NOT query resource tables. Existing compressed-byte and resource-count limits SHALL bound each collection, including accumulation of multipart resources before assembly completes.
+Both session forms SHALL select requested Config names and typed ConfigCAS keys
+with SQL predicates before collection, deduplicating in first-request order. Empty
+requests SHALL issue no resource query. Missing resources or noncontiguous parts
+SHALL fail the whole call. Compressed-byte and resource-count limits SHALL apply
+to each collection, including multipart accumulation before assembly.
 
 #### Scenario: Read two resources and then one more
 - **WHEN** a session reads two named resources and later another resource
@@ -987,7 +951,13 @@ ConfigurationMetadataCache SHALL expose parsed_resource(&self, file_name: &str) 
 - **THEN** already admitted original facts remain available unchanged and a rejected new filename is absent
 
 ### Requirement: Runtime metadata facts without query snapshot finalization
-The core SHALL expose RuntimeMetadataFacts as a distinct immutable runtime-only view containing normalized descriptors, resolved objects and values, schema, separator facts, criteria and roles. It SHALL expose common_attribute_separation(Guid) distinguishing missing or ambiguous physical fields from ordinary fields and separator fields without constructing ordinary query fields. It SHALL NOT expose a query fingerprint or permit query preparation as a MetadataSnapshot. MetadataSnapshot SHALL expose runtime_facts() borrowing the same common facts without cloning.
+The core SHALL expose immutable runtime-only RuntimeMetadataFacts with normalized
+descriptors, resolved objects and values, schema, separator facts, criteria and
+roles. Its common_attribute_separation(Guid) SHALL distinguish missing or
+ambiguous physical fields, ordinary fields and separators without constructing
+query fields. It SHALL expose no query fingerprint or MetadataSnapshot
+preparation. MetadataSnapshot::runtime_facts() SHALL borrow the same facts without
+cloning.
 
 #### Scenario: Runtime facts agree with full resolution
 - **WHEN** the same selected inputs, admitted resources and extensions are resolved as runtime facts and as a complete snapshot
@@ -1071,15 +1041,17 @@ preserve existing public behavior.
 - **THEN** the same comparison and projection policies apply, including documented contextual exceptions
 
 ### Requirement: Keep native role decoding in the pure core
-Recognition and validation of native empty-role resources SHALL reside in the
-core metadata decoder. The database crate SHALL orchestrate acquisition without
-interpreting native role serialization or manufacturing compressed decoder input.
-The core SHALL expose `parse_role_without_rights(&Guid, &[u8]) -> Option<RoleRights>`
-using the default decoded-byte ceiling. It SHALL return empty rights only for
-the measured complete own-role descriptor matching the supplied non-nil GUID;
-unknown, malformed, borrowed, mismatched or rights-bearing descriptors SHALL
-return None. Existing rights-resource decoder signatures and behavior SHALL
-remain unchanged.
+The pure core SHALL recognize native empty roles via
+`parse_role_without_rights(&Guid, &[u8]) -> Option<RoleRights>` with the default
+decoded-byte ceiling. Only a complete measured own-role descriptor matching the
+supplied non-nil GUID SHALL yield empty rights. Unknown, malformed, borrowed,
+mismatched or rights-bearing inputs yield None. Existing rights decoders retain
+signatures and behavior.
+
+#### Scenario: Native-role acquisition boundary
+- **WHEN** the database crate acquires a candidate empty-role descriptor
+- **THEN** it orchestrates acquisition without interpreting native role
+  serialization or manufacturing compressed decoder input
 
 #### Scenario: Acquired empty-role resource
 - **WHEN** acquisition supplies a measured valid empty-role descriptor
@@ -1156,7 +1128,18 @@ SHALL preserve the original acquisition error.
 - **THEN** the cancellation guard does not discard an otherwise usable connection
 
 ### Requirement: Connection-bound explicit read-only transactions
-Async and blocking database sessions SHALL expose begin, commit, rollback and server-verified active-state operations on their already owned connection. Explicit transactions SHALL be non-nested and use READ COMMITTED, retaining existing provider read-only safeguards. Queries SHALL reuse the active transaction without implicit completion; outside it legacy automatic transaction behavior SHALL remain unchanged. Metadata and configuration acquisition SHALL reject an active explicit transaction. Errors SHALL roll back or disconnect when cleanup cannot be verified. Cancellation, close, Drop and connection loss SHALL never permit a claim of an active usable transaction. Blocking operations SHALL preserve closed-session and asynchronous-context diagnostics. SQL Server SHALL retain its existing requirement for a read-only login rather than promise server-enforced read-only mode absent in that provider.
+Async and blocking sessions SHALL begin, commit, roll back and verify active state
+on their owned connection. Non-nested explicit READ COMMITTED transactions SHALL
+retain provider read-only safeguards. Queries reuse the transaction without
+completing it; outside it legacy automatic transactions apply. Metadata and
+configuration acquisition SHALL reject active explicit transactions.
+
+#### Scenario: Transaction cleanup and provider safeguards
+- **WHEN** an operation fails in an explicit transaction
+- **THEN** the session rolls back or disconnects if cleanup cannot be verified.
+  Cancellation, close, Drop and connection loss never imply a usable active
+  transaction. Blocking operations retain closed-session and async-context
+  diagnostics. SQL Server still requires a read-only login.
 
 #### Scenario: Multiple reads in one transaction
 - **WHEN** a session begins an explicit transaction and runs multiple reads
@@ -1169,3 +1152,50 @@ Async and blocking database sessions SHALL expose begin, commit, rollback and se
 #### Scenario: Blocking parity
 - **WHEN** blocking callers invoke lifecycle operations
 - **THEN** the owned async session executes them under its limits and runtime rules
+
+### Requirement: Isolate estimated plan analysis in a reusable crate
+
+The workspace SHALL expose `open-sdbl-plan` as a library for deterministic
+analysis of compiler-resolved stages with caller-supplied statistics, catalog
+facts and metadata, plus optional refinement from provider plans.
+Database I/O SHALL stay in `open-sdbl-db` and terminal
+interaction in `open-sdbl-cli`.
+Shared formatting functions in `open-sdbl-plan::labels` SHALL remain independent of terminal and wire I/O.
+
+#### Scenario: Offline caller
+- **WHEN** a Rust application supplies resolved stage information, metadata
+  and captured statistics and index facts to `open-sdbl-plan`
+- **THEN** it can inspect the graph and advice without connecting to a
+  database, initializing an async runtime or depending on the CLI
+
+#### Scenario: Core-only caller
+- **WHEN** an application depends only on `open-sdbl`
+- **THEN** its production dependency tree remains empty
+
+### Requirement: Separate explain maintenance from ordinary reads
+
+The database crate SHALL provide a dedicated statistics collection path.
+Ordinary catalog reads, query execution and metadata acquisition SHALL
+retain their existing transaction safeguards. No plan analysis in the
+core or offline library SHALL initiate I/O.
+
+#### Scenario: Provider-specific collection
+- **WHEN** explain requires statistics on resolved physical columns
+- **THEN** use quoted catalog identifiers and the current connection
+  outside explicit transactions and SHOWPLAN. PostgreSQL uses ANALYZE
+  and missing multicolumn ndistinct objects. SQL Server uses targeted
+  CREATE STATISTICS or UPDATE STATISTICS. Do not create indexes or
+  modify application rows.
+
+### Requirement: Observe explain requests in the test harness
+
+The database crate SHALL expose a test-only request observer through a
+non-default feature for CLI development builds. A scoped observer SHALL
+distinguish estimated plan requests from ordinary reads on the current
+task. The observer SHALL NOT write SQL, plans or credentials to disk.
+
+#### Scenario: An isolated observation
+- **WHEN** a CLI test captures an explain command on a live session
+- **THEN** it can reject an ordinary read of any compiled statement
+  and check the ordered list of native requests before reference execution.
+  Release binaries built without the feature contain no observer.

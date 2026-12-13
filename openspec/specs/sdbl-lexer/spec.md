@@ -231,14 +231,12 @@ identifiers outside a function call.
   original lexeme
 
 ### Requirement: Recognize date-part keywords bilingually
-The lexer SHALL classify `ГОД`/`YEAR`, `КВАРТАЛ`/`QUARTER`,
-`МЕСЯЦ`/`MONTH`, `ДЕНЬГОДА`/`DAYOFYEAR`, `ДЕНЬ`/`DAY`, `НЕДЕЛЯ`/`WEEK`,
-`ДЕНЬНЕДЕЛИ`/`WEEKDAY`, `ЧАС`/`HOUR`, `МИНУТА`/`MINUTE`, and
-`СЕКУНДА`/`SECOND` case-insensitively as ten keyword kinds whose stable
-display names are the English spellings, and the exhaustive keyword table
-test SHALL include all twenty spellings. The parser SHALL treat them as
-contextual identifiers outside a function call, so period names, aliases,
-and field names spelled the same keep parsing.
+The lexer SHALL recognize `ГОД`/`YEAR`, `КВАРТАЛ`/`QUARTER`, `МЕСЯЦ`/`MONTH`,
+`ДЕНЬГОДА`/`DAYOFYEAR`, `ДЕНЬ`/`DAY`, `НЕДЕЛЯ`/`WEEK`, `ДЕНЬНЕДЕЛИ`/`WEEKDAY`,
+`ЧАС`/`HOUR`, `МИНУТА`/`MINUTE` and `СЕКУНДА`/`SECOND` case-insensitively as ten
+keyword kinds with stable English display names. The exhaustive keyword test SHALL
+include all twenty spellings. Outside function calls the parser SHALL accept them
+as contextual identifiers, including period names, aliases and fields.
 
 #### Scenario: Function and alias spelled the same
 - **WHEN** input contains `ГОД(Дата) КАК Год`

@@ -155,7 +155,7 @@ must yield an explicit skipped run and cannot satisfy the live tasks.
 
 ## Release checks and reproducibility
 
-Use [the comparison workflow](../../../.github/workflows/plan-quality.yml)
+Use [the comparison workflow](../../../../.github/workflows/plan-quality.yml)
 on a dedicated Linux runner labelled `plan-quality`. The workflow runs on
 Sundays at 01:35 UTC or on manual dispatch, only from the default branch
 when the repository variable `PLAN_LIVE_ENABLED` is `true`. Configure
