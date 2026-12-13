@@ -1,0 +1,236 @@
+//! Exercise EXPLAIN through the actual PostgreSQL client codec.
+use super::*;
+
+/// Check simple protocol shape and distinguish planning from an ordinary read.
+#[tokio::test]
+async fn simple_plan_does_not_run_the_read() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let messages = client
+        .simple_query(&format!("// план\neXpLaIn {SELECT}"))
+        .await
+        .unwrap();
+    let mut lines = Vec::new();
+    for message in &messages {
+        if let SimpleQueryMessage::Row(row) = message {
+            assert_eq!(row.columns()[0].name(), "QUERY PLAN");
+            lines.push(row.get(0).unwrap());
+        }
+    }
+    assert!(lines.iter().any(|line| line.contains("rows unknown")));
+    {
+        let j = harness.journal.lock().unwrap();
+        assert_eq!(j.statistics, 1);
+        assert!(j.plans.is_empty() && j.statements.is_empty());
+    }
+    client.simple_query(SELECT).await.unwrap();
+    assert_eq!(harness.journal.lock().unwrap().statements.len(), 1);
+}
+
+/// Read binary text rows across a suspension and request each native plan only once.
+#[tokio::test]
+async fn bound_native_portal_is_lazy_and_resumable() {
+    for (dialect, doc, expected) in [
+        (
+            DatabaseDialect::Postgres,
+            r#"[{"Plan":{"Node Type":"Result","Plan Rows":1,"Filter":"private predicate"}}]"#,
+            "Result",
+        ),
+        (
+            DatabaseDialect::MsSql {
+                backend: open_sdbl::query::MsSqlBackend::default(),
+            },
+            r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence><Batch><Statements><StmtSimple><QueryPlan><RelOp PhysicalOp="Constant Scan" EstimateRows="1"/></QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>"#,
+            "Constant Scan",
+        ),
+    ] {
+        let harness = Harness::new(Options {
+            dialect,
+            ..Options::default()
+        });
+        harness.journal.lock().unwrap().native = Some(doc.into());
+        let mut client = connect(&harness).await;
+        let tx = client.transaction().await.unwrap();
+        let stmt = tx
+            .prepare_typed(
+                &format!("EXPLAIN (db_plan) {SELECT} ГДЕ Количество >= &Порог"),
+                &[Type::INT4],
+            )
+            .await
+            .unwrap();
+        assert_eq!(stmt.columns()[0].name(), "QUERY PLAN");
+        assert_eq!(stmt.columns()[0].type_(), &Type::TEXT);
+        let portal = tx.bind(&stmt, &[&321i32]).await.unwrap();
+        assert_eq!(harness.journal.lock().unwrap().statistics, 0);
+        let mut rows = tx.query_portal(&portal, 1).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        rows.extend(tx.query_portal(&portal, 0).await.unwrap());
+        let output = rows
+            .iter()
+            .map(|r| r.get::<_, String>(0))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(output.contains(expected), "{output}");
+        assert!(!output.contains("private") && !output.contains("321"));
+        tx.commit().await.unwrap();
+        let j = harness.journal.lock().unwrap();
+        assert_eq!(j.statistics, 1);
+        assert_eq!(j.plans.len(), 1);
+        assert!(j.plans[0].contains("321"));
+        assert!(j.statements.is_empty());
+    }
+}
+
+/// Reject runtime options, sanitize provider failures and discard temporary definitions.
+#[tokio::test]
+async fn options_and_fallback_are_safe() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    for option in ["ANALYZE", "(ANALYZE)", "(VERBOSE)", "(DB_PLAN) ANALYZE"] {
+        let err = client
+            .simple_query(&format!("EXPLAIN {option} {SELECT}"))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), Some(&SqlState::FEATURE_NOT_SUPPORTED));
+    }
+    client
+        .simple_query("EXPLAIN (DB_PLAN) ВЫБРАТЬ 1 КАК А ПОМЕСТИТЬ ВТ")
+        .await
+        .unwrap();
+    assert!(client.simple_query("ВЫБРАТЬ А ИЗ ВТ").await.is_err());
+    {
+        let journal = harness.journal.lock().unwrap();
+        assert_eq!(journal.plans.len(), 1);
+        assert!(journal.plans[0].contains("COUNT(*)"));
+        assert!(journal.statements.is_empty());
+    }
+    // Dropping an existing definition has no generated read and must leave it available.
+    client
+        .simple_query("ВЫБРАТЬ 1 КАК А ПОМЕСТИТЬ ВТ")
+        .await
+        .unwrap();
+    client
+        .simple_query("EXPLAIN (DB_PLAN) УНИЧТОЖИТЬ ВТ")
+        .await
+        .unwrap();
+    assert_eq!(harness.journal.lock().unwrap().statistics, 1);
+    client.simple_query("УНИЧТОЖИТЬ ВТ").await.unwrap();
+    let rows = client
+        .query("EXPLAIN (DB_PLAN) SELECT 1", &[])
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        output.contains("Constant") && output.contains("unavailable"),
+        "{output}"
+    );
+    assert!(!output.contains("private"));
+}
+
+/// Check both object denial and a role with a row predicate.
+#[tokio::test]
+async fn authorization_precedes_evidence() {
+    let harness = Harness::new(Options {
+        read: false,
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let query = format!("EXPLAIN (DB_PLAN) {SELECT}");
+    let err = client.query(&query, &[]).await.unwrap_err();
+    assert_eq!(err.code(), Some(&SqlState::INSUFFICIENT_PRIVILEGE));
+    assert_eq!(harness.journal.lock().unwrap().statistics, 0);
+    let harness = Harness::new(Options {
+        access: Some(fixture::restricted_store(
+            &fixture::snapshot(),
+            "ГДЕ Категория = \"Разрешено\"",
+        )),
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let rows = client.query(&query, &[]).await.unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(output.contains("withheld") && !output.contains("Разрешено"));
+    let j = harness.journal.lock().unwrap();
+    assert!(j.plans.is_empty() && j.statistics == 0);
+}
+
+/// Reject suspended plans exceeding the connection's row allowance.
+#[tokio::test]
+async fn held_lines_obey_portal_budget() {
+    let harness = Harness::new(Options {
+        portal_buffer_rows: 1,
+        ..Options::default()
+    });
+    let mut client = connect(&harness).await;
+    let tx = client.transaction().await.unwrap();
+    let portal = tx
+        .bind(&format!("EXPLAIN (DB_PLAN) {SELECT}"), &[])
+        .await
+        .unwrap();
+    let error = tx.query_portal(&portal, 1).await.unwrap_err();
+    assert_eq!(error.code(), Some(&SqlState::PROGRAM_LIMIT_EXCEEDED));
+}
+
+/// Cancel during statistics acquisition before any native request is made.
+#[tokio::test]
+async fn cancel_during_statistics() {
+    let harness = Harness::new(Options {
+        delay: Some(Duration::from_secs(30)),
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let token = client.cancel_token();
+    let running = tokio::spawn(async move {
+        client
+            .simple_query(&format!("EXPLAIN (DB_PLAN) {SELECT}"))
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while harness.journal.lock().unwrap().statistics == 0 {
+            tokio::task::yield_now().await;
+        }
+        token
+            .cancel_query_raw(harness.connect(), NoTls)
+            .await
+            .unwrap();
+        let error = running.await.unwrap().unwrap_err();
+        assert_eq!(error.code(), Some(&SqlState::QUERY_CANCELED));
+    })
+    .await
+    .unwrap();
+    assert!(harness.journal.lock().unwrap().plans.is_empty());
+}
+
+/// Assert the exact completion tag, which tokio-postgres normally reduces to a count.
+#[tokio::test]
+async fn command_tag_and_offline_fallback() {
+    use crate::tests::protocol::{logged_in, tags};
+    let harness = Harness::new(Options::default());
+    let mut raw = logged_in(&harness).await;
+    assert_eq!(tags(&raw.query("EXPLAIN SELECT 1").await), ["EXPLAIN"]);
+    let client = connect(&harness).await;
+    harness.journal.lock().unwrap().fail_open_once = true;
+    let rows = client
+        .query(&format!("EXPLAIN (DB_PLAN) {SELECT}"), &[])
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        output.contains("ЗамерОстатков") && output.contains("unavailable"),
+        "{output}"
+    );
+    assert!(!output.contains("fixture"));
+    client.simple_query(SELECT).await.unwrap();
+}

@@ -10,6 +10,8 @@ use tokio_postgres::error::{ErrorPosition, SqlState};
 use tokio_postgres::types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{Client, Config, NoTls, SimpleQueryMessage};
 
+#[path = "client/explain.rs"]
+mod explain;
 #[path = "client/external.rs"]
 mod external;
 

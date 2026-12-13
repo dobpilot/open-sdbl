@@ -262,6 +262,12 @@ pub(super) fn compile_accumulation_relation(
     if let Some(end) = end {
         predicates.push(format!("({qualified_period} < {end})"));
     }
+    // Only unbounded movement reads without extra predicates expose base statistics.
+    let movement_active = (virtual_table.arguments.iter().take(2).all(Option::is_none)
+        && condition.is_none()
+        && restriction.is_none()
+        && !matches!(periodicity, Some(TurnoverPeriodicity::Calendar(_))))
+    .then(|| active_column.physical_name.clone());
     let condition = compile_accumulation_condition(
         condition.as_slice(),
         source,
@@ -285,6 +291,7 @@ pub(super) fn compile_accumulation_relation(
     let mut grouping = Vec::new();
     // Every periodicity is a grouping level of its own: the platform
     // keeps it even when the statement never reads the column.
+    let physical_dimensions = dimension_fields.len();
     let mut split_fields = Vec::new();
     match periodicity {
         Some(TurnoverPeriodicity::Calendar(unit)) => {
@@ -395,6 +402,9 @@ pub(super) fn compile_accumulation_relation(
     relation.push(')');
 
     let mut aggregate = aggregate_source(&dimension_fields, &virtual_resources);
+    aggregate.movement_active = movement_active;
+    // Retain the positions of the automatic split fields for graph capture.
+    aggregate.split_dimensions = (physical_dimensions..dimension_fields.len()).collect();
     aggregate.split = split_fields
         .iter()
         .flat_map(|field| field.columns.iter())
@@ -533,6 +543,12 @@ fn compile_balance_and_turnovers_relation(
     {
         predicates.push(format!("({period} >= {begin})"));
     }
+    // Only unbounded movement reads without extra predicates expose base statistics.
+    let movement_active = (virtual_table.arguments.iter().take(2).all(Option::is_none)
+        && condition.is_none()
+        && restriction.is_none()
+        && !matches!(periodicity, Some(Grain::Calendar(_))))
+    .then(|| active_column.physical_name.clone());
     let condition = compile_accumulation_condition(
         condition.as_slice(),
         source,
@@ -683,6 +699,7 @@ fn compile_balance_and_turnovers_relation(
     relation.push(')');
     let mut aggregate = aggregate_source(&fields[..auto_dimensions.end], &[]);
     let resource_start = auto_dimensions.end + split_field_count;
+    aggregate.movement_active = movement_active;
     aggregate.split = split;
     aggregate.split_dimensions = auto_dimensions.collect();
     aggregate.resources = fields
@@ -1018,6 +1035,10 @@ fn auto_split_fields(
 /// statement never reads. The platform aggregates over them, so a query
 /// that reads one dimension gets one row per value of it.
 pub(super) struct AggregateSource {
+    /// The final renderer emitted an ungrouped sum over the register relation.
+    pub(super) scalar_rollup: bool,
+    /// Physical activity flag for an unbounded movement read with no custom filters.
+    pub(super) movement_active: Option<String>,
     /// Index into the relation fields of every dimension, with its
     /// physical columns.
     pub(super) dimensions: Vec<(usize, Vec<String>)>,
@@ -1084,7 +1105,7 @@ pub(super) fn finalize_aggregate_relation(
     token: &Token<'_>,
     dialect: SqlDialect,
 ) -> Result<(), QueryDiagnostic> {
-    let Some(aggregate) = &scope.aggregate else {
+    let Some(aggregate) = &mut scope.aggregate else {
         return Ok(());
     };
     let used = scope.used_fields.borrow();
@@ -1174,6 +1195,8 @@ pub(super) fn finalize_aggregate_relation(
         projection.join(", "),
         scope.relation
     );
+    // Record the actual SQL boundary after resolving dimensions and periodic splits.
+    aggregate.scalar_rollup = kept.is_empty() && !projection.is_empty();
     if !kept.is_empty() {
         relation.push_str(" GROUP BY ");
         relation.push_str(&kept.join(", "));
@@ -1192,6 +1215,8 @@ pub(super) fn aggregate_source(
     resource_fields: &[QueryableField],
 ) -> AggregateSource {
     AggregateSource {
+        scalar_rollup: false,
+        movement_active: None,
         forbidden: Vec::new(),
         dimensions: dimension_fields
             .iter()
@@ -1530,6 +1555,7 @@ pub(super) fn compile_accumulation_condition(
             constants: None,
             aggregate: None,
             used_fields: RefCell::new(BTreeSet::new()),
+            plain_storage: false,
             current_table: false,
         }],
         dialect,

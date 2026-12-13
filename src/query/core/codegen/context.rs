@@ -38,9 +38,8 @@ use crate::query::core::{QueryDiagnostic, QueryDiagnosticKind};
 pub(super) struct CompiledBranch {
     pub(super) logical_projection: Option<Vec<crate::query::LogicalResultColumn>>,
     pub(super) sql: String,
-    /// The same statement without its final ordering, which a nested
-    /// result embeds as a subquery: SQL Server refuses `ORDER BY` there.
-    /// Set only when the branch projects a tabular section.
+    /// Unordered owner query for an unlimited, ordered section projection.
+    /// All other projected sections embed the finished SQL directly.
     pub(super) keyed_sql: Option<String>,
     /// Tabular sections the branch projects, resolved but not rendered.
     pub(super) sections: Vec<super::nested::PendingSection>,
@@ -204,6 +203,8 @@ pub(super) struct SourceScope {
     /// which the restriction language names `ТекущаяТаблица` beside any
     /// alias it declares.
     pub(super) current_table: bool,
+    /// Ordinary live relation with no access wrapper or virtual transformation.
+    pub(super) plain_storage: bool,
 }
 
 impl SourceScope {
@@ -295,6 +296,7 @@ impl OuterScope {
             constants: None,
             aggregate: None,
             used_fields: RefCell::new(BTreeSet::new()),
+            plain_storage: false,
             current_table: self.current_table,
         }
     }
@@ -773,25 +775,14 @@ impl CompilationContext<'_, '_> {
         if names_equal(token.lexeme, "Тип") || names_equal(token.lexeme, "Type") {
             return self.journal_reference_type(fields, alias, token);
         }
-        let (schema_name, negated) = if names_equal(token.lexeme, "ЭтоГруппа")
-            || names_equal(token.lexeme, "IsFolder")
-        {
-            ("Folder", true)
-        } else if names_equal(token.lexeme, "Предопределенный")
-            || names_equal(token.lexeme, "Предопределённый")
-        {
-            ("PredefinedID", false)
-        } else {
-            return None;
-        };
-        let source = fields
-            .iter()
-            .find(|field| names_equal(&field.schema_name, schema_name))?;
+        // Share the standard-field mapping with the logical plan capture.
+        let (flag, source) = StandardFlag::resolve(fields, token.lexeme)?;
+        let schema_name = flag.schema_name();
         let column = source.columns.first()?;
         let qualified = self
             .dialect
             .qualified_column(Some(alias), &column.physical_name);
-        let predicate = if negated {
+        let predicate = if matches!(flag, StandardFlag::Folder) {
             format!("{qualified} = {}", self.dialect.boolean_literal(false))
         } else {
             format!("{qualified} <> {}", self.dialect.binary_literal(&[0; 16]))
@@ -2875,4 +2866,43 @@ fn unify_dereference_kinds(
             ),
         )
     })
+}
+
+/// Standard catalog flags computed from one stored field.
+#[derive(Clone, Copy)]
+pub(super) enum StandardFlag {
+    /// A folder has a false item flag.
+    Folder,
+    /// A predefined object has a nonzero identifier.
+    Predefined,
+}
+
+impl StandardFlag {
+    /// Resolve the backing metadata field after ordinary name lookup has failed.
+    pub(super) fn resolve<'a>(
+        fields: &'a [QueryableField],
+        name: &str,
+    ) -> Option<(Self, &'a QueryableField)> {
+        let flag = if names_equal(name, "ЭтоГруппа") || names_equal(name, "IsFolder") {
+            Self::Folder
+        } else if names_equal(name, "Предопределенный") || names_equal(name, "Предопределённый")
+        {
+            Self::Predefined
+        } else {
+            return None;
+        };
+        // Require the standard field to exist on this particular object.
+        let field = fields
+            .iter()
+            .find(|f| names_equal(&f.schema_name, flag.schema_name()))?;
+        Some((flag, field))
+    }
+
+    /// Return the schema key used for the projection and physical column lookup.
+    fn schema_name(self) -> &'static str {
+        match self {
+            Self::Folder => "Folder",
+            Self::Predefined => "PredefinedID",
+        }
+    }
 }

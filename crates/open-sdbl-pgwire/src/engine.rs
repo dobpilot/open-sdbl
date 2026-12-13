@@ -62,6 +62,15 @@ pub(crate) trait Engine: Send + Sync + 'static {
 
 /// One read-only database session.
 pub(crate) trait EngineSession: Send + 'static {
+    /// Read existing statistics without requesting catalog maintenance.
+    fn plan_statistics(
+        &mut self,
+        stages: &open_sdbl::query::analysis::QueryStages,
+    ) -> impl Future<Output = (open_sdbl_plan::Catalog, Vec<String>)> + Send;
+
+    /// Request an estimated provider plan without executing the read.
+    fn estimated_plan(&mut self, sql: &str)
+    -> impl Future<Output = Result<String, DbError>> + Send;
     type Cancel: Send + 'static;
 
     fn query_each<F>(
@@ -208,6 +217,16 @@ impl Engine for DbEngine {
 }
 
 impl EngineSession for DatabaseSession {
+    async fn plan_statistics(
+        &mut self,
+        stages: &open_sdbl::query::analysis::QueryStages,
+    ) -> (open_sdbl_plan::Catalog, Vec<String>) {
+        DatabaseSession::plan_statistics(self, stages).await
+    }
+
+    async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {
+        DatabaseSession::estimated_plan(self, sql).await
+    }
     type Cancel = QueryCancellation;
 
     fn query_each<F>(

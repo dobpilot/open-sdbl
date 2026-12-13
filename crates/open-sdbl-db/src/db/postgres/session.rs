@@ -753,6 +753,69 @@ impl PostgresSession {
         column_count: usize,
         on_row: impl FnMut(Vec<Cell>) -> Result<RowFlow, DbError>,
     ) -> Result<(), DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Read, sql);
+        self.query_decoded(sql, |row| decode_postgres_row(row, column_count), on_row)
+            .await
+    }
+
+    /// Execute a generated statistics command outside user transactions and SHOWPLAN.
+    pub(crate) async fn maintain_statistics(&mut self, sql: &str) -> Result<(), DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Maintenance, sql);
+        self.ensure_transaction_usable()?;
+        if self.explicit_transaction.is_some() {
+            return Err(DbError::Database(
+                "statistics collection during an explicit transaction is unsupported".into(),
+            ));
+        }
+        self.transaction_batch(sql, "PostgreSQL statistics collection")
+            .await
+    }
+
+    pub(crate) async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Estimate, sql);
+        struct Json<'a>(&'a str);
+        impl<'a> tokio_postgres::types::FromSql<'a> for Json<'a> {
+            fn accepts(ty: &tokio_postgres::types::Type) -> bool {
+                *ty == tokio_postgres::types::Type::JSON
+            }
+            fn from_sql(
+                _: &tokio_postgres::types::Type,
+                raw: &'a [u8],
+            ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+                if raw.len() > open_sdbl_plan::physical::MAX_PLAN_BYTES {
+                    return Err("estimated plan exceeds size limit".into());
+                }
+                Ok(Self(std::str::from_utf8(raw)?))
+            }
+        }
+        let mut document = None;
+        self.query_decoded(
+            &format!("EXPLAIN (VERBOSE, COSTS ON, FORMAT JSON) {sql}"),
+            |row| Ok(vec![Cell::Text(row?.try_get::<_, Json>(0)?.0.to_owned())]),
+            |mut row| {
+                if let Some(Cell::Text(text)) = row.pop()
+                    && document.replace(text).is_none()
+                {
+                    return Ok(RowFlow::Continue);
+                }
+                Err(DbError::Data("unexpected EXPLAIN response".into()))
+            },
+        )
+        .await?;
+        document.ok_or_else(|| DbError::Data("missing EXPLAIN response".into()))
+    }
+
+    async fn query_decoded(
+        &mut self,
+        sql: &str,
+        decode: impl Fn(
+            Result<tokio_postgres::Row, tokio_postgres::Error>,
+        ) -> Result<Vec<Cell>, DbError>,
+        on_row: impl FnMut(Vec<Cell>) -> Result<RowFlow, DbError>,
+    ) -> Result<(), DbError> {
         self.ensure_transaction_usable()?;
         if self.explicit_transaction.is_some() {
             self.transaction_active().await?;
@@ -760,7 +823,7 @@ impl PostgresSession {
             let read = query_timeout(self.limits, "PostgreSQL query", async {
                 let parameters = std::iter::empty::<&(dyn ToSql + Sync)>();
                 let rows = self.client.query_raw(sql, parameters).await?;
-                let decoded = rows.map(move |row| decode_postgres_row(row, column_count));
+                let decoded = rows.map(decode);
                 drive_rows(decoded, on_row).await
             })
             .await;
@@ -797,7 +860,7 @@ impl PostgresSession {
                     .map_err(DbError::from)
             })
             .await?;
-            let decoded = rows.map(move |row| decode_postgres_row(row, column_count));
+            let decoded = rows.map(decode);
             drive_rows(decoded, on_row).await
         }
         .await;

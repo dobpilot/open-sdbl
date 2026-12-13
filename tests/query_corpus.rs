@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use open_sdbl::metadata::{FieldId, MetadataSnapshot, StandardFieldId};
 use open_sdbl::query::{
-    ColumnKind, CompileOptions, ParameterValue, PostgresBackend, PresentationExpression,
-    PresentationPlan, QueryCompiler, QueryParameter, SessionParameters, queryable_fields,
+    ColumnKind, CompileOptions, PostgresBackend, PresentationExpression, PresentationPlan,
+    QueryCompiler, QueryParameter, SessionParameters, queryable_fields,
 };
 use open_sdbl::{TokenKind, tokenize};
 
@@ -57,30 +57,8 @@ fn compile_corpus_query(
     if !predefined.is_empty() {
         // The temporary tables of other batches, defined from their typed
         // placeholders before the batch runs.
-        let mut manager = open_sdbl::query::TempTablesManager::new();
         let compiler = QueryCompiler::new(snapshot, PostgresBackend);
-        for parameter in predefined {
-            let ParameterValue::Table { columns, .. } = parameter.value() else {
-                continue;
-            };
-            let name = parameter.name().trim_start_matches("__vt_");
-            let projection = if columns.is_empty() {
-                "1 КАК __stub".to_owned()
-            } else {
-                columns
-                    .iter()
-                    .map(|column| format!("Т.{0} КАК {0}", column.name))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let definition = format!(
-                "ВЫБРАТЬ {projection} ПОМЕСТИТЬ {name} ИЗ &{} КАК Т;",
-                parameter.name()
-            );
-            let one = [parameter.clone()];
-            let definition_options = CompileOptions::new().parameters(&one).session(session);
-            compiler.compile_batch(&definition, &definition_options, &mut manager)?;
-        }
+        let mut manager = support::corpus::temporary_tables(&compiler, session, predefined)?;
         let batch = match compiler.compile_batch(query, &options, &mut manager) {
             Err(error)
                 if error.kind() == open_sdbl::query::QueryDiagnosticKind::PresentationPlan =>

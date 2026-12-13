@@ -7,3 +7,6 @@
 
 # Build output of the Trino connector, which is a separate Maven project.
 trino-open-sdbl/target/
+
+# Local SQL Server test credentials.
+/dev/mssql.env

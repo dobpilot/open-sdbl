@@ -410,11 +410,39 @@ fn extension_branches_are_filtered_individually() {
             indexes: Vec::new(),
         });
     });
-    let sql = postgres_sql(
-        &snapshot,
-        "ВЫБРАТЬ Т.Ссылка ИЗ Справочник.Товары КАК Т",
-        &area(7),
-    );
+    // Compare compiler provenance with each branch's actual SQL in both dialects.
+    fn verify(snapshot: &MetadataSnapshot, backend: impl Backend) -> String {
+        use open_sdbl::query::{TempTablesManager, analysis::StageOperation};
+        let session = area(7);
+        let options = CompileOptions::new().session(&session);
+        let text = "ВЫБРАТЬ Т.Ссылка ИЗ Справочник.Товары КАК Т";
+        let compiler = QueryCompiler::new(snapshot, backend);
+        let (compiled, graph) = compiler
+            .prepare(text)
+            .unwrap()
+            .explain_batch(snapshot, &options, &TempTablesManager::new())
+            .unwrap();
+        let query = compiled.unwrap();
+        assert_eq!(query, compiler.compile_with(text, &options).unwrap());
+        // The extension omits the second separator present on the base table.
+        let StageOperation::Source(source) = &graph.stages[0].operation else {
+            unreachable!()
+        };
+        let [base, extension] = source.extension_branches.as_ref() else {
+            panic!("expected two tables")
+        };
+        assert!(!source.direct);
+        assert_eq!(base.table, "_reference53");
+        assert_eq!(
+            base.equalities,
+            [("_fld56".into(), "7".into()), ("_fld57".into(), "7".into())]
+        );
+        assert_eq!(extension.table, "_reference53x1");
+        assert_eq!(extension.equalities, [("_fld56".into(), "7".into())]);
+        query.sql
+    }
+    let sql = verify(&snapshot, PostgresBackend);
+    verify(&snapshot, MsSqlBackend::new(0).unwrap());
     assert!(
         sql.contains(
             "FROM \"_reference53\" WHERE \"_reference53\".\"_fld56\" = 7 AND \"_reference53\".\"_fld57\" = 7 UNION ALL "

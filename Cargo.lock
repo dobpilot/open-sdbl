@@ -719,13 +719,21 @@ version = "0.10.5"
 name = "open-sdbl-cli"
 version = "0.10.5"
 dependencies = [
+ "futures-util",
  "libc",
  "open-sdbl",
  "open-sdbl-db",
  "open-sdbl-pgwire",
+ "open-sdbl-plan",
+ "roxmltree",
  "rustls",
  "rustyline",
+ "serde_json",
+ "sha2",
+ "tiberius",
  "tokio",
+ "tokio-postgres",
+ "tokio-util",
  "toml",
  "unicode-width",
  "zeroize",
@@ -737,8 +745,10 @@ version = "0.10.5"
 dependencies = [
  "futures-util",
  "open-sdbl",
+ "open-sdbl-plan",
  "rustls",
  "rustls-native-certs",
+ "serde_json",
  "tiberius",
  "tokio",
  "tokio-postgres",
@@ -754,6 +764,7 @@ version = "0.10.5"
 dependencies = [
  "open-sdbl",
  "open-sdbl-db",
+ "open-sdbl-plan",
  "percent-encoding",
  "ring",
  "roxmltree",
@@ -765,6 +776,16 @@ dependencies = [
  "tokio-rustls",
  "xmlparser",
  "zeroize",
+]
+
+[[package]]
+name = "open-sdbl-plan"
+version = "0.10.5"
+dependencies = [
+ "open-sdbl",
+ "roxmltree",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

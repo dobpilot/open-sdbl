@@ -249,6 +249,18 @@ pub(crate) fn compile_batch(
     manager: &mut TempTablesManager,
     mode: RestrictionMode,
 ) -> Result<Option<CompiledQuery>, QueryDiagnostic> {
+    compile_batch_with_analysis(source, snapshot, options, dialect, manager, mode, None)
+}
+
+pub(crate) fn compile_batch_with_analysis(
+    source: &str,
+    snapshot: &MetadataSnapshot,
+    options: &CompileOptions<'_>,
+    dialect: SqlDialect,
+    manager: &mut TempTablesManager,
+    mode: RestrictionMode,
+    analysis: Option<&mut crate::query::analysis::QueryStages>,
+) -> Result<Option<CompiledQuery>, QueryDiagnostic> {
     let tokens = tokenize(source)?
         .into_iter()
         .filter(|token| token.kind != TokenKind::Comment)
@@ -264,8 +276,19 @@ pub(crate) fn compile_batch(
             .with_restrictions(restrictions, decisions)
             .with_mode(mode)
             .with_totals_level(options.totals_level_enabled());
+    if analysis.is_some() {
+        presentations.analysis = Some(Default::default());
+    }
     let checked = if options.ordinary_row_checks_enabled() {
-        super::ordinary::compile_checked(&ast, snapshot, options, dialect, manager, mode)?
+        super::ordinary::compile_checked(
+            &ast,
+            snapshot,
+            options,
+            dialect,
+            manager,
+            mode,
+            &mut presentations.analysis,
+        )?
     } else {
         None
     };
@@ -273,6 +296,17 @@ pub(crate) fn compile_batch(
         Some(compiled) => Some(compiled),
         None => compile_batch_ast(&ast, snapshot, &mut presentations, manager)?,
     };
+    if let Some(stages) = analysis {
+        super::analysis::build(
+            stages,
+            &ast,
+            (&tokens, source),
+            snapshot,
+            presentations.analysis.take().unwrap_or_default(),
+            parameters,
+            dialect,
+        );
+    }
     if compiled
         .as_ref()
         .is_some_and(|query| query.forbidden_row_column.is_some())

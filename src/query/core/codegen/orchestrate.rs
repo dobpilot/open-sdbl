@@ -186,6 +186,7 @@ pub(super) struct PresentationCompilation<'plans> {
     pub(super) used_decisions: BTreeSet<usize>,
     /// The fields the batch reads, with their roles, in the order they
     /// were first seen.
+    pub(super) analysis: Option<super::analysis::Sources>,
     pub(super) field_usage: Vec<FieldUse>,
     /// Whether statements with `ИТОГИ` append the `__level` column.
     pub(super) totals_level: bool,
@@ -213,6 +214,7 @@ impl<'plans> PresentationCompilation<'plans> {
             used_restrictions: BTreeSet::new(),
             used_decisions: BTreeSet::new(),
             field_usage: Vec::new(),
+            analysis: None,
             totals_level: false,
             forbidden_balance_probe: false,
         }
@@ -254,6 +256,7 @@ impl<'plans> PresentationCompilation<'plans> {
             used_restrictions: BTreeSet::new(),
             used_decisions: BTreeSet::new(),
             field_usage: Vec::new(),
+            analysis: None,
             totals_level: false,
             forbidden_balance_probe: false,
         }
@@ -312,10 +315,8 @@ fn render_sections(
             "a tabular section cannot be projected together with ИТОГИ",
         ));
     }
-    let main = branch
-        .keyed_sql
-        .as_deref()
-        .expect("a branch with sections keeps its unordered statement");
+    // Retain order and limit together whenever they determine owner membership.
+    let main = branch.keyed_sql.as_deref().unwrap_or(&branch.sql);
     let mut nested = Vec::with_capacity(branch.sections.len());
     for (section, owner_column) in branch.sections.iter().zip(&branch.service_columns) {
         let key_label = branch.columns[*owner_column].label.clone();

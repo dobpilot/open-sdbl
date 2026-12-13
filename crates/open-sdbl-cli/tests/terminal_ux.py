@@ -179,6 +179,42 @@ def check_paste(command, environment, destination, scenario):
             os.close(slave)
 
 
+def check_explain(command, environment):
+    script = (b"\\set N 3\n\\explain --db-plan\nSELECT &N AS X;\n"
+              b"\\explain\nSELECT 1;\n\\explain\nSELECT FROM;\nSELECT 2 AS X;\n\\q\n")
+    batch = subprocess.run(command, input=script, capture_output=True, env=environment,
+                           timeout=30, check=True)
+    assert batch.stdout.count(b"Statement 1") == 2
+    assert batch.stdout.count(b"\xe2\x80\x94 database plan") == 1
+    assert b"1 row" in batch.stdout and b"error:" in batch.stderr
+    assert b"\x1b" not in batch.stdout
+    master, slave = terminal()
+    try:
+        process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
+                                   env=dict(environment, NO_COLOR="1"), preexec_fn=controlling_terminal)
+        try:
+            read_until(master, b"open-sdbl=>")
+            os.write(master, b"\\explain --db-plan\r")
+            read_until(master, b"explain open-sdbl=>")
+            os.write(master, b"\x03")
+            read_until(master, b"open-sdbl=>", read_until(master, b"^C"))
+            os.write(master, b"\\explain --invalid\r")
+            read_until(master, b"usage: \\explain [--db-plan]")
+            os.write(master, b"\\explain\r")
+            read_until(master, b"explain open-sdbl=>")
+            os.write(master, b"SELECT 1 AS X;\r")
+            read_until(master, b"~1 rows")
+            os.write(master, b"SELECT 2 AS X;\r")
+            read_until(master, b"1 row")
+            os.write(master, b"\\q\r")
+            assert process.wait(timeout=5) == 0
+        finally:
+            stop(process)
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
 def check_console_streams(command, environment):
     # Keep stderr on a terminal while independently capturing scripted stdout.
     master, slave = terminal()
@@ -292,6 +328,7 @@ def main():
     command = [args.binary, "console", *options]
     for scenario in ("full", "split", "interrupt"):
         check_paste(command, environment, (args.host, int(port)), scenario)
+    check_explain(command, environment)
     check_console_streams(command, environment)
     check_help(args.binary, environment)
 

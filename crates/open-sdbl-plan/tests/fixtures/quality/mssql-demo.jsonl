@@ -1,0 +1,382 @@
+{"case":"ad0ef98db7e207ebcabec397338e5dfa63991f323170cc8506c4344c1a832f17","line":1,"status":"UnsupportedFeature"}
+{"case":"5232758fb14f88a26d6f773f3d5fbd4e8636da778df536353eb200ff8ea583a1","line":2,"roots":[{"actual":1494.0,"attached":1495.0,"basis":"extension union, independent session filters","logical":1494.0,"native":1495.0,"sql":"b383055c23b1666f9e2ade2295959c335d74d9782b46f8013ceb58e622f44b59","stage":1}],"status":"compiled"}
+{"case":"d78eb8d157fe9b6e06f5d76c6d7bda60976b117d7903d4a994dab2fa29989f7a","line":3,"status":"UnknownObject"}
+{"case":"17f7c46d276287aa294d371747a8dce43c1d1103e0e4291c04e668c2ceeb20b6","line":4,"status":"UnknownObject"}
+{"case":"c1ce8e2702afc3bf10f59a1e595cb823274c64af180a4158b65d6c2a0501e64e","line":5,"status":"UnknownObject"}
+{"case":"75dc326b21a8f8c3ad4ed50dd403e019819ea2b8e8cf20a01d82dbb2c8954e49","line":6,"roots":[{"actual":1099.0,"attached":1099.0,"basis":"table statistics","logical":1099.0,"native":1099.0,"sql":"d96e04ddd428b9a94a9a786fe19a063952e81411e3a5c5be135f11d283c5284a","stage":1}],"status":"compiled"}
+{"case":"62605f6acb3df93cd8010bb03de993e63032b051669e70bd85608d44aa70a44f","line":7,"status":"UnknownObject"}
+{"case":"7e169bb9f624a16b099bf648fd42a903187acdcdf229b2f2644b167de6d0027e","line":8,"status":"UnknownObject"}
+{"case":"5c0fe10932dda7ca67204e7f194e713b6a6d1de3ecba6beff7a155d1a5b3b274","line":9,"status":"UnknownObject"}
+{"case":"da044c3982395b709395991f34a41b5677948f46685235f2999486cc4668a296","line":10,"status":"UnknownObject"}
+{"case":"ee71ac7f124bbd3e5fa83a2d134deed42b780bbdb2df9a9dda54db110eb8cace","line":11,"roots":[{"actual":1.0,"attached":1.0,"basis":"insufficient statistics","native":1.0,"sql":"1d6b21d9efdba33466891b41a5766ce2290ec80c3b4c51df8f8f74f991e05e9b","stage":3}],"status":"compiled"}
+{"case":"c56afab584202bfdcf4a9840addb2b1de5635b64f5fb188f44846b99cc2f1ac1","line":12,"status":"UnknownObject"}
+{"case":"c5dfb51454194d0846d33645329d712eeaed77c33d0d1654dd6950ca2e2b2299","line":13,"status":"UnknownObject"}
+{"case":"6ac39e45896f4fb6c5961d86e31211eb02fc0f57812718f833cb8100616bc784","line":14,"status":"UnknownObject"}
+{"case":"ca53452e330d925b3c252ea155a5f951d781fa0cf04e929c6055829afc011935","line":15,"status":"UnknownField"}
+{"case":"0f854c9adc35d37e237c3fafbb0e6e6a19881ff42986b062919bb054191e5775","line":16,"status":"UnknownObject"}
+{"case":"08f212c83988507ee670fe8c8b80d678ef9fd9535429bea106231695f6431df6","line":17,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"d90471c6d6602748b4549e9fd4a9782455bdc9d7fa5d8b59f6d81b7ed5e47a62","stage":1}],"status":"compiled"}
+{"case":"62e919ec2acbe1b1ade5249b3b2d0b7c96df280ed1dc110b8ba9aa8f9f52b92d","line":18,"status":"UnknownField"}
+{"case":"1163b323d202913dfbe35dbfe9ad61caee40551fff6ad2adae50da97336a11d9","line":19,"status":"UnknownObject"}
+{"case":"72859d9c5e621a19141944e6ea596948bc195a9be41a8ead2e097687efc9392d","line":20,"status":"UnknownObject"}
+{"case":"cdf35d2747f71c051912e0434bf852d504f25784c6d610865dc2397e611c0538","line":21,"status":"UnknownObject"}
+{"case":"6f3649054b0a0ac0fda9568180e9b34be616271c6c7bd8950ace5ce524e9c58e","line":22,"status":"UnknownObject"}
+{"case":"376c8703ff8870b08c933cfe9fee54f135bd7c2b042a7640a75ad88e8af76cac","line":23,"status":"UnknownObject"}
+{"case":"fe9ff6f9a236eb12e0a48cec5aa5bbeff8614c01854e4c277373767adb5b6b48","line":24,"status":"UnknownObject"}
+{"case":"b8b7c32723755ba2d5b99d38c5da7bf23b217b3fbc4b707889c6de821e5037b6","line":25,"status":"UnknownObject"}
+{"case":"593b2403c4d345afc5c1218fc96bf3ea0cc5b62d0ffc838867b00611f213cd06","line":26,"status":"UnknownObject"}
+{"case":"4627abf5565d5c0f815cd3b0320a5db766f43cd93b9368970e0f098a8ceabc0e","line":27,"status":"UnknownObject"}
+{"case":"2a14a9714f98af3a0e51cf37471bff918339f7114b1c5bac79887998d9aad1d4","line":28,"status":"UnknownObject"}
+{"case":"69c9a49e69950bd9fdf51024bcd046e6b1904806c5d40798414271913858a635","line":29,"status":"UnknownObject"}
+{"case":"1304450057cd5c8ca297df1f10cfff7bab1b4a045b1edfcd0b9193ad74a61b29","line":30,"status":"UnknownObject"}
+{"case":"c0ab1b43d25faa5540b87003c22728308714595f03b855a86f201405749519e8","line":31,"status":"UnknownObject"}
+{"case":"41e78b02330bb702e675132d23df37d2017b8e64ae2609570c85af3792aec53f","line":32,"status":"UnknownObject"}
+{"case":"e65129a8115361a53084939069a5423aa757be922503f7bf185a65617a17742a","line":33,"status":"UnknownObject"}
+{"case":"1a88026ae4ae677c2e96335941ae2b81bb47c371ea11629fb1bd7e172fe075d7","line":34,"status":"UnknownObject"}
+{"case":"bc6ee27b99ef6da874caf92d157be2c9dcb4d22d7e6a292046c2737399b08f13","line":35,"status":"UnknownObject"}
+{"case":"4ab05348267cb509aeb57378ff4c44f4990c80402851c6566f2fdae97e3f864c","line":36,"status":"UnknownObject"}
+{"case":"56df5f4bbce07ecda6d34e24ee484daeb15cc82f5fa9fc2a54d01e48466a9dc8","line":37,"status":"UnknownObject"}
+{"case":"9425b18bba7e09e5322bb983e10c26e01394b456f507fff9546aaee4f7c581f9","line":38,"status":"UnknownObject"}
+{"case":"b1343e62dee32a06f7233fdfccfa550545fa800ad05035d3eb39c0b2c9a5b686","line":39,"status":"UnknownObject"}
+{"case":"fa4d50773dbed53d91fa8cd8c39358ae3e8f6254740a72ddbf5be8c3f85622dc","line":40,"status":"UnknownObject"}
+{"case":"39b1e15e538845f6e97c5a1eab46d545445fb8b7caa52ad54f63e22082ab244e","line":41,"status":"UnknownObject"}
+{"case":"82d00f974003fb33308b5b6456b306398ea5596e455fc7aa3ab1f643a065aa7e","line":42,"status":"UnknownObject"}
+{"case":"a3894fe023b584c1cb881ff4f7e2cbf46ddb116391bb8e860366c9021e60e3bf","line":43,"status":"UnknownObject"}
+{"case":"21e2eba7d5c487a5e6f89d9c748731f0c1c2a7af11766dde8f6e883d3862509b","line":44,"status":"UnknownObject"}
+{"case":"c590ad15818d8a243e6e17ac781c5d9269004f7a5454b158cc0275e51adceda9","line":45,"status":"UnknownObject"}
+{"case":"8bf627b4b0eeffecb0d358a828a150c5765155eb28170ae6fb701151c2925f8a","line":46,"status":"UnknownObject"}
+{"case":"2ec526979588d688322883e7ac9880ecdbcd1e6f5c46c96acbe0c1ba2dd27821","line":47,"status":"UnknownObject"}
+{"case":"ae70a2a939e947bc66c0cd6d790c1ff152cbbdb447e8cf5f3395b593b869e4df","line":48,"status":"UnknownObject"}
+{"case":"240db4c44baba2b008aa0470dfa37c2ab534bd629f256bb4ac2f0a1f33bd26ef","line":49,"status":"UnknownObject"}
+{"case":"d3d286535dbc4cd6621348bb2263df0a5feac975d83fbf68e0adcf2e206a0b64","line":50,"status":"UnknownObject"}
+{"case":"5c1641193d3a1bf6e1b7577a3815af29d62ea25b5247649463629a855f0c90e8","line":51,"status":"UnknownObject"}
+{"case":"2f524219729e76ee5b7fee03c393210a9d0b97f321b52e9dd7febbcc889f9c19","line":52,"status":"UnknownObject"}
+{"case":"c218eb4072f5064dd07bd6554081d936ebe7fa71fad41de0ede35e5a6b00e041","line":53,"status":"UnknownObject"}
+{"case":"82a38f71992a8bb7f551870610449b462d108dc5ca2ca5f065bb88fc5bc59733","line":54,"status":"UnknownObject"}
+{"case":"a0211c8e412af2411ebd76fd4ceef3cad3a1a56917c264a64c4edd1a23634415","line":55,"roots":[{"actual":16.0,"attached":16.0,"basis":"observed value frequency","logical":16.0,"native":16.0,"sql":"89587ba57b70f2fd0572ced0d954e8dd3072e522ecfad933e5ac662e49bcb655","stage":2}],"status":"compiled"}
+{"case":"ee95013e85188a2be380b5ff9e66ea18ea3904d962886c7ca2664fd47d4bf106","line":56,"status":"UnknownObject"}
+{"case":"73ca86e1508488c98a838460cade243a154e71619f1d55fd4bf15d964199fe46","line":57,"status":"UnsupportedFeature"}
+{"case":"46ff1e54424a45c9cf669d431d37d33caef3fc8ce430923f404a636c0ff8e8ae","line":58,"roots":[{"actual":47.0,"attached":47.0,"basis":"observed value frequency","logical":47.0,"native":47.0,"sql":"2029f9f8868b41379e4f1a7ddb48ea8c0396b400ad7958a6c6880db574ece9aa","stage":2}],"status":"compiled"}
+{"case":"e2ecbafbe0e730d509f41588c08c8d0982f601b0e056aa7a98f42345e20bc4ce","line":59,"status":"UnknownObject"}
+{"case":"fe514ce6840464adcdf5baff4d4b7869318f436370de8c5f42e8d3205c78f397","line":60,"status":"UnknownObject"}
+{"case":"02411a6142d05eb8990d8326345f2d93d204ce9c00938c368506a7e36c415188","line":61,"roots":[{"basis":"insufficient statistics","error":"4145","sql":"4cc643f4b7248b68af09115d9d73f333e9c38c08604ec8faaad7f006f7dd434c","stage":11}],"status":"compiled"}
+{"case":"3f68eb112d7e6eb57b1a31298aa86f2edb8ad438e9ea4f9036c2cdb13d2d33c2","line":62,"status":"UnknownField"}
+{"case":"09aa82aac5146ceb6cf096d9527cb745105adb46923d90d02b40400f1c2cf06e","line":63,"status":"UnknownObject"}
+{"case":"775b660d7171be0ba6ef078c9263f7bcf96a011d5e538c0fc0f8d2eda84d4561","line":64,"status":"UnknownObject"}
+{"case":"1a8a04e26727430d27b0825fef0b82d1b506ce2e3afc42980551cae2582b4a52","line":65,"status":"UnknownObject"}
+{"case":"81bc4c7973eacd219988eea4d129d29a9eab836e8001ccf7eb1c6bbc30703551","line":66,"roots":[{"basis":"insufficient statistics","error":"4145","sql":"88321320567ce4004dbdccbe58817fa535b8d5192bc44398f270a9f3683e4bfe","stage":10}],"status":"compiled"}
+{"case":"f56fdd9b511522515ec35d774f71cbcbc14843a026389b39a7ab991ca1d5eb18","line":67,"status":"UnknownObject"}
+{"case":"bc7095fa9d2614e1bd409da7a9ecdd1c177e97b1ca867fe432413c3b63c3631d","line":68,"status":"UnknownObject"}
+{"case":"ad7304271bd1ff0e664782f224e4c8f5ed15f07308761f0ae09f689c91b30bad","line":69,"status":"UnknownObject"}
+{"case":"76bbd8ce0691e39ffb0c888fb5ba9eb2763e63b915a5027951c7ee8f3cc37908","line":70,"status":"UnknownObject"}
+{"case":"887c90f91e8483467f66c5b1797cd69c7a6e7237c8470b0c562e5c7370d55cad","line":71,"status":"UnknownObject"}
+{"case":"555510fbaaadc1dab489f7dee3a66e5e813233cd0cb4f4e5001516ae84944b7b","line":72,"status":"UnknownObject"}
+{"case":"c6a2e40b3f320c46f243b45e2abb686e74376308ea6082c1554c9e8f0577ce97","line":73,"status":"UnknownObject"}
+{"case":"ddbdd343bda16134b77759468df00f67be9ac502aaad3a22d11c8fd9d2a54792","line":74,"status":"UnknownObject"}
+{"case":"df13d5fe649135a6721bbdf03da6cc6dbc7a47d84a4ea54970a0310a18d13c12","line":75,"status":"UnknownObject"}
+{"case":"bee3c57a5e33d8dc4a2816a19b7527e2d36743b1c7cb5ad76b5e78b39dbc545a","line":76,"status":"UnknownObject"}
+{"case":"791b113918d0325b2081393e6bc8c812c8d5b63d7fe52d2bbf9d2163b44758e2","line":77,"status":"UnknownObject"}
+{"case":"b99c3ca875a4cc92364ccf67e73d71f83d318c242986cb1ab49787164674c068","line":78,"status":"UnknownObject"}
+{"case":"95dbbe074366a6c4a072dde17e49a09bd12379e28187d68ae4f1878d3b2aab8e","line":79,"status":"UnknownObject"}
+{"case":"4e07baa1925e5d19efe12154c9043adfe8948275e60a75cf0ae974230a551be0","line":80,"status":"UnsupportedFeature"}
+{"case":"69e59af1a90a54bbe6d08285f950626ea6fae8be2d0bbe92169bd9402d680d8d","line":81,"status":"UnknownObject"}
+{"case":"715d42f75cbb440333b093df6d5a3646a1e69b76857d99e59dd46af1df60aaf7","line":82,"status":"UnknownObject"}
+{"case":"db6be4f22f8e6589a60502e766161880a9be2c8c5e649ab37468aaef5dc8c54b","line":83,"status":"UnknownObject"}
+{"case":"e808bf1994c59dd0dc0f28609408e0e1eeaf8af009161b62d1c69f9a0cd117de","line":84,"status":"UnknownObject"}
+{"case":"c02b52b8ec818f03d72562dfa34ae03c0b1c8f979d86541ecd152059108a128e","line":85,"status":"UnsupportedFeature"}
+{"case":"6c2beefeebbcdb756073f7d1834b24d0d1a5653cc4acd08b55fa4e06ad48f7a9","line":86,"roots":[{"actual":13.0,"attached":13.0,"basis":"observed value frequency","logical":13.0,"native":13.0,"sql":"e2a2524e0eeed73e927904b02fb374736458407a552ceb43f4dfc72f086c87ed","stage":2}],"status":"compiled"}
+{"case":"6721103705f211f457ed39a265ba02c6d3ad727e53c052e0bc8b1d61a47b6927","line":87,"status":"UnknownObject"}
+{"case":"c3ed114568c2ce01d2c62b1dea4e5626b7de3a56efa15a52bcefdbd886a34119","line":88,"status":"UnknownObject"}
+{"case":"f16cc85b9449b1339e68e2a97f56110a349ab1d7c69fba0b36cf321314143a5f","line":89,"status":"UnknownObject"}
+{"case":"db8746887e4c4abd0d94b6707caa1567c60da66f94dd58a226aa73b70f4560a4","line":90,"status":"UnknownObject"}
+{"case":"355cdcb6d2e0a9ff56dfb4820458a0b6f4d9fb072607836a35f8a1b2b67c8093","line":91,"status":"UnknownObject"}
+{"case":"e3469651a55e80f59bc77bbb35dd2074c19476ce660a5f17f6fd34398e456792","line":92,"status":"UnknownField"}
+{"case":"2a41681cf28c986a5dbf4fca1fa9f363d667bc6e79dceeef4daf83c70443c42e","line":93,"status":"UnknownObject"}
+{"case":"4698e6adb1527a589dbe65e52883ef6e72309ac5bed2e6b008f55ee5e91ac236","line":94,"status":"UnknownObject"}
+{"case":"4848cab1104ba3d7c7088e04dd399e93891f97dc125641f201b4b66efad57c2a","line":95,"status":"UnknownObject"}
+{"case":"6fdea81ad453c98b438d5201c9fbf217506b9b2cfe23f46aef45a0aaf35916fd","line":96,"status":"UnknownObject"}
+{"case":"8c43e64cdb26d2193fcd1d71c7e9418527d82e69b9aebcf96d2b2808908e7811","line":97,"status":"UnknownObject"}
+{"case":"7de91359a9010d4f68ee70204e4fe9c25aa846d8c7c463d0493fd940f1c90d78","line":98,"status":"UnknownObject"}
+{"case":"85efd65644cefe3ebf71f8d1fbd971d20848519303e9cd0d5cf53858d0ddbc15","line":99,"status":"UnknownObject"}
+{"case":"2eacd52cd65642db1d1ac3f72a9115d14cd8693bbd15229fcc7c86d907bb06cc","line":100,"status":"UnknownObject"}
+{"case":"abc3d06e1cbecd399ba7f7559c026131a8b40139e3a004d14313f470925edc4e","line":101,"status":"UnknownObject"}
+{"case":"d26cda0245b17c35d293a1e3e157016bc90d9e1de562e23847cf5a83cf5fe38c","line":102,"status":"UnknownObject"}
+{"case":"0419bbc0dbdf41bafb6975f2e6baf4802e1123ca721f462c5ce8c13461082d93","line":103,"status":"UnknownObject"}
+{"case":"2ad3e1b3f592dc12a737a212efff83e7186525c5a07f6cc5ba001776163d1937","line":104,"status":"UnknownObject"}
+{"case":"3f4fcf5b9282b3995e254195ada38c28f2ded956885a1d49a6552ef506ca2590","line":105,"status":"UnknownObject"}
+{"case":"5d6633c9e81a19a58aca33d1b1cc745da138c51a393cee850bb9d16ba309e962","line":106,"status":"UnknownObject"}
+{"case":"6cf6a6449e26b755a9012e9609bffda125153c67901913a950a5a2d0fb3b1a19","line":107,"roots":[{"actual":0.0,"attached":1.0,"basis":"insufficient statistics","native":1.0,"sql":"8e4e58c9729c51b88b018a86a8ab3b86ca7ce2fd16aa17c63b53f090bd9b1d51","stage":3}],"status":"compiled"}
+{"case":"52c5568bfbfce3f81812b7b1c43d5953714e1bf571eb4fd425a049667468a1d5","line":108,"status":"UnknownObject"}
+{"case":"d831d5f06371aa27315f151ea5fc7926f0eff047526cb94f0ec18531117ba3b2","line":109,"status":"UnknownObject"}
+{"case":"47384b11cf5110e3bc1735ab04063ed91606f504f1506029706f8f70eea02212","line":110,"status":"UnknownObject"}
+{"case":"0f19cd5b496f4ae98be50f84b141a8a18e5bf61ae218ae04a0714a526bc33a5d","line":111,"status":"UnknownObject"}
+{"case":"b8c56eaa60406a1003573e783d6ea4b743d69e6dcb98ef10303d464bbb66ded7","line":112,"status":"UnknownObject"}
+{"case":"30b24f7765688805aa7d335e192d74844ca7e20500e2f26b70dfb49c0c29e175","line":113,"status":"UnknownObject"}
+{"case":"85930e435ca4be63d28c1850aac27fad6d998f72e5c2cc9cf5f631b9eecce0b1","line":114,"status":"UnknownObject"}
+{"case":"f825ede6682eba58f5c624245da549f5b35a5c9fcc5c16c56bd5ed43f92a04f7","line":115,"status":"UnknownObject"}
+{"case":"cf64cb64a04a5628bdea0dff0c9f62101c163434fa741c375cdc24e3b52860f0","line":116,"status":"UnknownObject"}
+{"case":"9485f139818e14d94983b4a6ccc802c0584fab4538fcae0a54acb5fe7df4e1dc","line":117,"status":"UnknownObject"}
+{"case":"879eaa824ab9289e58ddcabc873196a0e83290329b16838407ef2bb2613662e6","line":118,"status":"UnknownField"}
+{"case":"7df0612aa52b3529db88a8dfc5cf3aec922d3eefca77bff060df54a94e3cd77d","line":119,"status":"UnknownObject"}
+{"case":"811f2e491431e26f8125114110a7f380b0120e4f597771af80408c476bd16980","line":120,"status":"UnknownObject"}
+{"case":"cb0e1e255d760a575015ebf7d74e7f2dcf3c08ed277fc8b8c3b472f4a7430404","line":121,"status":"UnknownObject"}
+{"case":"5f3b76ca0eb1be19ae3b4746caeb176f4eedf189a05c44c26563c37928395a05","line":122,"status":"UnknownObject"}
+{"case":"0d01394fd4e0c0880bbbd7f696fdadc7c3cab655c628522985763d7ac9b13a40","line":123,"status":"UnknownObject"}
+{"case":"c13fce9dc462e174c05fa568eccf42d0bd566a923ab46d193505b066b46e4683","line":124,"status":"UnknownObject"}
+{"case":"30cb0856ac5cc8a6b84e900ab7f5e00f667c0e81215b317ca19ae286ba67215f","line":125,"status":"UnknownObject"}
+{"case":"cf9bb6b275c9666f4f0e2bbd2d280902833afaf3a70ea5ce1e82d8bccbe143ec","line":126,"status":"UnknownObject"}
+{"case":"813d9d8ef7193af1990c1eecfa3b1bed0dbb18ae22ed97ae6f3a019514bc5846","line":127,"roots":[{"actual":13.0,"attached":13.0,"basis":"observed value frequency","logical":13.0,"native":13.0,"sql":"daa0a86ee18ec578c200180faf2fbd3f47fb3f577657994d910dff31dd1a5b95","stage":2},{"actual":1.0,"attached":1.0,"basis":"section statistics, all owners assumed selected","logical":1.0,"native":1.0,"sql":"2cfc20af73fdc3d5343c502b985bbb0426ad34cebef2928b9aea87b56de337be","stage":4}],"status":"compiled"}
+{"case":"59778fb95bb0547de11e6f6194ec88c51811a537811a1ff2e4fe38a11320fac9","line":128,"status":"UnknownObject"}
+{"case":"dd439cfb7efc72da83f5749f20b8129e1e11c4e7729143c657b5e04bbd6cff3f","line":129,"status":"UnknownObject"}
+{"case":"fddc370931060291d3a733e4789af6dcb563d55ed9a1e030dc7c3ce81a5fd5fc","line":130,"roots":[{"actual":4.0,"attached":4.0,"basis":"observed value frequency","logical":4.0,"native":4.0,"sql":"4566803d7fe4e0bdb9c18506062c190c509f53dd6a1e28d46433036f213d87e4","stage":2}],"status":"compiled"}
+{"case":"f23450b86f22928b19438ca368e3e7f244e7060ab6e5b446cb80fd848f3c2898","line":131,"status":"UnknownObject"}
+{"case":"273c9fb49d62be8b48c3362e132ba475652498db38fe7f34b61a8280f8b8d8d5","line":132,"roots":[{"actual":5.0,"attached":5.0,"basis":"observed value frequency","logical":5.0,"native":5.0,"sql":"c29fa778b5ba0ae9967bed279026b61626961b8b5a3a72b649c8bc3253f76a33","stage":2}],"status":"compiled"}
+{"case":"4c431278f4d61aa3acaecb905320c9098b9a6eb9cdf16938f924464fc61f4034","line":133,"status":"UnknownObject"}
+{"case":"30c21ce2b1ec7f91124fc074c2ae8c3fdf57675beaf5a6f3a8925aea775f93c6","line":134,"status":"UnknownObject"}
+{"case":"1aeab9472f258c13055ae05e2f28fe0f55a81d9db17af8e90f133d46549093f5","line":135,"status":"UnknownObject"}
+{"case":"300780211e9eca1175262768935fe8d3c563043ea4931365353bc2f784a3bb2d","line":136,"status":"UnknownObject"}
+{"case":"02aa038134749db4729068a3c4d64846bf5ff3987bca3e3e2f3276adc09a5ea7","line":137,"status":"UnknownObject"}
+{"case":"b49ac0cb1854f04ec493b3b6cb74848bf2663c793716323683ceb5f547091b18","line":138,"status":"UnknownObject"}
+{"case":"35f73d16612c8c5945d61bde9b63f3f5a015225e2685ad40f4e074fc299fcbe5","line":139,"status":"UnknownObject"}
+{"case":"70bbb2c31b90c6c7587a205a00007539ddef54adabdb5e27cae7c51e1fc3153a","line":140,"status":"UnknownField"}
+{"case":"d1a5657a4e7e3cb2240925a90f99ebd0ad9979c64f25f2689e9c62374abc722d","line":141,"status":"UnknownObject"}
+{"case":"86ff377c01ccfe539c40ca4fa18298b46da0b9879b5fbd79792bd7730ad4381c","line":142,"status":"UnknownObject"}
+{"case":"109f92b820aa48696c472e11c0770a388626d7871d84bdb7d4ab57c0d85ff725","line":143,"status":"UnknownObject"}
+{"case":"991cd1defa72b8dd1a148295fa07dad0dabba7c44890ef29fb60e805f79629d1","line":144,"status":"UnknownObject"}
+{"case":"0d4e7108e70825816a9674de6a27a369b46239135eaa19f87553603798371373","line":145,"status":"UnknownObject"}
+{"case":"8ee98b9810a75ae9213caa5ffd0aa807f194f716b2e00e9a688574bde98d862c","line":146,"status":"UnknownObject"}
+{"case":"c4bc81709c16c7e5586260efb8799f15ee6247a6791b20782b3bba4b16013287","line":147,"status":"UnknownObject"}
+{"case":"14576d24fbf48ed10b56692cfeadf11fa49f9a2e06d488b034e3bd3ca3263181","line":148,"status":"UnknownObject"}
+{"case":"2a6fb21e9350745999393429a29d86c1bc4c8a21090eabae81ca4c7050d2f6dd","line":149,"status":"UnknownObject"}
+{"case":"6fd05eecc11954e60469d39192035ad4959da389b17969a8451f6c9993aec95f","line":150,"status":"UnknownObject"}
+{"case":"e707e5077ad04cc916643a3a2c5b8caa1c3e2378cffb616f682ac399d5c9ae36","line":151,"status":"UnknownObject"}
+{"case":"b303c85e944696c88183fe0d0537667cb836ae9e6fa4545c8e9270bf96e0f248","line":152,"status":"UnknownObject"}
+{"case":"c8a89dd78229b5b14f55653d08e60ff95308affe304125b213ceb84ab8ce0d01","line":153,"status":"UnknownObject"}
+{"case":"69e37d08a675580f7ebdcd9c8495ee7bbd83514cf602f485cf76d23708962274","line":154,"status":"UnknownObject"}
+{"case":"8aca2fc798c0adfae13d2f18281e59a0f44c057f4210d69724777ae50076fd04","line":155,"status":"UnknownObject"}
+{"case":"72ef5b50ebcd00761d6ecb542dd64bd307d58e607d8373f9eb492ddcfc900290","line":156,"status":"UnknownObject"}
+{"case":"fdc63c6ceb4e50b778e4be258b06cecfb3af4af546fc16db5d5ec4faabdc38ac","line":157,"status":"UnknownObject"}
+{"case":"95a1c1e5e2ecc64d3b18d86324dd6d489d65fc32ceff48a16332155a6dbf1b70","line":158,"status":"UnknownObject"}
+{"case":"983414c4e9ff2d36be6cde1bc8ecaafa2be924d281e338268d1bf3b45115d438","line":159,"status":"UnknownObject"}
+{"case":"d9629b3ce47fadee60cbb42386830fe11d2c167cdb959b7b54ea4fd6bbc79d91","line":160,"roots":[{"actual":1.0,"attached":1.0,"basis":"observed value frequency","logical":1.0,"native":1.0,"sql":"1ec8603790d6b2fbe899bbbcae7cfceeb9e2bac2c3879412d4319e1eb7f2a689","stage":2}],"status":"compiled"}
+{"case":"c9d08550571502eed763c2767a66e7cd4a7b390a45b2bfa254fba8070e48f772","line":161,"roots":[{"actual":0.0,"attached":1.0,"basis":"empty input","logical":0.0,"native":1.0,"sql":"3c8e4895577adb559646f11e3454224dd54fae32423e52de0e60515fdb53cb2d","stage":2}],"status":"compiled"}
+{"case":"f5531115dee0041f58ab4207c3648088e4b9b21f0dfdda129bf40b2ad758165f","line":162,"roots":[{"basis":"observed value frequency","error":"4145","logical":1.0,"sql":"bbc11dc244a8628ca43be781813d8d93db60502724b6a4319c375c98d5677d6e","stage":2}],"status":"compiled"}
+{"case":"400c8a94f0186ea7b1e85814de87fdf45ea79604cd3bff869a13a06f1b984e25","line":163,"status":"UnknownObject"}
+{"case":"b4ac2dfe367e4ed591735542ee38162ad691aab2816994c768223c6491bae44a","line":164,"status":"UnknownObject"}
+{"case":"abfe0cbd8da05b2695d8ea89132826baab0485b04e60db7198280b5c83398d5b","line":165,"status":"UnknownObject"}
+{"case":"97c16dbb51c317f8bb00d0433e21cb6a399e76b4327a4cfd5c221fb5264ea92f","line":166,"status":"UnknownObject"}
+{"case":"2e5d5c59485e380267d16ccaffdcde0f6e9ca7e1ed8bd7557b24407bfc9b1e5c","line":167,"status":"UnknownObject"}
+{"case":"31a8332666da95b42d79ea03aafe48de4b6eeddb3852d8090f3400c008cb0ed2","line":168,"status":"UnknownObject"}
+{"case":"08374d8123ca524867b3cbd07e5412709e1f376d5d66170d9b08f5b18ab743c9","line":169,"status":"UnknownField"}
+{"case":"676653bc0e166fe6ab4a902f448c622312192aa91d844454398484a4712a6573","line":170,"status":"UnknownObject"}
+{"case":"4e6a7730529350fe834245276fb51c121df4714026135b9c480b696144c65427","line":171,"roots":[{"actual":51653.0,"attached":52752.0,"basis":"join statistics (uniformity assumption)","native":52752.0,"sql":"664566cd4b365e1ecd4519b87b952ab6a7d9def387ed5c4ceefff35c015c86ec","stage":7}],"status":"compiled"}
+{"case":"97dcac5ea5f8923bc40561f7895ba3994236c360c91123870989a216d5c71577","line":172,"status":"UnknownObject"}
+{"case":"dc592525824b41d3b944eaf9fa78469a723d9cdc04d57da045ab525719c1a456","line":173,"roots":[{"actual":0.0,"attached":1.0,"basis":"insufficient statistics","native":1.0,"sql":"aedc0beecba4f7ac06a47f92fae80ae8a7ca37dfc4bd464df9723e038daa521a","stage":3}],"status":"compiled"}
+{"case":"fbfc33cfd1cbb678acdeb6b7ad2cbfe376b5ba9016b01ce176e848611b5b36d2","line":174,"status":"UnknownObject"}
+{"case":"2797b161933e640f268de978f6d53a72d2ca1601869a5e33ac32729913379778","line":175,"status":"UnknownObject"}
+{"case":"78c07c2e582db2b8e21551d0ac807e1ee45a525bf6ef449c03a6d79bd837f0f4","line":176,"status":"UnknownObject"}
+{"case":"4b16a9da6a3d0351f8ec4a79c55ecc6426ddcf24ac062c54c7a632c4a27187f4","line":177,"status":"UnknownObject"}
+{"case":"7c5e5584871bb1ed4b99e4d3faf4babd29617fd74165413e802d6f45b84fb1f4","line":178,"status":"UnknownObject"}
+{"case":"5d27cf8907a2c2b8f1fdb2f800812fbe9d6520b6eccc76f8439ee5dbdb166abd","line":179,"roots":[{"actual":13.0,"attached":13.0,"basis":"observed value frequency","logical":13.0,"native":13.0,"sql":"24e0f0f5f02efaac805470aa663382dd5c76b8116bf16c233b120b6122b448b5","stage":2}],"status":"compiled"}
+{"case":"29342ac40e6590acf00dd258108e8b66646433fa6931b2ba319705c6e2cc388e","line":180,"status":"UnknownObject"}
+{"case":"2cf5ee4cb03c2ca47516fbf3fce018b4a3def38a1e661c34aa3727b9cf1419ab","line":181,"roots":[{"basis":"extension union, independent session filters","error":"4145","logical":21.0,"sql":"ab906da3ee8bc00f3c2ff2fffb35a23ac7584c5241ad31ac98e861940eb75b27","stage":1}],"status":"compiled"}
+{"case":"a9e34c359a5afe140d02609911d1207d52e1136f400c822ad2448e0b37e21b5d","line":182,"status":"UnknownObject"}
+{"case":"0e06c58b9c13057cd39a4e1a99c8e8efc0fd616bd160cf76495340de756a14dd","line":183,"status":"UnknownObject"}
+{"case":"62d3253f9ea2474524d332708e4f1fba4b973dc02242deb72e34aea9c8d44a89","line":184,"status":"UnknownObject"}
+{"case":"3038bc1d93b12904d8323ad175c466e9c365646d104917d3350e748ec0f9989a","line":185,"status":"UnknownObject"}
+{"case":"d4576791dedb753f5156a0c1ae2726d72b64a4d428049fba24f77fdc1b9e0b7a","line":186,"roots":[{"actual":0.0,"attached":1.0,"basis":"contradictory predicates","logical":0.0,"native":1.0,"sql":"e969f3294363b638e20b5183591c2446634d24a2a078b812f8bb8ed445ef297b","stage":2}],"status":"compiled"}
+{"case":"0b54ea88e37f9916f619e65b36d7dfc9c5eaedadcdd6e910d5ad033d6f10dfb3","line":187,"roots":[{"actual":0.0,"attached":1.0,"basis":"contradictory predicates","logical":0.0,"native":1.0,"sql":"a82d356339ecaf6a1081a1fde13bf327bf12bedff3f2373d2623b736c2d687db","stage":2}],"status":"compiled"}
+{"case":"a4c9938d6f467ed52f434e7af243d85fbfa3af467d1b8f4efab19238fad46951","line":188,"status":"UnknownObject"}
+{"case":"b1a5d0a0a0f3edb55a8b4bea009dda3ff6f23fb0f1e14e7db353ba7fcb1bc021","line":189,"status":"UnknownObject"}
+{"case":"40b1208a6a8ce0810764c236df6412349895e9d6c503a978bc52a8130f1b2b69","line":190,"status":"UnknownObject"}
+{"case":"b95d9f4d9b733036b3cdf43f9f6c5b5a6b7279e7c0f59875a2252d2d567ed4d8","line":191,"status":"UnknownObject"}
+{"case":"ae1385e1065b25e183d0d802587f2891456cecf3b02b451fa537b2aaa3ad2396","line":192,"status":"UnknownObject"}
+{"case":"b8c4dfffe187bc16e5d2efb20f7b5b731c8a2d4b85b4907afa5bc3d39971c454","line":193,"status":"UnknownObject"}
+{"case":"15771b33ffb3a927056624afb651ce896c9f95cb005539222d5cd3c493179421","line":194,"status":"UnknownObject"}
+{"case":"c7e54a1e58a4abcb72c64f4bd20be77872374fbf8acbbdde97cf7800420e2ac3","line":195,"status":"UnknownObject"}
+{"case":"b93a3846b13137836830ceea10110a2466b4b51ab3f64ba784caecc11d8a12a3","line":196,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"103abb94425f394f5144ff2dfb2057acdf71235579fbb38a7a77f4a5066b4d27","stage":1}],"status":"compiled"}
+{"case":"1703bd0c382da840e0ffce07639e0e758e26a63ec494d6a81e1f4364686ab38a","line":197,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"cd429f7a362523f9cc699cdc15ede40124f9b5e0f4229f4e186239e8e9319c4f","stage":1}],"status":"compiled"}
+{"case":"0f1e02276fe69e114ea03c456048588190019c3f452fd4feed92a9f8938f47a2","line":198,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"68d76079eadd283c70febb07da0df781044098648189ad15731545f205c000fc","stage":1}],"status":"compiled"}
+{"case":"86b120558a402614541a0ba2067a77c2f3f68b48abaeb74f866d6f9fbcccec7c","line":199,"status":"UnknownObject"}
+{"case":"14e989c63c95f91a4dce5c5d2711b405e156a66d66b0565ee620d9926c2001fa","line":200,"status":"UnknownObject"}
+{"case":"e82ddd919933c87b14f423413c53701aba38e6852b158aae45441fb325cdc47d","line":201,"status":"UnknownObject"}
+{"case":"aa07bad248b3f7fb84450b50edc9992da0d5cd79672e5e8aeb3ee760159a6efb","line":202,"roots":[{"actual":14.0,"attached":14.0,"basis":"observed value frequency","logical":14.0,"native":14.0,"sql":"cbc1859c1139a7dfa33fa93be330d83c217dbe54d131f489d9e63d778dd3d6ac","stage":2}],"status":"compiled"}
+{"case":"daa95c14a3d135fcd4406fbe52716a19ee0770fd47a91ebfd7a2e1c7c06eb02a","line":203,"status":"UnknownObject"}
+{"case":"b74c2e28859631b281963169c7ffe9d2555ea90cfc1f0af34866bcc474c5e2d7","line":204,"status":"UnknownField"}
+{"case":"09a067b473eec9374fb79eca51d7de443e12c0cb0cddb166e122afa47f482288","line":205,"status":"UnknownObject"}
+{"case":"43e22fb3b4a392686b2c07c3733a98ef1388114128844dc157a154274d4fa2bd","line":206,"status":"UnknownObject"}
+{"case":"6aca133fd40b423034808a11c79b4f0257646cd8050ab607bec510914bec4b84","line":207,"status":"UnknownObject"}
+{"case":"ff59a60116b7a8168a8648a5b841fece405e536fe463fe832925e1888e262a22","line":208,"roots":[{"actual":20.0,"attached":20.0,"basis":"observed value frequency","logical":20.0,"native":20.0,"sql":"88af553485bc8f3ff572140979f0ce2b2a7944326e2858b981ac3ddad2fab072","stage":2}],"status":"compiled"}
+{"case":"a01b4eae7b574d6f916496b3e420ab8f5e61089b191858c198fe16871ea32d09","line":209,"roots":[{"actual":1.0,"attached":1.0,"basis":"observed value frequency","logical":1.0,"native":1.0,"sql":"faff0986d1c848c83d2d2f3b5ad60eefd25ff92d46289fbbecabc19657f12ea5","stage":2}],"status":"compiled"}
+{"case":"22a0ecf476a9f188d0e0363939997af8a7ba888430033a16b50c1590bfb91fed","line":210,"status":"UnknownField"}
+{"case":"305544022e20ffa96c152fa67849b7b6ef26e29bb5705be0c638596c65ab7f08","line":211,"status":"UnknownObject"}
+{"case":"0ca8ea06cf91d96fad8bd1308971ed8ba2293c12541a17451c7003d36fc46285","line":212,"status":"UnsupportedFeature"}
+{"case":"3be8d0616b29a67a1a09f913fd89b589f863864193e217528f36467e6804ff01","line":213,"status":"UnknownObject"}
+{"case":"f6e421cb090c303e3cd20f053d56ac493c0c8c7e9969bd37a3b02c159d448d01","line":214,"status":"UnknownObject"}
+{"case":"ddbddc849ba4e891bfcd5b1693e1d096a42b931cf09a1fba87d50e3f2adb96d7","line":215,"status":"UnknownObject"}
+{"case":"01b7bedd0e0def6e3851c69086fa71f22661a9e65163f7389aa41dbe15b8795f","line":216,"roots":[{"basis":"insufficient statistics","error":"4145","sql":"719f2a728b9e31ca709f1733698af7b05a8455683110c926b5a00b38f053a61b","stage":3}],"status":"compiled"}
+{"case":"7d614f8cc004c2e676544b2d1005ae540c7c77191b1eefd333103a7dfefd66b9","line":217,"status":"UnknownObject"}
+{"case":"5c90b60f0a4580f9b9ad5c867e1a4fc816ca61fc294c4cef06a6b8e3f0f95fe0","line":218,"roots":[{"basis":"insufficient statistics","error":"4145","sql":"7b2686d3413ea292a6687e3a47fb1143108c0706cb1fa75b18baaa9517c538f2","stage":3}],"status":"compiled"}
+{"case":"8423ee9fcf89799f1665a11863230ce40feaf4cef5ef9177001ee5ce56772571","line":219,"status":"UnknownObject"}
+{"case":"4494e85204392acbc2580510e1f6e01c135a8f5f3bcfe87141be53d44ebf22d8","line":220,"roots":[{"actual":5.0,"attached":5.0,"basis":"observed value frequency","logical":5.0,"native":5.0,"sql":"f116985363beb05a89d6cb8a11bb7b88bd37a0f180e451c09a94c23836de7b48","stage":2}],"status":"compiled"}
+{"case":"0d362af4a98325b1bef47b289ef832ef92ff2dd38474f1e61436067bb6a30028","line":221,"status":"UnknownField"}
+{"case":"c87eb363a0985d24658ecb18b709f6424afdcd6dddeac79f383d881e8b756889","line":222,"status":"UnknownObject"}
+{"case":"a4416a3ea732db66e08e8af5543c1587d462dd318b6857a06c04a43ede12e76f","line":223,"status":"UnsupportedFeature"}
+{"case":"81284c5b960243ea482228e0d497a2bdb136e09b9ca88cc17dd246b06f085e39","line":224,"status":"UnknownObject"}
+{"case":"9757830ea44d8a64b51c8e4c622104a3e2b8b6813a47640cbf741b46a3a25fd8","line":225,"status":"UnknownObject"}
+{"case":"b4fd7103bdd6015facfd86ef2c7d1cc66adf8d49c048938cc365586ab8960e63","line":226,"status":"UnknownObject"}
+{"case":"29aa79592c21f257e805b1d21ffaa40ed8322e5f603007313737891cc30f6ad0","line":227,"status":"UnknownObject"}
+{"case":"d5f583cb3143956061bae84ea60530407d5c0afb114072f1f355c7fbb425109b","line":228,"status":"UnknownObject"}
+{"case":"94ca0d008bed63130254096f474744cc1b11b03013131299bd3ff915eaf64e59","line":229,"status":"UnknownObject"}
+{"case":"0edea7e863efb3206d5c1ae03382a762344fa324b9e63aa60cf60779468f3712","line":230,"status":"UnknownObject"}
+{"case":"c938eea0466bc06a5f9789db207ac7eb0f3c67b974478b3b4cc1d0016dd413ad","line":231,"status":"UnknownObject"}
+{"case":"3e5b5e7c87330975c2c2cf264adaaa745e0b01c08df34d63b878d652b44ef09b","line":232,"status":"UnknownObject"}
+{"case":"7553336a4377f3dd1136d15e32a63bba5232588299853c1d7c923da71b51f6e8","line":233,"status":"UnknownObject"}
+{"case":"e835e14ac414fa86cc744ddaa248fb8edd5073c1dd8a6cf33bdf066b59537a01","line":234,"status":"UnknownObject"}
+{"case":"05b2259e5eea5f2df3fea78e57b818beade990954f7502ccf0e23f073ad91740","line":235,"status":"UnknownObject"}
+{"case":"dd9fd5060c53e443e17b56a1c68d65815fdd05ff0ce81b19db71370213f80780","line":236,"roots":[{"actual":47.0,"attached":48.0,"basis":"extension union, independent session filters","logical":47.0,"native":48.0,"sql":"327d1f7b152c7d3b832d86ae6c3b4d58e99b1d447738eb9c0665bf75f912f185","stage":1}],"status":"compiled"}
+{"case":"aeec9b251e26ed2a50d524a2f2515b49feaba01dc5e567cd2b9dfe86e2127f97","line":237,"status":"UnknownObject"}
+{"case":"d6ada957c93a106da2adf9a6e35a328b9fac01bedabf6a8d191f14f5aaf7aa3f","line":238,"status":"UnknownObject"}
+{"case":"06b5e2941e7174c9cb782e0627ae65045a95f968128907b73818690b3b3fd34f","line":239,"status":"UnknownObject"}
+{"case":"96c35009add4311ce7083a9969e0012369399e4a014cd9ea8225da376a568fea","line":240,"status":"UnknownObject"}
+{"case":"1230ca779eb7de3a59c236b6e0495c6fafbc17d10e62defdc397f9b27e818969","line":241,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"46a0f7e6e95dd852614f54088e8a9a82893525c74f41b8d1caf03211628346ec","stage":1}],"status":"compiled"}
+{"case":"771fe800ce13d766482df629c3c5e7cac77c88fed41ae6d077df1d379682a6da","line":242,"status":"UnknownObject"}
+{"case":"aeb6d99cf5bb1bffc03db7ad64128a3eaf81d3ef965719308f5ac2cd2265dbe3","line":243,"status":"UnknownField"}
+{"case":"9eab307be4afbc88fe18de627296468f51f3166a086d0e5c75864ffbd52e1da0","line":244,"status":"UnknownObject"}
+{"case":"69d0ee0453ddb73346c7af0d55acb6bcd18d09974f3d2f1e7facbd36812d7c7b","line":245,"status":"UnknownObject"}
+{"case":"8dd33c6df7c46f0312d6fb1f643501d426625093a6d5f1442102ebb274d36e38","line":246,"status":"UnknownObject"}
+{"case":"92f16604adb0a5cfe500215b1cc0d35dbc4ec06f485918afa03e9899e21de43d","line":247,"status":"UnknownObject"}
+{"case":"35b0b178bb633a3091feabeb9129033d6a8068b198dac9fa41ad49cafe2743c7","line":248,"status":"UnknownObject"}
+{"case":"6dbe745b003b9de6b3c754540eb6b9b8ebab0acc49e7b00cb97987ba56839179","line":249,"roots":[{"actual":65.0,"attached":65.0,"basis":"insufficient statistics","native":65.0,"sql":"705558ef6be8c513aaa5c4072ad4bc89250e3e63f26ae2c71e385d4a752da052","stage":3}],"status":"compiled"}
+{"case":"7af53e4d5e57e5b2df63c83d0792f6f8397e2495329a5480070cd7f3c7d128da","line":250,"status":"UnsupportedFeature"}
+{"case":"379419a03f1db418ad816e7ec98c37d571bfffb8c87f4c0083ad45afbfd03ca5","line":251,"status":"UnknownObject"}
+{"case":"7ea18a6c5d630d2313ee2e651ab95e6bf7675c7d1be7ed81e4dce492d3a85709","line":252,"roots":[{"actual":1494.0,"attached":1495.0,"basis":"extension union, independent session filters","logical":1494.0,"native":1495.0,"sql":"fa0d016c8aecbd91b1acfb3fc5cec23521aa59f40e9bcc9414e410a724042ed7","stage":1}],"status":"compiled"}
+{"case":"639d4cbc8f2ad331e5efcf692eb8914bfc5782acb46700d6cc870aedaf76a000","line":253,"status":"UnknownObject"}
+{"case":"5f6508157c5e0d9c1e7f23ff2664f628aa7a525dc15e6a06f521c5aff86cc995","line":254,"status":"UnknownObject"}
+{"case":"f2e2cb01f41337a92d1a48dd0c84edadf26aa877d939546015a216ff12735730","line":255,"status":"UnknownObject"}
+{"case":"522144030e20b6853e9fb41961c584dc9d13bd22d0285e5e8d112eb02967b15d","line":256,"status":"UnsupportedFeature"}
+{"case":"a4bba2d6b0c7bf63c6628c15fafede3a6b0452956fd1e7d7810a62524259f0ab","line":257,"status":"UnknownField"}
+{"case":"762ccd52f62db8da677b793d3e241bf49a897cf7d1b12b2ffb9544f787cd7ea1","line":258,"status":"UnknownObject"}
+{"case":"e1bd47a42be58c7b02cb0cabf6002042ae6dfaebdb844483f9732d2ea8780acb","line":259,"status":"UnknownObject"}
+{"case":"275c90d431aefa6931954f8c022d74125af3dd858293a4e9bd3d26a5511e19ac","line":260,"status":"UnknownObject"}
+{"case":"ff0d9c5ea1766182118b6b97276ecbd00ace585fa210c1bc36fb5b692b4403c7","line":261,"status":"UnknownObject"}
+{"case":"6b867a97090c4f8b8abca1334145ca9d9800510980b10aeb7227546e9e18ed8d","line":262,"status":"UnknownObject"}
+{"case":"18899e6fa3355872ca1a6229cf6dabf953169644b135bb4ddeb1a9cb699b8dca","line":263,"status":"UnknownObject"}
+{"case":"ff8cfd209abd71322d12e983dfdfa04842feeec81feb63a0467d9c97aa95324c","line":264,"status":"UnknownObject"}
+{"case":"9b1a49b3a895fa315c7821e45b74e0833fa7440bc8dd3bc7c5990c4f619048b9","line":265,"status":"UnknownObject"}
+{"case":"d507befe902450265b98436417f63646d674a16e4819909f291a3ead2e2bd43e","line":266,"status":"UnknownObject"}
+{"case":"9cbed9c6db25931fc1cd157c3d44824a2e46be3e636cfef1b6de5833676db338","line":267,"status":"UnknownObject"}
+{"case":"43bf77e7a9cea53543196ff74b1a3b44f78a2f85483b79af00bd2c32289dc6d3","line":268,"status":"UnknownObject"}
+{"case":"f74134fb02d9e19dea4aaa4f9f9f8d8b39bbd296d564f14d69cd9a6dafafbf26","line":269,"status":"UnknownObject"}
+{"case":"7438ae20e87dd4df4f142695dc4ac6d6ed0876f448d9eb6208940544f664a449","line":270,"status":"UnknownObject"}
+{"case":"3ee25b0d128401bad64e6063c9bdca3716455e35d4693e0dabdc18fecf1efc87","line":271,"status":"UnknownObject"}
+{"case":"9931ef6c03d569c483b7f47e00cf554636df921e9cda99b95ab3cf4cc6600b39","line":272,"status":"UnknownObject"}
+{"case":"461bffcc87851022327d70e95285ff4423dc539beea0e91895347ea23b570328","line":273,"status":"UnknownObject"}
+{"case":"d29aec3ac2a9c9badc8205e1184213a79c53b7c00e4abc3000648c3a850622ab","line":274,"status":"UnknownObject"}
+{"case":"9f50a7d1062647522615d70d98931d45cb171133003d913ecb6f17f82c42acd8","line":275,"status":"UnknownObject"}
+{"case":"bebed75f32c528a1323400ebe4d5d94fcb19fbf0a57b5c722e14672e152e3245","line":276,"status":"UnknownObject"}
+{"case":"d7d338c7dcbfa7f16acc105153c2471a4aaed9fe1bdaf6e36815c1e7403d96b1","line":277,"roots":[{"basis":"insufficient statistics","error":"4145","sql":"5733310dc7bcfbcb08f353da498dd8db1ab5b47724734920b5fac2a64721c4e5","stage":3}],"status":"compiled"}
+{"case":"c05fd5b938cfe32e08412019647070e441dcdbe9190afeec56e6fcd5ebcb01c4","line":278,"status":"UnknownObject"}
+{"case":"d37ee7c258f791e03bc00d36fcc7d58d78ff8a49903b3f164cb87e762afb12cc","line":279,"status":"UnknownObject"}
+{"case":"c4d46798a60e8420701aeac3f0b96e4e11ae2daa1efdd68b76abb41f1a1243ec","line":280,"status":"UnknownObject"}
+{"case":"b44c21613d0c19e5622a040718cc33349e0e5902df9b66e4c59ae9705be51672","line":281,"status":"UnknownObject"}
+{"case":"17a3a34e258c5009f054dfc792b8a26fcd4d341627b99e9292fd940c7b3505b6","line":282,"status":"UnknownObject"}
+{"case":"24f61adb0582b684272796202d3b49f791818c23a772dc38e92a5fcea7542d85","line":283,"status":"UnknownObject"}
+{"case":"0e12d538a41085663e894ca196d08a3faaefe454e83364dd03e75dd4aec56121","line":284,"status":"UnknownObject"}
+{"case":"7a43e0099b5a0f8c079a96344090543f323505a968b2d5327097538ee2030b92","line":285,"status":"UnknownObject"}
+{"case":"53f91137fea80e683c858eed889681d8e70ac7081bc53160c36a8c2a33c00bb4","line":286,"status":"UnknownObject"}
+{"case":"9497d72454e0bb545b8b078026ffa4847ff839c080a48844306b2cac77f6c20c","line":287,"status":"UnknownObject"}
+{"case":"b1303412ddc11280afab26be85dfe4c4bdf673505956865d5e44fdc76871cfad","line":288,"status":"UnknownObject"}
+{"case":"49d9bec13096a9e322fc811d66786a3e8c7d03ce4a9afb10a5665c43d540d053","line":289,"status":"UnknownObject"}
+{"case":"d79e26343b433dfde9fe43a5bceb759a192d44afb3c1355a5223370e5b0997ad","line":290,"status":"UnknownObject"}
+{"case":"c3c10a54609f61ac4e931c69b2c89dfb2b1f0fe809efb92013151cecc11f3638","line":291,"status":"UnknownObject"}
+{"case":"a13d03d123b1b7498777f6fc5050a8b11ab9e3bb0838a1855ab2472d49a55e56","line":292,"status":"UnknownObject"}
+{"case":"1e1d0064cade4c80108d9aa70bbb218702051173f7a143164c16a5d709292fa8","line":293,"status":"UnknownObject"}
+{"case":"c1838d76e0fa31e602d558d981c1877cc0ce0f49f95c326612d3c6a6ef1381a8","line":294,"status":"UnknownObject"}
+{"case":"f419910bf23291b83e9bd57d965113503c720d7a3a24fa974147e88d8b7c24ab","line":295,"status":"UnknownObject"}
+{"case":"0b2fead372404146428485f6bacc3bb705d66cd7ba5c9e3e7d312c54e47cb2c9","line":296,"status":"UnknownObject"}
+{"case":"c11664a541b9df066e5c2029c29dcbcd80f76e27c5f0de6be1e148df6f9dcbd8","line":297,"status":"UnknownObject"}
+{"case":"73d42ce4d80fbf7c96e5760486ac913ba8e11967f99127fd907cd36bd2f7bb98","line":298,"status":"UnknownObject"}
+{"case":"5f29df3e3c3babc1b606ebef61f0790b351b478d9c3755f6f75387c452bd7220","line":299,"roots":[{"basis":"observed value frequency","error":"4145","logical":1.0,"sql":"aa91051c0cfda0054f220c08c50571e54a6d150ecf88e3b02a82344ce69b68fb","stage":2}],"status":"compiled"}
+{"case":"d6b7f574baf306ed2d11b513de81634f48ee07895f6723176aab4fe48e4608fb","line":300,"status":"UnknownObject"}
+{"case":"f2e8dd617088039e671aa2c9e87b80c9716790a93ffa8f8017e931acd5420fb7","line":301,"status":"UnknownObject"}
+{"case":"8d8b5319d0d6e566acc0810bac5ba9de600228700aa720417b5135856b0aa2eb","line":302,"status":"UnknownObject"}
+{"case":"155c6f72c95eb99ab90815a85d326f259bf50d1f37ac09ff1b82fb3317732cb6","line":303,"status":"UnknownObject"}
+{"case":"9a67d876c5c01b715a7ae73114790f460a051b82ddd91f46e4ea846117221580","line":304,"status":"UnknownObject"}
+{"case":"7532604881ef735be4804b2ad0bb452cdd2bc1fd4a73ddbc55eb5b231d1ff76c","line":305,"status":"UnknownObject"}
+{"case":"bb3991724c16e7c3be7994bb8a6869d66943855990ae77631a619daf2d8f5770","line":306,"status":"UnsupportedFeature"}
+{"case":"c57396c50008ba3b3e4d26559dd4a75ad95f97f22c8791cb43699ef84fa47da2","line":307,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"c70d26198176de9656873be7cf8674ae2f86129b58169d27844738df3291d17a","stage":1}],"status":"compiled"}
+{"case":"f6a31b4e96d19c714ab735b062a7720049fbd0edafae2ba934590257c9ed5f76","line":308,"status":"UnsupportedFeature"}
+{"case":"6c716d81427702703b38df2ca8be3f51d59c5e88f0f71c61ad4660e31e45ebf8","line":309,"status":"UnknownObject"}
+{"case":"a3cbf33b185ccdbf639939cc01ebe8a78244218e053c2488baff7934a94892a9","line":310,"status":"UnknownObject"}
+{"case":"758ee05e1bac53f3b9c8dbbc98b81d200e7b8a63a8ff67c185a5cd31fc67e475","line":311,"status":"UnknownObject"}
+{"case":"a7c9aa650c5dbe8f630517dfd8ed2aa05585b05194d04c12a24b1ddd5489ec61","line":312,"status":"UnknownObject"}
+{"case":"f2b84e5783a7a03ebcbf5fa5e466822557db3cda41ada7727bcfba47fba1e423","line":313,"status":"UnknownObject"}
+{"case":"c10efd60a4824ecb6925f1aa0178466b2d0cf8f408b1a60e5c3568cf118ecb44","line":314,"status":"UnknownObject"}
+{"case":"dbd3a36cd5912bde945c68385225003e3615701bb29ca37edb08036f5158b3c6","line":315,"status":"UnknownObject"}
+{"case":"172cfa01179b82fc901964436629f820ef6af7eb6c8f81e0c499408014d9476d","line":316,"roots":[{"basis":"extension union, independent session filters","error":"8133","logical":0.0,"sql":"d45e541f9b38759effa9e8a6e7046f7d99c42e1b4b1258cb8df94528c047b1e0","stage":1}],"status":"compiled"}
+{"case":"a42fceaf9a2ff396fd272ff1f71a2ea1ff401e4fbd61d24800e4a4df805b0278","line":317,"status":"UnsupportedFeature"}
+{"case":"525ff4b4e30d8c90a8c10ac6c92fff0f56e26a848d0e519ffc081aa831bdb83e","line":318,"status":"UnknownObject"}
+{"case":"5874c71af742ba103a6e40f21e40b599edaa9bc5f63913c9b13cae189d9695df","line":319,"status":"UnknownObject"}
+{"case":"d9381bbea9af5db1ff38234eec1564307e60be4185fddbd36d22e47a6f1918ef","line":320,"status":"UnknownObject"}
+{"case":"02b7ab615cc2fc5d124fa334b9f3af39f79269f30ac05a2ea97ebd5dc0f8260d","line":321,"status":"UnknownObject"}
+{"case":"5725f0332a27fd2145fa783e07c82d121e6e93a464c39179664b775d174750bc","line":322,"status":"UnknownObject"}
+{"case":"da8b59710dd641091b914802d67c9f9e42e9899b02f2deee64e22f4098eb3d8c","line":323,"status":"UnknownObject"}
+{"case":"c638c2166c66cb57273097b2b62761056243bf68867a1b642b27fd57968b4ecf","line":324,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"e391b43dbd56627d8b887f0eaff6e419233e8fed6ad6568fd50fbfd1fc739a9b","stage":10}],"status":"compiled"}
+{"case":"23f90fb0e17c92d3fcb1c4743d854fb7e446ff3999697634944d7953c59ea84b","line":325,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"889fb09dc92e7da4942e45045255ab03b5a2ecda7f4f3ac1614ebf500d505027","stage":1}],"status":"compiled"}
+{"case":"fc3d97b51d8cb2073d8c6c361e93e93cd06a761370d294db2f70b9a5d0ab75c7","line":326,"status":"UnknownObject"}
+{"case":"83bf9ccf333c8c731325c0d67a3e9c64aa986d9769d1de21e3c6f732b5fe5367","line":327,"status":"UnknownObject"}
+{"case":"d7f3f28636cda1fe9469becadca39aab9200031edf1ab40d518958a589f60839","line":328,"roots":[{"actual":3.0,"attached":3.0,"basis":"observed value frequency","logical":3.0,"native":3.0,"sql":"d5cfa1aef9bba72dde8732625332a49826228d124f1c322bfd8d88ddda237ffe","stage":2}],"status":"compiled"}
+{"case":"7996b3ef9f5d2c3507aaadfaa7c1626d10433462d5bb526a61632be9538939de","line":329,"status":"UnknownObject"}
+{"case":"c58e40c56ac2680ac27d3f0d7f3a2a397cb4b8aefef6b1eec69a4d81903c4a04","line":330,"roots":[{"actual":110.0,"attached":110.0,"basis":"table statistics","logical":110.0,"native":110.0,"sql":"4eeb7044c9faf80d89265df55eec6c3ab4d7c78e2320d37c1d6ada739735f5c4","stage":1}],"status":"compiled"}
+{"case":"3e1502aaaf4ec006629f985fafcb0c8a7c6681f9c25ec1e9c7950e22d80b810d","line":331,"status":"UnknownObject"}
+{"case":"62474a7f7cfd310d162ac914e7e50b21562c8cedcc9e523dd2bdf49e65ac6129","line":332,"status":"UnknownObject"}
+{"case":"b86f32b68d07982cb0d2f6b7d38f59680cc7869f3336bbf21fdd6345dca8bcbf","line":333,"status":"UnknownObject"}
+{"case":"f9f62174d5ee0337d629876839f6267ef06ad42ac747d7cabe6f6e82132e98ec","line":334,"status":"UnknownObject"}
+{"case":"bca820e23389a519daf232be153f73c302987996e409bdcd78ce054db672fe92","line":335,"status":"UnknownObject"}
+{"case":"a0c6d974e7435d6a28d3061e17d5ef2c91212f43bfd78fec6522dbae5d8ab425","line":336,"status":"UnknownObject"}
+{"case":"8481a890839f47dc2cbfbdaf4951cfedaaea943577d498d260dd4f3de5a927b9","line":337,"status":"UnknownObject"}
+{"case":"3d7c90f544933eff520a8aa8cc13b08065492a64470c42ce53eb671880fa5394","line":338,"status":"UnknownObject"}
+{"case":"0031953bf44d96fb8e979be8959321a7a0a8da8f00abc7024b5bfbb766640629","line":339,"status":"UnknownObject"}
+{"case":"4a92511cf27fa32580684b38961a067f361d40ad6f43a10fcb7b183cec41f815","line":340,"status":"UnknownObject"}
+{"case":"ad0f426b4c5e2da54ef77138c8e7e086779deecca05ae31af568412af3daa485","line":341,"roots":[{"actual":31.0,"attached":31.0,"basis":"observed value frequency","logical":31.0,"native":31.0,"sql":"31c72edccedbc5ecc611954f50e779e5b63f211f2e30e3ec0f058e7b4d87d37c","stage":2}],"status":"compiled"}
+{"case":"31c79beeaa5731c3839c81eeaa56dba9d6364e140b21f4fff06921ec756249ea","line":342,"status":"UnknownObject"}
+{"case":"00f4d6aa8e177b54a8a86c2f3df39c79a1d4b3a79683034976ceb3f9e8aa5574","line":343,"status":"UnknownObject"}
+{"case":"e065cfd23716c9ad9186506742f309e6cb19ca664f1c9e87853fe376d8c08d38","line":344,"status":"UnknownObject"}
+{"case":"2119e41487e8189d40256bba2076097869665dc8fe9bbda40bcf245f503cdbaa","line":345,"status":"UnknownObject"}
+{"case":"d18d2290cab1e4f40a3443accf0f71cf22071780681edb298d249d73362242d5","line":346,"status":"UnknownObject"}
+{"case":"52bdb15adcff1795c5fa2f998a8de6ac8280bcde871575d246f1256ff14cc343","line":347,"status":"UnsupportedFeature"}
+{"case":"bce8756b8cf73d31ec77fad1ad041a6140eee3ce85e89ddf7434882bbacd3e56","line":348,"status":"UnknownObject"}
+{"case":"e4a08aba5c06dd96e4e633c535f3ea36d5f5119b46c75e5dd9bd056b08d0f62e","line":349,"status":"UnknownObject"}
+{"case":"edab64bf5ccb1a3391e211f6eee60cac67cdb421c5b79c462ebce839b3f5a34f","line":350,"status":"UnknownObject"}
+{"case":"d722d356ea427a9efb2c7d5eb63fbc452744f7ad227623c089ea9919ddcde036","line":351,"status":"UnknownObject"}
+{"case":"3b4c66c16c1f829d850b4810083228a6910e42b47875cd934893647771748d8b","line":352,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"bd9e5a91249f86dc6fd57cf62c50df1f177944bb2fb1484d8588d5a7b48906bb","stage":1}],"status":"compiled"}
+{"case":"b929f49132453a9edc2bcab6b770b8b05c360077db7b2aaa30198944b53a6c4e","line":353,"status":"UnsupportedFeature"}
+{"case":"116aaa6ae438f08901b248f9b711edf4f2c5960e17d13c5bf0e270cb41653cbe","line":354,"status":"UnknownObject"}
+{"case":"9c64c14f412651d6fc93ae1182b94329d20b5c9fabb41b76fb00d17a65e38e95","line":355,"status":"UnknownObject"}
+{"case":"0ded40e449fa2acf79fccc82da0b9c5125cdc4be3a402b4d03be1fd81d06ccff","line":356,"status":"UnknownObject"}
+{"case":"5b9a7e6ce04621745ed934ab9a02d2041b774eb4f7623a4d1d759316b96f4a77","line":357,"status":"UnknownObject"}
+{"case":"b89d0e2f382c85c27276ec2406b904d09703ccb365d9fb8f06ff574ff70ca1f9","line":358,"status":"UnknownObject"}
+{"case":"2b3054e9cb60137e2646838285273007ae3f05f99ed206b70ed32540e880f28c","line":359,"status":"UnknownObject"}
+{"case":"6d8bcf4c5c29192eb67adb80c44d149e1b87ea8fe15fdc4ccddfa55aff907ffb","line":360,"status":"UnknownObject"}
+{"case":"b09696de069c2fca43141bbd1d76ce18980c4a4bbea93fdca6b522ccb54e928b","line":361,"status":"UnknownObject"}
+{"case":"e30edb49bf0bf54943f3ba5bb4c86d3f279eb4bda6c621074aebbc0ae77781f6","line":362,"status":"UnknownObject"}
+{"case":"e5956a0c20cce9e42eaa45987243ec63993dc76b0b05d08ac164fc708efaa1eb","line":363,"status":"UnknownObject"}
+{"case":"8c5e8108cac9fa132fd593a40586d0693f25107480919825f12b52c4b1336f7d","line":364,"status":"UnsupportedFeature"}
+{"case":"ea7340e389eaa87123ea5e67d72ce5a8f3ae7e9e7e85c2126b432cd3c67a4cf4","line":365,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"c70d26198176de9656873be7cf8674ae2f86129b58169d27844738df3291d17a","stage":1}],"status":"compiled"}
+{"case":"19fdd08c06acd18ca199baac5137636f1e6532245c9863451744560677aba31a","line":366,"status":"UnknownObject"}
+{"case":"cb1d8a0b967e13ebdb4ed841ca450b0068998f6f11859963e4ffd41e0580c12e","line":367,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"4b80a80890fa8d3d45a5dedd00c4d42f6d2edf54e6a4a67b99431652665af9a3","stage":2}],"status":"compiled"}
+{"case":"f8dbc077ddad605235c856dcbe4c8670b8d6c582284faa8c034bf8c9e306cc9b","line":368,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"e3c0c287e7ff5dfdaabbf6a7a39101b6e33a83b895ac3f92959c9c1cbb19608a","stage":2}],"status":"compiled"}
+{"case":"d4e1ee9aeee1237dc6e0bf8a75d1a2654237cdcc1316e7c1e12ff26657c34f89","line":369,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"808ccb0bcdf2df7538961511ff0d7a4aa1e66348b6304e70c22868206b838b2b","stage":1}],"status":"compiled"}
+{"case":"9d3720170db80f912d94c4c4313bd6da1f7708ad4fea858e2422745b8bbd38fd","line":370,"roots":[{"basis":"constant","error":"no_runtime_plan","logical":1.0,"sql":"d0657f59fdd0f9ea4c9f9e357c104f150125c8fc8608492cd58c3353e3091294","stage":1}],"status":"compiled"}
+{"case":"fb74b04ac63d9ca045df9180fe9e7da470bd26e5a2a16741f50e635cbc0ff533","line":371,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"1077fd0956d383c826dba63e4a64aa45e84a2646006d715abeb78d4bc0a29489","stage":2}],"status":"compiled"}
+{"case":"b0686ec95680f2a19244f12c9d5bf3917d0db7bc7aed4fe278c6d77f71c27b65","line":372,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"cc168c3c02361da4ff1d910548993a8149e673f6530d14bec563e8d2b85c6ab2","stage":2}],"status":"compiled"}
+{"case":"3a44c54bebd5c4dfb41ad1ae0a4c20e8f1c9d48c7be416c5f0ffe6bd39653dce","line":373,"roots":[{"basis":"empty input","error":"4145","logical":0.0,"sql":"237269bdabfa9c9b77c96a57c2fed0f0c26864fff35c81cdc22bd2c0aa1a90a4","stage":2}],"status":"compiled"}
+{"case":"e1865127ce7a70a5605b2f93fb24d8de87d34dde54b4284a2261bd7909f909df","line":374,"status":"UnsupportedFeature"}
+{"case":"bf64f4b9bb8ea2ef0cf7e30d1b01ae3a69ce013c98c67ca52f416834364c57cc","line":375,"roots":[{"actual":14.0,"attached":14.0,"basis":"observed value frequency","logical":14.0,"native":14.0,"sql":"a599e103b5848fa3fcc46d7bf0b9934d0b4a94a337946d5d868bbfbfc3a7af91","stage":2}],"status":"compiled"}
+{"case":"76e005bb25f230f3580c5ed49b156d2fc46558ea7c307800f1fef09e8a1c2b17","line":376,"status":"UnknownObject"}
+{"case":"34e93e2c4bd266149588e29cb36c0fa97e088ca277cd785624256f5ba6543451","line":377,"status":"UnknownObject"}
+{"case":"8b61b64f3e46922079e4a98ed56c8f6cbe0d5e36a4b3f6dae4a997f18882b771","line":378,"status":"UnknownObject"}
+{"case":"370529fc0efa3ff80afdb2592daf273096801296b6ad094072ea16242830374c","line":379,"status":"UnknownObject"}
+{"case":"3fa2577bb5163bd1f580bfa33a0f1554f7ee1395bcf718df4ddbbe856704e54c","line":380,"status":"UnknownObject"}
+{"case":"57155a3ab7566dc181b6f524832d8c4d17fc64a2217863b76a7b31726a097a5f","line":381,"status":"UnknownObject"}
+{"case":"2f10c0b2cd6041a473a630f0754582062f385c42b056845772b4b5b7b3ff77e7","line":382,"roots":[{"actual":1.0,"attached":1.0,"basis":"observed value frequency","logical":1.0,"native":1.0,"sql":"f7301131b5816ad1700da51f5176cdb702da3b85d28ee24a0e291983f10926d4","stage":2}],"status":"compiled"}

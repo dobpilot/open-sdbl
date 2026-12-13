@@ -1,0 +1,192 @@
+//! Resolved input to cardinality and access-path analysis.
+use crate::metadata::{FieldId, ObjectId};
+
+/// A batch in postorder. Input indexes refer to earlier stages.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct QueryStages {
+    /// Logical operations shared by both database providers.
+    pub stages: Vec<QueryStage>,
+    /// Projected tabular sections, in compiled nested-result order.
+    pub nested: Vec<(String, usize)>,
+    /// Named outputs, in statement order.
+    pub roots: Vec<(String, usize)>,
+}
+
+/// One logical operation and its immediate inputs.
+#[derive(Debug, PartialEq, Eq)]
+pub struct QueryStage {
+    /// Meaning of the operation in the SDBL query.
+    pub operation: StageOperation,
+    /// Input stage indexes.
+    pub inputs: Vec<usize>,
+}
+
+/// Physical grouping evidence for a virtual register backed by one movement table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovementGroups {
+    /// Retained dimension columns, grouped by logical field.
+    pub dimensions: Vec<Vec<String>>,
+    /// Recorder identity components and the raw period when it is a grouping key.
+    pub recorder: Vec<String>,
+    /// Calendar levels derived from the period without retaining the raw period.
+    pub derived_period: bool,
+    /// Mandatory storage equalities for activity and session separators.
+    pub equalities: Vec<(String, String)>,
+}
+
+/// One physical read in the compiler's ordinary extension UNION ALL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionBranch {
+    /// Physical table name as it appears in the live catalog.
+    pub table: String,
+    /// Active session equalities on columns declared by this table.
+    pub equalities: Vec<(String, String)>,
+}
+
+/// Physical columns that determine ties for the first or last period of a register.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceKey {
+    /// Physical columns grouped by the ranking window, including separators.
+    pub partition: Vec<String>,
+    /// Ordering column shared by all rows with rank one in a partition.
+    pub period: String,
+    /// Storage columns fixed by active session equalities before ranking.
+    pub fixed: Vec<String>,
+}
+
+/// A resolved source occurrence, including the storage read by its expansion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageSource {
+    /// Source occurrence, identified by byte offset within the batch.
+    pub occurrence: usize,
+    /// User-facing SDBL source including virtual-table arguments.
+    pub name: String,
+    /// Metadata identity for a persistent source.
+    pub object: Option<ObjectId>,
+    /// Alias emitted by the compiler.
+    pub alias: String,
+    /// Physical tables referenced by this source.
+    pub storage: Vec<String>,
+    /// Table and alias pairs emitted inside an expanded source.
+    pub storage_aliases: Vec<(String, String)>,
+    /// This occurrence reads a single unwrapped base table.
+    pub direct: bool,
+    /// Complete branch evidence for an ordinary extension union, empty otherwise.
+    pub extension_branches: Box<[ExtensionBranch]>,
+    /// Ranking key of an information register slice, if resolved.
+    pub slice_key: Option<Box<SliceKey>>,
+    /// Eligible movement grouping, distinct from a direct table access.
+    pub movement_groups: Option<Box<MovementGroups>>,
+    /// All columns required for this direct access.
+    pub columns: Vec<String>,
+    /// Physical columns and their known 1C field names.
+    pub labels: Vec<(String, String)>,
+    /// Conditions passed to a virtual table before aggregation.
+    pub predicates: Vec<StagePredicate>,
+    /// This source still carries a session restriction without a separate filter stage.
+    pub restricted: bool,
+}
+
+/// A direct reference to a field of one source occurrence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageField {
+    /// Byte offset of the originating source.
+    pub occurrence: usize,
+    /// Metadata field ID, when declared.
+    pub field: Option<FieldId>,
+    /// Qualifier as written in this field path.
+    pub qualifier: Option<String>,
+    /// Field as written in SDBL.
+    pub name: String,
+    /// Fixed width of a reference or binary storage member in bytes.
+    pub fixed_bytes: Option<usize>,
+    /// Whether a plain ordered storage key supports these comparisons.
+    pub direct_key: bool,
+    /// This equality compares both text operands after trimming trailing ASCII spaces
+    /// with PostgreSQL C collation. Column statistics can estimate its selectivity.
+    pub trimmed_text_equality: bool,
+    /// Physical members.
+    pub columns: Vec<String>,
+}
+
+/// Operand of a comparison usable in estimation or index analysis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StageOperand {
+    /// Field of another source or this one.
+    Field(Box<StageField>),
+    /// Literal or bound parameter in its storage representation.
+    Value {
+        /// SDBL spelling.
+        label: String,
+        /// Canonical value for supported statistic types.
+        value: Option<String>,
+    },
+}
+
+/// Conditions preserve their connective and source occurrence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StagePredicate {
+    /// Both conditions apply.
+    And(Box<Self>, Box<Self>),
+    /// Alternative conditions.
+    Or(Box<Self>, Box<Self>),
+    /// A comparison over a direct field.
+    Compare(StageField, String, StageOperand),
+    /// Join equality between a runtime-typed reference and a fixed reference.
+    ReferenceJoin {
+        /// Logical field storing the compound reference.
+        compound: Box<StageField>,
+        /// Opposite logical field with a single reference target.
+        fixed: Box<StageField>,
+        /// Physical identifier compared with the fixed reference.
+        identifier: String,
+        /// Physical table number compared with the fixed target type.
+        type_column: String,
+    },
+    /// Strict comparison against a known SQL NULL, retaining field, operator and operand label.
+    NullComparison(Box<StageField>, String, String),
+    /// Constant truth test after applying any direct negation.
+    Truth {
+        /// Original operand spelling, including any NOT prefix.
+        label: String,
+        /// SQL truth value. None denotes a known SQL NULL.
+        value: Option<bool>,
+    },
+    /// Literal false in a predicate context.
+    False,
+    /// A valid condition outside the estimator's vocabulary.
+    Other,
+}
+
+/// Logical operations exposed by query analysis.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StageOperation {
+    /// Single source occurrence.
+    Source(StageSource),
+    /// One row without a FROM clause.
+    Constant,
+    /// Selection by a condition.
+    Filter(StagePredicate),
+    /// Selection by active session data separators on a direct storage read.
+    SeparationFilter(StagePredicate),
+    /// Join kind and optional ON condition.
+    Join(String, Option<StagePredicate>),
+    /// Group keys, including unresolved computed keys.
+    Aggregate(Vec<Option<StageField>>),
+    /// Result projection.
+    Project,
+    /// Ordering.
+    Sort,
+    /// Duplicate elimination.
+    Distinct,
+    /// Duplicate elimination on a single resolved projection key.
+    DistinctField(Box<StageField>),
+    /// Maximum output rows.
+    Limit(u32),
+    /// Union, retaining duplicates when true.
+    Union(bool),
+    /// Tabular-section rows belonging to selected owners.
+    Section,
+    /// Totals and subtotals.
+    Totals,
+}

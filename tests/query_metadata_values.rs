@@ -1,0 +1,91 @@
+//! Compiler evidence for comparisons with metadata references.
+mod support;
+use open_sdbl::metadata::MetadataSnapshot;
+use open_sdbl::query::{
+    Backend, CompileOptions, MsSqlBackend, PostgresBackend, QueryCompiler, TempTablesManager,
+    analysis::*,
+};
+
+/// Verify unchanged SQL and extract the condition captured for the analyzer.
+fn condition(snapshot: &MetadataSnapshot, backend: impl Backend, query: &str) -> StagePredicate {
+    let compiler = QueryCompiler::new(snapshot, backend);
+    let (sql, graph) = compiler
+        .prepare(query)
+        .unwrap()
+        .explain_batch(snapshot, &CompileOptions::new(), &TempTablesManager::new())
+        .unwrap();
+    assert_eq!(sql.unwrap(), compiler.compile(query).unwrap());
+    graph
+        .stages
+        .into_iter()
+        .find_map(|s| match s.operation {
+            StageOperation::Filter(p) => Some(p),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// Compare both operand orders using the physical byte order and the original metadata label.
+#[test]
+fn literal_references_are_storage_keys() {
+    fn check(backend: impl Backend) {
+        let cases = [
+            (
+                support::snapshot(),
+                "Catalog.OpenSdblMetadataProbe",
+                "VALUE(Catalog.OpenSdblMetadataProbe.EmptyRef)",
+                "0x00000000000000000000000000000000",
+            ),
+            (
+                support::enumeration_value_snapshot(),
+                "Перечисление.бит_ВидыСтатусовОбъектов",
+                "ЗНАЧЕНИЕ(Перечисление.бит_ВидыСтатусовОбъектов.Статус)",
+                "0x9022249e3a1ac4b94be8faddd2f8bde9",
+            ),
+        ];
+        for (snapshot, source, literal, expected) in cases {
+            for (predicate, op) in [
+                (format!("Т.Ссылка = {literal}"), "="),
+                (format!("{literal} <> Т.Ссылка"), "<>"),
+            ] {
+                let text = format!("ВЫБРАТЬ Т.Ссылка ИЗ {source} КАК Т ГДЕ {predicate}");
+                let StagePredicate::Compare(field, actual, StageOperand::Value { label, value }) =
+                    condition(&snapshot, backend, &text)
+                else {
+                    panic!("{text}")
+                };
+                assert!(field.direct_key);
+                assert_eq!(field.columns, ["_idrref"]);
+                assert_eq!(actual, op);
+                assert_eq!(label, literal);
+                assert_eq!(value.as_deref(), Some(expected));
+            }
+        }
+    }
+    check(PostgresBackend);
+    check(MsSqlBackend::new(0).unwrap());
+}
+
+/// A predefined ID lookup and a composite discriminator cannot use scalar frequencies.
+#[test]
+fn rejects_nonliteral_or_composite_comparisons() {
+    for (snapshot, text) in [
+        (
+            support::catalog_value_snapshot(),
+            "SELECT Code FROM Catalog.OpenSdblMetadataProbe WHERE ID = VALUE(Catalog.OpenSdblMetadataProbe.Утвержден)",
+        ),
+        (
+            support::mixed_composite_snapshot(),
+            "ВЫБРАТЬ Ссылка ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ Т.ProbeAttribute = ЗНАЧЕНИЕ(Справочник.OpenSdblMetadataProbe.ПустаяСсылка)",
+        ),
+    ] {
+        assert_eq!(
+            condition(&snapshot, PostgresBackend, text),
+            StagePredicate::Other
+        );
+        assert_eq!(
+            condition(&snapshot, MsSqlBackend::new(0).unwrap(), text),
+            StagePredicate::Other
+        );
+    }
+}

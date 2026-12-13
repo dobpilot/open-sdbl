@@ -1,6 +1,8 @@
 //! One client connection: startup, authentication, and the simple and
 //! extended query protocols over SDBL.
 
+mod explain;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
 use std::net::SocketAddr;
@@ -848,7 +850,10 @@ enum StatementBody {
     Chatter(Chatter),
     Inspection(inspection::Call),
     Catalog(Box<catalog::sql::Query>),
-    Sdbl { parameter_names: Vec<String> },
+    Sdbl {
+        parameter_names: Vec<String>,
+        explain: Option<explain::Mode>,
+    },
 }
 
 /// A portal created by `Bind`.
@@ -857,6 +862,7 @@ struct Portal {
 }
 
 enum PortalBody {
+    Explain(Box<explain::PlanPortal>),
     Catalog {
         fields: Vec<FieldDescription>,
         rows: VecDeque<Vec<u8>>,
@@ -1142,6 +1148,20 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
 
     async fn simple_query(&mut self, text: &str) -> io::Result<()> {
         self.follow_state();
+        // Route EXPLAIN before classifying compatibility probes like SELECT 1.
+        match explain::prefix(text) {
+            Ok(Some((mode, body))) => {
+                if let Err(error) = self.simple_explain(mode, &body).await {
+                    self.fail(&error);
+                }
+                return Ok(());
+            }
+            Err(error) => {
+                self.fail(&error);
+                return Ok(());
+            }
+            Ok(None) => {}
+        }
         if let Some(commands) = chatter::classify(text) {
             for command in commands {
                 match self.chatter(&command, &[]).await {
@@ -1645,14 +1665,13 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         catalog
     }
 
-    /// Prepares, authorizes and compiles one SDBL batch.
-    fn compile(
+    /// Apply identical object and field authorization to execution and planning.
+    fn authorized(
         &mut self,
         state: &GatewayState,
         text: &str,
-        values: &[QueryParameter],
-        manager: &mut TempTablesManager,
-    ) -> Result<Compiled, ErrorFields> {
+        manager: &TempTablesManager,
+    ) -> Result<(AnyPrepared, Vec<AccessDecision>, Vec<PresentationPlan>), ErrorFields> {
         let snapshot = state.snapshot();
         let prepared = AnyPrepared::prepare(state.dialect(), snapshot, text, manager)
             .map_err(|diagnostic| diagnostic_error(text, &diagnostic))?;
@@ -1667,6 +1686,19 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
             .iter()
             .map(|target| default_presentation_plan(snapshot, target.object))
             .collect::<Vec<_>>();
+        Ok((prepared, decisions, plans))
+    }
+
+    /// Prepares, authorizes and compiles one SDBL batch.
+    fn compile(
+        &mut self,
+        state: &GatewayState,
+        text: &str,
+        values: &[QueryParameter],
+        manager: &mut TempTablesManager,
+    ) -> Result<Compiled, ErrorFields> {
+        let snapshot = state.snapshot();
+        let (prepared, decisions, plans) = self.authorized(state, text, manager)?;
         let options = CompileOptions::new()
             .presentations(&plans)
             .parameters(values)
@@ -2380,7 +2412,15 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 format!("prepared statement \"{name}\" already exists"),
             ));
         }
-        let body = match chatter::classify(&query) {
+        let (explain, query) = match explain::prefix(&query)? {
+            Some((mode, body)) => (Some(mode), body),
+            None => (None, query),
+        };
+        let body = match if explain.is_none() {
+            chatter::classify(&query)
+        } else {
+            None
+        } {
             Some(mut commands) => {
                 if commands.len() > 1 {
                     return Err(ErrorFields::error(
@@ -2391,9 +2431,13 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 StatementBody::Chatter(commands.remove(0))
             }
             None => {
-                if let Some(call) = inspection::route(&query) {
+                if explain.is_none()
+                    && let Some(call) = inspection::route(&query)
+                {
                     StatementBody::Inspection(call?)
-                } else if let Some(catalog) = catalog::sql::route(&query) {
+                } else if explain.is_none()
+                    && let Some(catalog) = catalog::sql::route(&query)
+                {
                     StatementBody::Catalog(Box::new(catalog?))
                 } else {
                     let state = Arc::clone(&self.state);
@@ -2401,6 +2445,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                         AnyPrepared::prepare(state.dialect(), state.snapshot(), &query, &self.temp)
                             .map_err(|diagnostic| diagnostic_error(&query, &diagnostic))?;
                     StatementBody::Sdbl {
+                        explain,
                         parameter_names: prepared.parameter_names().to_vec(),
                     }
                 }
@@ -2414,7 +2459,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     .1
                     .len()
             }
-            StatementBody::Sdbl { parameter_names } => parameter_names.len(),
+            StatementBody::Sdbl {
+                parameter_names, ..
+            } => parameter_names.len(),
         };
         if parameter_types.len() > expected {
             return Err(ErrorFields::error(
@@ -2495,9 +2542,12 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                             .map(|c| c.field(0))
                             .collect(),
                     ),
-                    StatementBody::Sdbl { parameter_names } => {
-                        self.describe_sdbl(&text, parameter_names)
-                    }
+                    StatementBody::Sdbl {
+                        explain: Some(_), ..
+                    } => Some(vec![text_field("QUERY PLAN", 0)]),
+                    StatementBody::Sdbl {
+                        parameter_names, ..
+                    } => self.describe_sdbl(&text, parameter_names),
                 };
                 self.out.parameter_description(&described);
                 match fields {
@@ -2510,6 +2560,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     ErrorFields::error("34000", format!("portal \"{name}\" does not exist"))
                 })?;
                 let fields = match &portal.body {
+                    PortalBody::Explain(p) => Some(p.fields.clone()),
                     PortalBody::Catalog { fields, .. } => Some(fields.clone()),
                     PortalBody::Chatter {
                         command, formats, ..
@@ -2657,7 +2708,10 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 formats: result_formats,
                 done: false,
             },
-            StatementBody::Sdbl { parameter_names } => {
+            StatementBody::Sdbl {
+                parameter_names,
+                explain,
+            } => {
                 let mut values = Vec::with_capacity(expected);
                 for (index, (name, value)) in parameter_names.iter().zip(parameters).enumerate() {
                     let type_oid = parameter_types[index];
@@ -2679,42 +2733,49 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     )?;
                     values.push(QueryParameter::new(name, value));
                 }
-                let state = Arc::clone(&self.state);
-                let mut manager = self.temp.clone();
-                let compiled = self.compile(&state, &text, &values, &mut manager)?;
-                let plan = match &compiled.query {
-                    Some(query) => {
-                        if !query.nested.is_empty() {
-                            return Err(ErrorFields::error(
-                                "0A000",
-                                "a projected tabular section needs the simple query protocol",
-                            ));
-                        }
-                        let visible = ResultPlan::of_query(query, state.snapshot(), &[])
-                            .fields
-                            .len();
-                        if result_formats.len() > 1 && result_formats.len() != visible {
-                            return Err(ErrorFields::error(
-                                "08P01",
-                                "bind message has a wrong number of result formats",
-                            ));
-                        }
-                        Some(ResultPlan::of_query(
-                            query,
-                            state.snapshot(),
-                            &result_formats,
-                        ))
+                if let Some(mode) = explain {
+                    if result_formats.len() > 1 {
+                        return Err(ErrorFields::error("08P01", "EXPLAIN has one result column"));
                     }
-                    None => None,
-                };
-                PortalBody::Sdbl(Box::new(SdblPortal {
-                    kinds: statement_kinds(&text),
-                    prepared: compiled.prepared,
-                    query: compiled.query,
-                    plan,
-                    manager: Some(manager),
-                    progress: PortalProgress::Ready,
-                }))
+                    self.bind_explain(*mode, &text, &values, format_of(&result_formats, 0))?
+                } else {
+                    let state = Arc::clone(&self.state);
+                    let mut manager = self.temp.clone();
+                    let compiled = self.compile(&state, &text, &values, &mut manager)?;
+                    let plan = match &compiled.query {
+                        Some(query) => {
+                            if !query.nested.is_empty() {
+                                return Err(ErrorFields::error(
+                                    "0A000",
+                                    "a projected tabular section needs the simple query protocol",
+                                ));
+                            }
+                            let visible = ResultPlan::of_query(query, state.snapshot(), &[])
+                                .fields
+                                .len();
+                            if result_formats.len() > 1 && result_formats.len() != visible {
+                                return Err(ErrorFields::error(
+                                    "08P01",
+                                    "bind message has a wrong number of result formats",
+                                ));
+                            }
+                            Some(ResultPlan::of_query(
+                                query,
+                                state.snapshot(),
+                                &result_formats,
+                            ))
+                        }
+                        None => None,
+                    };
+                    PortalBody::Sdbl(Box::new(SdblPortal {
+                        kinds: statement_kinds(&text),
+                        prepared: compiled.prepared,
+                        query: compiled.query,
+                        plan,
+                        manager: Some(manager),
+                        progress: PortalProgress::Ready,
+                    }))
+                }
             }
         };
         self.portals.insert(portal, Portal { body });
@@ -2738,6 +2799,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         };
         let limit = usize::try_from(max_rows).unwrap_or(usize::MAX);
         let result = match &mut portal.body {
+            PortalBody::Explain(p) => self.execute_explain(p, limit).await,
             PortalBody::Catalog {
                 fields,
                 rows,

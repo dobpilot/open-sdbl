@@ -59,6 +59,9 @@ type Responder = dyn Fn(&str, usize) -> Result<QueryRows, DbError> + Send + Sync
 /// What the fake database saw.
 #[derive(Default)]
 pub(crate) struct Journal {
+    pub(crate) statistics: usize,
+    pub(crate) plans: Vec<String>,
+    pub(crate) native: Option<String>,
     pub(crate) dead: bool,
     pub(crate) fail_open_once: bool,
     pub(crate) statements: Vec<String>,
@@ -144,6 +147,25 @@ impl Engine for FakeEngine {
 }
 
 impl EngineSession for FakeSession {
+    async fn plan_statistics(
+        &mut self,
+        _stages: &open_sdbl::query::analysis::QueryStages,
+    ) -> (open_sdbl_plan::Catalog, Vec<String>) {
+        self.journal.lock().unwrap().statistics += 1;
+        if let Some(delay) = self.delay {
+            tokio::time::sleep(delay).await;
+        }
+        Default::default()
+    }
+
+    async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {
+        let mut journal = self.journal.lock().unwrap();
+        journal.plans.push(sql.into());
+        journal
+            .native
+            .clone()
+            .ok_or_else(|| DbError::Data("private failure".into()))
+    }
     type Cancel = ();
 
     async fn query_each<F>(

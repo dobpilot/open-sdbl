@@ -1,0 +1,4894 @@
+[
+  {
+    "attached": {
+      "both_zero": 99,
+      "false_zero": 0,
+      "known": 401,
+      "mae": 20.296758104738153,
+      "max": 13.136363636363637,
+      "mean_log2_bias": -0.02112087211623538,
+      "missed_zero": 120,
+      "nonempty_known": 182,
+      "nonempty_measured": 182,
+      "positive": 182,
+      "q50": 1.0,
+      "q90": 1.0256410256410255,
+      "q95": 2.0,
+      "unknown": 0,
+      "within_10x": 181,
+      "within_2x": 173,
+      "worst": [
+        {
+          "actual": 88.0,
+          "estimate": 1156.0,
+          "line": 250,
+          "q": 13.136363636363637,
+          "statement": 0
+        },
+        {
+          "actual": 20.0,
+          "estimate": 2.0,
+          "line": 112,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 20.0,
+          "estimate": 2.0,
+          "line": 96,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 776.0,
+          "estimate": 7232.0,
+          "line": 256,
+          "q": 9.31958762886598,
+          "statement": 0
+        },
+        {
+          "actual": 17.0,
+          "estimate": 3.0,
+          "line": 262,
+          "q": 5.666666666666667,
+          "statement": 1
+        },
+        {
+          "actual": 31.0,
+          "estimate": 7.0,
+          "line": 205,
+          "q": 4.428571428571429,
+          "statement": 1
+        },
+        {
+          "actual": 18.0,
+          "estimate": 5.0,
+          "line": 102,
+          "q": 3.6,
+          "statement": 1
+        },
+        {
+          "actual": 27.0,
+          "estimate": 11.0,
+          "line": 313,
+          "q": 2.4545454545454546,
+          "statement": 1
+        },
+        {
+          "actual": 31.0,
+          "estimate": 63.0,
+          "line": 283,
+          "q": 2.032258064516129,
+          "statement": 0
+        },
+        {
+          "actual": 42.0,
+          "estimate": 21.0,
+          "line": 353,
+          "q": 2.0,
+          "statement": 0
+        }
+      ]
+    },
+    "baseline_run": 26,
+    "cases": 382,
+    "context": {
+      "fixture_tables": 2044,
+      "live_objects": 10941,
+      "matching_guids": 2044,
+      "version": "18.6"
+    },
+    "corpus": "demo",
+    "delta": {
+      "changed": 0,
+      "gained": 2,
+      "lost": 0,
+      "measured": 401,
+      "new_exact": 2,
+      "paired_errors": {
+        "attached": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 182,
+          "unchanged": 182,
+          "worsened": 0
+        },
+        "logical": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 164,
+          "unchanged": 164,
+          "worsened": 0
+        },
+        "native": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 182,
+          "unchanged": 182,
+          "worsened": 0
+        }
+      },
+      "previous_known": 328
+    },
+    "engine": "postgres",
+    "issues": {
+      "42883": 1
+    },
+    "logical": {
+      "both_zero": 164,
+      "false_zero": 0,
+      "known": 330,
+      "mae": 0.0151515193939394,
+      "max": 1.0602409638554218,
+      "mean_log2_bias": -0.0005083869518783004,
+      "missed_zero": 0,
+      "nonempty_known": 166,
+      "nonempty_measured": 182,
+      "positive": 166,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 71,
+      "within_10x": 166,
+      "within_2x": 166,
+      "worst": [
+        {
+          "actual": 88.0,
+          "estimate": 83.0,
+          "line": 250,
+          "q": 1.0602409638554218,
+          "statement": 0
+        },
+        {
+          "actual": 41.0,
+          "estimate": 40.9999989,
+          "line": 249,
+          "q": 1.000000026829269,
+          "statement": 0
+        },
+        {
+          "actual": 54.0,
+          "estimate": 53.9999999,
+          "line": 314,
+          "q": 1.0000000018518518,
+          "statement": 0
+        },
+        {
+          "actual": 54.0,
+          "estimate": 53.9999999,
+          "line": 120,
+          "q": 1.0000000018518518,
+          "statement": 0
+        },
+        {
+          "actual": 54.0,
+          "estimate": 53.9999999,
+          "line": 39,
+          "q": 1.0000000018518518,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 382,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 88.0,
+          "estimate": 88.0,
+          "line": 379,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 57.0,
+          "estimate": 57.0,
+          "line": 375,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 22.0,
+          "estimate": 22.0,
+          "line": 374,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 370,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "maintenance": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "measured": 401,
+    "native": {
+      "both_zero": 99,
+      "false_zero": 0,
+      "known": 401,
+      "mae": 20.296758104738153,
+      "max": 13.136363636363637,
+      "mean_log2_bias": -0.02112087211623538,
+      "missed_zero": 120,
+      "nonempty_known": 182,
+      "nonempty_measured": 182,
+      "positive": 182,
+      "q50": 1.0,
+      "q90": 1.0256410256410255,
+      "q95": 2.0,
+      "unknown": 0,
+      "within_10x": 181,
+      "within_2x": 173,
+      "worst": [
+        {
+          "actual": 88.0,
+          "estimate": 1156.0,
+          "line": 250,
+          "q": 13.136363636363637,
+          "statement": 0
+        },
+        {
+          "actual": 20.0,
+          "estimate": 2.0,
+          "line": 112,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 20.0,
+          "estimate": 2.0,
+          "line": 96,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 776.0,
+          "estimate": 7232.0,
+          "line": 256,
+          "q": 9.31958762886598,
+          "statement": 0
+        },
+        {
+          "actual": 17.0,
+          "estimate": 3.0,
+          "line": 262,
+          "q": 5.666666666666667,
+          "statement": 1
+        },
+        {
+          "actual": 31.0,
+          "estimate": 7.0,
+          "line": 205,
+          "q": 4.428571428571429,
+          "statement": 1
+        },
+        {
+          "actual": 18.0,
+          "estimate": 5.0,
+          "line": 102,
+          "q": 3.6,
+          "statement": 1
+        },
+        {
+          "actual": 27.0,
+          "estimate": 11.0,
+          "line": 313,
+          "q": 2.4545454545454546,
+          "statement": 1
+        },
+        {
+          "actual": 31.0,
+          "estimate": 63.0,
+          "line": 283,
+          "q": 2.032258064516129,
+          "statement": 0
+        },
+        {
+          "actual": 42.0,
+          "estimate": 21.0,
+          "line": 353,
+          "q": 2.0,
+          "statement": 0
+        }
+      ]
+    },
+    "native_differences": 0,
+    "nested": 29,
+    "nonempty_by_basis": {
+      "column statistics, independence assumption": {
+        "known": 7,
+        "measured": 7
+      },
+      "constant": {
+        "known": 12,
+        "measured": 12
+      },
+      "distinct count, uniformity assumption": {
+        "known": 8,
+        "measured": 8
+      },
+      "distinct counts, uniform join keys": {
+        "known": 1,
+        "measured": 1
+      },
+      "extension union, independent session filters": {
+        "known": 7,
+        "measured": 7
+      },
+      "group statistics (independence assumption)": {
+        "known": 0,
+        "measured": 1
+      },
+      "insufficient statistics": {
+        "known": 0,
+        "measured": 10
+      },
+      "join statistics (uniformity assumption)": {
+        "known": 5,
+        "measured": 7
+      },
+      "observed value frequency": {
+        "known": 86,
+        "measured": 86
+      },
+      "outer join, at most one match": {
+        "known": 4,
+        "measured": 4
+      },
+      "outer join, distinct reference identifiers assumed": {
+        "known": 18,
+        "measured": 19
+      },
+      "outer join, slice estimated empty": {
+        "known": 2,
+        "measured": 2
+      },
+      "section statistics, all owners assumed selected": {
+        "known": 14,
+        "measured": 14
+      },
+      "table statistics": {
+        "known": 1,
+        "measured": 1
+      },
+      "union all": {
+        "known": 1,
+        "measured": 3
+      }
+    },
+    "operators": {
+      "by_operator": {
+        "Aggregate": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 11,
+          "mae": 165.0909090909091,
+          "max": 14.872881355932204,
+          "mean_log2_bias": -1.1791534909630217,
+          "missed_zero": 7,
+          "nonempty_known": 4,
+          "nonempty_measured": 4,
+          "positive": 4,
+          "q50": 2.0,
+          "q90": 14.872881355932204,
+          "q95": 14.872881355932204,
+          "unknown": 0,
+          "within_10x": 3,
+          "within_2x": 2
+        },
+        "Append": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 21,
+          "mae": 1.5714285714285714,
+          "max": 4.0,
+          "mean_log2_bias": 0.4230361454326906,
+          "missed_zero": 9,
+          "nonempty_known": 12,
+          "nonempty_measured": 12,
+          "positive": 12,
+          "q50": 1.0769230769230769,
+          "q90": 2.0,
+          "q95": 4.0,
+          "unknown": 0,
+          "within_10x": 12,
+          "within_2x": 11
+        },
+        "CTE Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 3,
+          "mae": 1194.6666666666667,
+          "max": 311.0,
+          "mean_log2_bias": 0.1638487461568133,
+          "missed_zero": 0,
+          "nonempty_known": 3,
+          "nonempty_measured": 3,
+          "positive": 3,
+          "q50": 14.872881355932204,
+          "q90": 311.0,
+          "q95": 311.0,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Hash": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 83,
+          "mae": 24.63855421686747,
+          "max": 438.75,
+          "mean_log2_bias": -0.1553146386475547,
+          "missed_zero": 16,
+          "nonempty_known": 67,
+          "nonempty_measured": 67,
+          "positive": 67,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.4090909090909092,
+          "unknown": 0,
+          "within_10x": 66,
+          "within_2x": 65
+        },
+        "Hash Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 56,
+          "mae": 146.82142857142858,
+          "max": 3510.0,
+          "mean_log2_bias": -0.7705708043567696,
+          "missed_zero": 9,
+          "nonempty_known": 47,
+          "nonempty_measured": 47,
+          "positive": 47,
+          "q50": 1.0,
+          "q90": 5.666666666666667,
+          "q95": 14.872881355932204,
+          "unknown": 0,
+          "within_10x": 44,
+          "within_2x": 38
+        },
+        "Index Only Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 5,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 5,
+          "nonempty_measured": 5,
+          "positive": 5,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 5,
+          "within_2x": 5
+        },
+        "Index Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 17,
+          "mae": 0.35294117647058826,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 6,
+          "nonempty_known": 11,
+          "nonempty_measured": 11,
+          "positive": 11,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 11,
+          "within_2x": 11
+        },
+        "Materialize": {
+          "both_zero": 4,
+          "false_zero": 0,
+          "known": 4,
+          "mae": 0.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 0,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Nested Loop": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 94,
+          "mae": 4.276595744680851,
+          "max": 12.0,
+          "mean_log2_bias": -0.38371614420047323,
+          "missed_zero": 76,
+          "nonempty_known": 18,
+          "nonempty_measured": 18,
+          "positive": 18,
+          "q50": 1.0,
+          "q90": 10.0,
+          "q95": 12.0,
+          "unknown": 0,
+          "within_10x": 17,
+          "within_2x": 16
+        },
+        "Recursive Union": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 310.0,
+          "max": 311.0,
+          "mean_log2_bias": 8.280770770130603,
+          "missed_zero": 0,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 311.0,
+          "q90": 311.0,
+          "q95": 311.0,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Result": {
+          "both_zero": 15,
+          "false_zero": 0,
+          "known": 17,
+          "mae": 0.058823529411764705,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 1,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Seq Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 260,
+          "mae": 1.6846153846153846,
+          "max": 73.0,
+          "mean_log2_bias": 0.20683774668499688,
+          "missed_zero": 108,
+          "nonempty_known": 152,
+          "nonempty_measured": 152,
+          "positive": 152,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 2.0,
+          "unknown": 0,
+          "within_10x": 147,
+          "within_2x": 145
+        },
+        "Sort": {
+          "both_zero": 1,
+          "false_zero": 0,
+          "known": 16,
+          "mae": 221.0,
+          "max": 3510.0,
+          "mean_log2_bias": -2.5165305683465475,
+          "missed_zero": 9,
+          "nonempty_known": 6,
+          "nonempty_measured": 6,
+          "positive": 6,
+          "q50": 1.0,
+          "q90": 3510.0,
+          "q95": 3510.0,
+          "unknown": 0,
+          "within_10x": 5,
+          "within_2x": 4
+        },
+        "Subquery Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 45,
+          "mae": 4.622222222222222,
+          "max": 7.071428571428571,
+          "mean_log2_bias": -0.023703919730084965,
+          "missed_zero": 35,
+          "nonempty_known": 10,
+          "nonempty_measured": 10,
+          "positive": 10,
+          "q50": 1.0,
+          "q90": 3.0,
+          "q95": 7.071428571428571,
+          "unknown": 0,
+          "within_10x": 10,
+          "within_2x": 8
+        },
+        "Unique": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 3,
+          "mae": 2.0,
+          "max": 6.0,
+          "mean_log2_bias": -1.292481250360578,
+          "missed_zero": 1,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 1.0,
+          "q90": 6.0,
+          "q95": 6.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 1
+        },
+        "WindowAgg": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 1.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 2,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        }
+      },
+      "documents": 401,
+      "faithful": 401,
+      "intermediate": {
+        "both_zero": 20,
+        "false_zero": 0,
+        "known": 638,
+        "mae": 32.30250783699059,
+        "max": 3510.0,
+        "mean_log2_bias": -0.0910900000348182,
+        "missed_zero": 279,
+        "nonempty_known": 339,
+        "nonempty_measured": 339,
+        "positive": 339,
+        "q50": 1.0,
+        "q90": 2.0,
+        "q95": 10.0,
+        "unknown": 0,
+        "within_10x": 323,
+        "within_2x": 307,
+        "worst": [
+          {
+            "actual": 3510.0,
+            "estimate": 1.0,
+            "line": 213,
+            "q": 3510.0,
+            "statement": 0
+          },
+          {
+            "actual": 3510.0,
+            "estimate": 1.0,
+            "line": 213,
+            "q": 3510.0,
+            "statement": 0
+          },
+          {
+            "actual": 1755.0,
+            "estimate": 4.0,
+            "line": 213,
+            "q": 438.75,
+            "statement": 0
+          },
+          {
+            "actual": 1755.0,
+            "estimate": 4.0,
+            "line": 213,
+            "q": 438.75,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 311.0,
+            "line": 90,
+            "q": 311.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 311.0,
+            "line": 90,
+            "q": 311.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 73.0,
+            "line": 230,
+            "q": 73.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 31.0,
+            "line": 133,
+            "q": 31.0,
+            "statement": 1
+          },
+          {
+            "actual": 1.0,
+            "estimate": 24.0,
+            "line": 264,
+            "q": 24.0,
+            "statement": 1
+          },
+          {
+            "actual": 1.0,
+            "estimate": 24.0,
+            "line": 53,
+            "q": 24.0,
+            "statement": 1
+          }
+        ]
+      },
+      "logical_unknown_by_basis": {
+        "distinct count, uniformity assumption": 1,
+        "group statistics (independence assumption)": 2,
+        "insufficient statistics": 53,
+        "join statistics (uniformity assumption)": 4,
+        "multicolumn distinct count, uniformity assumption": 1,
+        "outer join, distinct reference identifiers assumed": 2,
+        "source expansion": 5,
+        "union all": 3
+      },
+      "nodes_including_roots": 1360,
+      "possible_early_stop": {
+        "both_zero": 7,
+        "false_zero": 0,
+        "known": 25,
+        "mae": 1.12,
+        "max": 10.0,
+        "mean_log2_bias": -0.4152410118609203,
+        "missed_zero": 10,
+        "nonempty_known": 8,
+        "nonempty_measured": 8,
+        "positive": 8,
+        "q50": 1.0,
+        "q90": 10.0,
+        "q95": 10.0,
+        "unknown": 0,
+        "within_10x": 8,
+        "within_2x": 7,
+        "worst": [
+          {
+            "actual": 20.0,
+            "estimate": 2.0,
+            "line": 96,
+            "q": 10.0,
+            "statement": 0
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.0,
+            "line": 215,
+            "q": 1.0,
+            "statement": 1
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.0,
+            "line": 215,
+            "q": 1.0,
+            "statement": 1
+          },
+          {
+            "actual": 50.0,
+            "estimate": 50.0,
+            "line": 215,
+            "q": 1.0,
+            "statement": 1
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.0,
+            "line": 215,
+            "q": 1.0,
+            "statement": 1
+          },
+          {
+            "actual": 19.0,
+            "estimate": 19.0,
+            "line": 96,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 19.0,
+            "estimate": 19.0,
+            "line": 96,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 20.0,
+            "estimate": 20.0,
+            "line": 96,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "unchanged_shape": 401
+    },
+    "paired": {
+      "attached": {
+        "both_zero": 60,
+        "false_zero": 0,
+        "known": 330,
+        "mae": 23.584848484848486,
+        "max": 13.136363636363637,
+        "mean_log2_bias": 0.00962597008191496,
+        "missed_zero": 104,
+        "nonempty_known": 166,
+        "nonempty_measured": 166,
+        "positive": 166,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.3333333333333333,
+        "unknown": 0,
+        "within_10x": 165,
+        "within_2x": 160,
+        "worst": [
+          {
+            "actual": 88.0,
+            "estimate": 1156.0,
+            "line": 250,
+            "q": 13.136363636363637,
+            "statement": 0
+          },
+          {
+            "actual": 776.0,
+            "estimate": 7232.0,
+            "line": 256,
+            "q": 9.31958762886598,
+            "statement": 0
+          },
+          {
+            "actual": 17.0,
+            "estimate": 3.0,
+            "line": 262,
+            "q": 5.666666666666667,
+            "statement": 1
+          },
+          {
+            "actual": 31.0,
+            "estimate": 7.0,
+            "line": 205,
+            "q": 4.428571428571429,
+            "statement": 1
+          },
+          {
+            "actual": 18.0,
+            "estimate": 5.0,
+            "line": 102,
+            "q": 3.6,
+            "statement": 1
+          },
+          {
+            "actual": 27.0,
+            "estimate": 11.0,
+            "line": 313,
+            "q": 2.4545454545454546,
+            "statement": 1
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2.0,
+            "line": 165,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 58.0,
+            "estimate": 87.0,
+            "line": 55,
+            "q": 1.5,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 4.0,
+            "line": 142,
+            "q": 1.3333333333333333,
+            "statement": 0
+          },
+          {
+            "actual": 5.0,
+            "estimate": 6.0,
+            "line": 297,
+            "q": 1.2,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 164,
+        "false_zero": 0,
+        "known": 330,
+        "mae": 0.0151515193939394,
+        "max": 1.0602409638554218,
+        "mean_log2_bias": -0.0005083869518783004,
+        "missed_zero": 0,
+        "nonempty_known": 166,
+        "nonempty_measured": 166,
+        "positive": 166,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 166,
+        "within_2x": 166,
+        "worst": [
+          {
+            "actual": 88.0,
+            "estimate": 83.0,
+            "line": 250,
+            "q": 1.0602409638554218,
+            "statement": 0
+          },
+          {
+            "actual": 41.0,
+            "estimate": 40.9999989,
+            "line": 249,
+            "q": 1.000000026829269,
+            "statement": 0
+          },
+          {
+            "actual": 54.0,
+            "estimate": 53.9999999,
+            "line": 314,
+            "q": 1.0000000018518518,
+            "statement": 0
+          },
+          {
+            "actual": 54.0,
+            "estimate": 53.9999999,
+            "line": 120,
+            "q": 1.0000000018518518,
+            "statement": 0
+          },
+          {
+            "actual": 54.0,
+            "estimate": 53.9999999,
+            "line": 39,
+            "q": 1.0000000018518518,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 382,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 88.0,
+            "estimate": 88.0,
+            "line": 379,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 57.0,
+            "estimate": 57.0,
+            "line": 375,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 22.0,
+            "estimate": 22.0,
+            "line": 374,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 370,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "native": {
+        "both_zero": 60,
+        "false_zero": 0,
+        "known": 330,
+        "mae": 23.584848484848486,
+        "max": 13.136363636363637,
+        "mean_log2_bias": 0.00962597008191496,
+        "missed_zero": 104,
+        "nonempty_known": 166,
+        "nonempty_measured": 166,
+        "positive": 166,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.3333333333333333,
+        "unknown": 0,
+        "within_10x": 165,
+        "within_2x": 160,
+        "worst": [
+          {
+            "actual": 88.0,
+            "estimate": 1156.0,
+            "line": 250,
+            "q": 13.136363636363637,
+            "statement": 0
+          },
+          {
+            "actual": 776.0,
+            "estimate": 7232.0,
+            "line": 256,
+            "q": 9.31958762886598,
+            "statement": 0
+          },
+          {
+            "actual": 17.0,
+            "estimate": 3.0,
+            "line": 262,
+            "q": 5.666666666666667,
+            "statement": 1
+          },
+          {
+            "actual": 31.0,
+            "estimate": 7.0,
+            "line": 205,
+            "q": 4.428571428571429,
+            "statement": 1
+          },
+          {
+            "actual": 18.0,
+            "estimate": 5.0,
+            "line": 102,
+            "q": 3.6,
+            "statement": 1
+          },
+          {
+            "actual": 27.0,
+            "estimate": 11.0,
+            "line": 313,
+            "q": 2.4545454545454546,
+            "statement": 1
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2.0,
+            "line": 165,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 58.0,
+            "estimate": 87.0,
+            "line": 55,
+            "q": 1.5,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 4.0,
+            "line": 142,
+            "q": 1.3333333333333333,
+            "statement": 0
+          },
+          {
+            "actual": 5.0,
+            "estimate": 6.0,
+            "line": 297,
+            "q": 1.2,
+            "statement": 0
+          }
+        ]
+      }
+    },
+    "paired_known": 330,
+    "paired_positive": [
+      4,
+      147,
+      15
+    ],
+    "run": 28,
+    "scans": {
+      "attached": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 0,
+        "mae": null,
+        "max": null,
+        "mean_log2_bias": null,
+        "missed_zero": 0,
+        "nonempty_known": 0,
+        "nonempty_measured": 0,
+        "positive": 0,
+        "q50": null,
+        "q90": null,
+        "q95": null,
+        "unknown": 0,
+        "within_10x": 0,
+        "within_2x": 0,
+        "worst": []
+      },
+      "logical": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 0,
+        "mae": null,
+        "max": null,
+        "mean_log2_bias": null,
+        "missed_zero": 0,
+        "nonempty_known": 0,
+        "nonempty_measured": 0,
+        "positive": 0,
+        "q50": null,
+        "q90": null,
+        "q95": null,
+        "unknown": 0,
+        "within_10x": 0,
+        "within_2x": 0,
+        "worst": []
+      },
+      "missing_runtime": 0,
+      "possible_early_stop": 0,
+      "scopes": {},
+      "scored": 0
+    },
+    "statistics_warnings": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "status": {
+      "UnknownObject": 2,
+      "UnsupportedFeature": 7,
+      "compiled": 373
+    }
+  },
+  {
+    "attached": {
+      "both_zero": 71,
+      "false_zero": 0,
+      "known": 571,
+      "mae": 21.430823117338004,
+      "max": 3.0,
+      "mean_log2_bias": 0.0015922852801430857,
+      "missed_zero": 329,
+      "nonempty_known": 171,
+      "nonempty_measured": 171,
+      "positive": 171,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 0,
+      "within_10x": 171,
+      "within_2x": 169,
+      "worst": [
+        {
+          "actual": 1.0,
+          "estimate": 3.0,
+          "line": 352,
+          "q": 3.0,
+          "statement": 0
+        },
+        {
+          "actual": 13088.0,
+          "estimate": 5399.0,
+          "line": 390,
+          "q": 2.424152620855714,
+          "statement": 0
+        },
+        {
+          "actual": 48.0,
+          "estimate": 47.0,
+          "line": 509,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 726.0,
+          "estimate": 715.0,
+          "line": 590,
+          "q": 1.0153846153846153,
+          "statement": 0
+        },
+        {
+          "actual": 2168.0,
+          "estimate": 2194.0,
+          "line": 449,
+          "q": 1.0119926199261993,
+          "statement": 0
+        },
+        {
+          "actual": 29.0,
+          "estimate": 29.0,
+          "line": 636,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 634,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 7.0,
+          "estimate": 7.0,
+          "line": 624,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 622,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 616,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "baseline_run": 26,
+    "cases": 636,
+    "context": {
+      "fixture_tables": 5503,
+      "live_objects": 41084,
+      "matching_guids": 5503,
+      "version": "18.6"
+    },
+    "corpus": "buh",
+    "delta": {
+      "changed": 0,
+      "gained": 0,
+      "lost": 0,
+      "measured": 571,
+      "new_exact": 0,
+      "paired_errors": {
+        "attached": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 171,
+          "unchanged": 171,
+          "worsened": 0
+        },
+        "logical": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 170,
+          "unchanged": 170,
+          "worsened": 0
+        },
+        "native": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 171,
+          "unchanged": 171,
+          "worsened": 0
+        }
+      },
+      "previous_known": 373
+    },
+    "engine": "postgres",
+    "issues": {
+      "42601": 1,
+      "42702": 1,
+      "42703": 7,
+      "42712": 2,
+      "42725": 2,
+      "42804": 2,
+      "42883": 5,
+      "42P01": 1
+    },
+    "logical": {
+      "both_zero": 201,
+      "false_zero": 0,
+      "known": 373,
+      "mae": 0.17685150558958698,
+      "max": 1.0245746691871456,
+      "mean_log2_bias": -0.0005142648510194793,
+      "missed_zero": 2,
+      "nonempty_known": 170,
+      "nonempty_measured": 171,
+      "positive": 170,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 198,
+      "within_10x": 170,
+      "within_2x": 170,
+      "worst": [
+        {
+          "actual": 2168.0,
+          "estimate": 2116.0,
+          "line": 449,
+          "q": 1.0245746691871456,
+          "statement": 0
+        },
+        {
+          "actual": 48.0,
+          "estimate": 47.0,
+          "line": 509,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 726.0,
+          "estimate": 715.0,
+          "line": 590,
+          "q": 1.0153846153846153,
+          "statement": 0
+        },
+        {
+          "actual": 2769.0,
+          "estimate": 2769.0000944137573,
+          "line": 558,
+          "q": 1.0000000340966981,
+          "statement": 0
+        },
+        {
+          "actual": 2.0,
+          "estimate": 2.000000014901161,
+          "line": 568,
+          "q": 1.0000000074505806,
+          "statement": 0
+        },
+        {
+          "actual": 29.0,
+          "estimate": 29.0,
+          "line": 636,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 634,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 7.0,
+          "estimate": 7.0,
+          "line": 624,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 622,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 616,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "maintenance": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "measured": 571,
+    "native": {
+      "both_zero": 71,
+      "false_zero": 0,
+      "known": 571,
+      "mae": 21.430823117338004,
+      "max": 3.0,
+      "mean_log2_bias": 0.0015922852801430857,
+      "missed_zero": 329,
+      "nonempty_known": 171,
+      "nonempty_measured": 171,
+      "positive": 171,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 0,
+      "within_10x": 171,
+      "within_2x": 169,
+      "worst": [
+        {
+          "actual": 1.0,
+          "estimate": 3.0,
+          "line": 352,
+          "q": 3.0,
+          "statement": 0
+        },
+        {
+          "actual": 13088.0,
+          "estimate": 5399.0,
+          "line": 390,
+          "q": 2.424152620855714,
+          "statement": 0
+        },
+        {
+          "actual": 48.0,
+          "estimate": 47.0,
+          "line": 509,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 726.0,
+          "estimate": 715.0,
+          "line": 590,
+          "q": 1.0153846153846153,
+          "statement": 0
+        },
+        {
+          "actual": 2168.0,
+          "estimate": 2194.0,
+          "line": 449,
+          "q": 1.0119926199261993,
+          "statement": 0
+        },
+        {
+          "actual": 29.0,
+          "estimate": 29.0,
+          "line": 636,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 634,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 7.0,
+          "estimate": 7.0,
+          "line": 624,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 622,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 616,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "native_differences": 0,
+    "nested": 0,
+    "nonempty_by_basis": {
+      "column statistics, independence assumption": {
+        "known": 1,
+        "measured": 1
+      },
+      "distinct count, uniformity assumption": {
+        "known": 4,
+        "measured": 4
+      },
+      "group statistics (independence assumption)": {
+        "known": 2,
+        "measured": 2
+      },
+      "observed value frequency": {
+        "known": 10,
+        "measured": 10
+      },
+      "row limit": {
+        "known": 25,
+        "measured": 25
+      },
+      "scalar aggregate": {
+        "known": 115,
+        "measured": 115
+      },
+      "source expansion": {
+        "known": 0,
+        "measured": 1
+      },
+      "table statistics": {
+        "known": 11,
+        "measured": 11
+      },
+      "union all": {
+        "known": 2,
+        "measured": 2
+      }
+    },
+    "operators": {
+      "by_operator": {
+        "Aggregate": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 616,
+          "mae": 353.49675324675326,
+          "max": 200.0,
+          "mean_log2_bias": 0.14470109809332027,
+          "missed_zero": 576,
+          "nonempty_known": 40,
+          "nonempty_measured": 40,
+          "positive": 40,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 3.0,
+          "unknown": 0,
+          "within_10x": 39,
+          "within_2x": 36
+        },
+        "Append": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 85,
+          "mae": 223.87058823529412,
+          "max": 3.0,
+          "mean_log2_bias": 0.7150362507288817,
+          "missed_zero": 77,
+          "nonempty_known": 8,
+          "nonempty_measured": 8,
+          "positive": 8,
+          "q50": 1.5,
+          "q90": 3.0,
+          "q95": 3.0,
+          "unknown": 0,
+          "within_10x": 8,
+          "within_2x": 6
+        },
+        "CTE Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 77,
+          "mae": 240.1038961038961,
+          "max": 591.0,
+          "mean_log2_bias": 6.790853185988003,
+          "missed_zero": 67,
+          "nonempty_known": 10,
+          "nonempty_measured": 10,
+          "positive": 10,
+          "q50": 591.0,
+          "q90": 591.0,
+          "q95": 591.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 2
+        },
+        "Group": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 11,
+          "mae": 998.8181818181819,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 11,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Hash": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 22,
+          "mae": 12.772727272727273,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 19,
+          "nonempty_known": 3,
+          "nonempty_measured": 3,
+          "positive": 3,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 3,
+          "within_2x": 3
+        },
+        "Hash Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 25,
+          "mae": 360.6,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 24,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Incremental Sort": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 8,
+          "mae": 7494.25,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 8,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Index Only Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 0.5,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 1,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Index Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 5,
+          "mae": 6263.8,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 4,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Merge Append": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 14315.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 2,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Merge Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 2.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 1,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Nested Loop": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 306,
+          "mae": 10.506535947712418,
+          "max": 1.5,
+          "mean_log2_bias": 0.2924812503605781,
+          "missed_zero": 304,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 1.0,
+          "q90": 1.5,
+          "q95": 1.5,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 2
+        },
+        "Recursive Union": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 8,
+          "mae": 517.5,
+          "max": 591.0,
+          "mean_log2_bias": 8.488566482485004,
+          "missed_zero": 0,
+          "nonempty_known": 8,
+          "nonempty_measured": 8,
+          "positive": 8,
+          "q50": 591.0,
+          "q90": 591.0,
+          "q95": 591.0,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Result": {
+          "both_zero": 387,
+          "false_zero": 0,
+          "known": 427,
+          "mae": 4.639344262295082,
+          "max": 3.0,
+          "mean_log2_bias": 0.1584962500721156,
+          "missed_zero": 30,
+          "nonempty_known": 10,
+          "nonempty_measured": 10,
+          "positive": 10,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 3.0,
+          "unknown": 0,
+          "within_10x": 10,
+          "within_2x": 9
+        },
+        "Seq Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 68,
+          "mae": 669.6764705882352,
+          "max": 551.0,
+          "mean_log2_bias": 3.2385190629637055,
+          "missed_zero": 42,
+          "nonempty_known": 26,
+          "nonempty_measured": 26,
+          "positive": 26,
+          "q50": 1.0,
+          "q90": 525.0,
+          "q95": 525.0,
+          "unknown": 0,
+          "within_10x": 16,
+          "within_2x": 16
+        },
+        "Sort": {
+          "both_zero": 17,
+          "false_zero": 0,
+          "known": 119,
+          "mae": 118.97478991596638,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 102,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Subquery Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 207,
+          "mae": 392.02415458937196,
+          "max": 2.424152620855714,
+          "mean_log2_bias": -0.10298707749319419,
+          "missed_zero": 194,
+          "nonempty_known": 13,
+          "nonempty_measured": 13,
+          "positive": 13,
+          "q50": 1.0,
+          "q90": 1.0996921435477955,
+          "q95": 2.424152620855714,
+          "unknown": 0,
+          "within_10x": 13,
+          "within_2x": 12
+        },
+        "Unique": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 12,
+          "mae": 1.1666666666666667,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 12,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "WindowAgg": {
+          "both_zero": 7,
+          "false_zero": 0,
+          "known": 59,
+          "mae": 287.5593220338983,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 52,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "WorkTable Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 8,
+          "mae": 9.0,
+          "max": 10.0,
+          "mean_log2_bias": 3.321928094887362,
+          "missed_zero": 0,
+          "nonempty_known": 8,
+          "nonempty_measured": 8,
+          "positive": 8,
+          "q50": 10.0,
+          "q90": 10.0,
+          "q95": 10.0,
+          "unknown": 0,
+          "within_10x": 8,
+          "within_2x": 0
+        }
+      },
+      "documents": 571,
+      "faithful": 571,
+      "intermediate": {
+        "both_zero": 411,
+        "false_zero": 0,
+        "known": 2068,
+        "mae": 272.0952611218569,
+        "max": 591.0,
+        "mean_log2_bias": 1.9765909239657258,
+        "missed_zero": 1526,
+        "nonempty_known": 131,
+        "nonempty_measured": 131,
+        "positive": 131,
+        "q50": 1.0,
+        "q90": 591.0,
+        "q95": 591.0,
+        "unknown": 0,
+        "within_10x": 104,
+        "within_2x": 89,
+        "worst": [
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 596,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 596,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 591.0,
+            "line": 181,
+            "q": 591.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical_unknown_by_basis": {
+        "group statistics (independence assumption)": 33,
+        "insufficient statistics": 61,
+        "join statistics (uniformity assumption)": 25,
+        "row limit": 24,
+        "source expansion": 36,
+        "union all": 19
+      },
+      "nodes_including_roots": 4365,
+      "possible_early_stop": {
+        "both_zero": 71,
+        "false_zero": 0,
+        "known": 358,
+        "mae": 543.2653631284916,
+        "max": 85414.0,
+        "mean_log2_bias": 5.666573559216733,
+        "missed_zero": 257,
+        "nonempty_known": 30,
+        "nonempty_measured": 30,
+        "positive": 30,
+        "q50": 28.0,
+        "q90": 3024.0,
+        "q95": 7581.0,
+        "unknown": 0,
+        "within_10x": 9,
+        "within_2x": 4,
+        "worst": [
+          {
+            "actual": 2.0,
+            "estimate": 170828.0,
+            "line": 496,
+            "q": 85414.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 7581.0,
+            "line": 475,
+            "q": 7581.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 3246.0,
+            "line": 523,
+            "q": 3246.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 3024.0,
+            "line": 446,
+            "q": 3024.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2992.0,
+            "line": 543,
+            "q": 2992.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2726.0,
+            "line": 352,
+            "q": 2726.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2726.0,
+            "line": 21,
+            "q": 2726.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 182.0,
+            "line": 477,
+            "q": 182.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 158.0,
+            "line": 609,
+            "q": 158.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 110.0,
+            "line": 587,
+            "q": 110.0,
+            "statement": 0
+          }
+        ]
+      },
+      "unchanged_shape": 571
+    },
+    "paired": {
+      "attached": {
+        "both_zero": 54,
+        "false_zero": 0,
+        "known": 373,
+        "mae": 0.5415549597855228,
+        "max": 3.0,
+        "mean_log2_bias": 0.00911624302586447,
+        "missed_zero": 149,
+        "nonempty_known": 170,
+        "nonempty_measured": 170,
+        "positive": 170,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 170,
+        "within_2x": 169,
+        "worst": [
+          {
+            "actual": 1.0,
+            "estimate": 3.0,
+            "line": 352,
+            "q": 3.0,
+            "statement": 0
+          },
+          {
+            "actual": 48.0,
+            "estimate": 47.0,
+            "line": 509,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 726.0,
+            "estimate": 715.0,
+            "line": 590,
+            "q": 1.0153846153846153,
+            "statement": 0
+          },
+          {
+            "actual": 2168.0,
+            "estimate": 2194.0,
+            "line": 449,
+            "q": 1.0119926199261993,
+            "statement": 0
+          },
+          {
+            "actual": 29.0,
+            "estimate": 29.0,
+            "line": 636,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 634,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 7.0,
+            "estimate": 7.0,
+            "line": 624,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 622,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 616,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 614,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 201,
+        "false_zero": 0,
+        "known": 373,
+        "mae": 0.17685150558958698,
+        "max": 1.0245746691871456,
+        "mean_log2_bias": -0.0005142648510194793,
+        "missed_zero": 2,
+        "nonempty_known": 170,
+        "nonempty_measured": 170,
+        "positive": 170,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 170,
+        "within_2x": 170,
+        "worst": [
+          {
+            "actual": 2168.0,
+            "estimate": 2116.0,
+            "line": 449,
+            "q": 1.0245746691871456,
+            "statement": 0
+          },
+          {
+            "actual": 48.0,
+            "estimate": 47.0,
+            "line": 509,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 726.0,
+            "estimate": 715.0,
+            "line": 590,
+            "q": 1.0153846153846153,
+            "statement": 0
+          },
+          {
+            "actual": 2769.0,
+            "estimate": 2769.0000944137573,
+            "line": 558,
+            "q": 1.0000000340966981,
+            "statement": 0
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.000000014901161,
+            "line": 568,
+            "q": 1.0000000074505806,
+            "statement": 0
+          },
+          {
+            "actual": 29.0,
+            "estimate": 29.0,
+            "line": 636,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 634,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 7.0,
+            "estimate": 7.0,
+            "line": 624,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 622,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 616,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "native": {
+        "both_zero": 54,
+        "false_zero": 0,
+        "known": 373,
+        "mae": 0.5415549597855228,
+        "max": 3.0,
+        "mean_log2_bias": 0.00911624302586447,
+        "missed_zero": 149,
+        "nonempty_known": 170,
+        "nonempty_measured": 170,
+        "positive": 170,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 170,
+        "within_2x": 169,
+        "worst": [
+          {
+            "actual": 1.0,
+            "estimate": 3.0,
+            "line": 352,
+            "q": 3.0,
+            "statement": 0
+          },
+          {
+            "actual": 48.0,
+            "estimate": 47.0,
+            "line": 509,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 726.0,
+            "estimate": 715.0,
+            "line": 590,
+            "q": 1.0153846153846153,
+            "statement": 0
+          },
+          {
+            "actual": 2168.0,
+            "estimate": 2194.0,
+            "line": 449,
+            "q": 1.0119926199261993,
+            "statement": 0
+          },
+          {
+            "actual": 29.0,
+            "estimate": 29.0,
+            "line": 636,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 634,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 7.0,
+            "estimate": 7.0,
+            "line": 624,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 622,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 616,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 614,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      }
+    },
+    "paired_known": 373,
+    "paired_positive": [
+      3,
+      166,
+      1
+    ],
+    "run": 28,
+    "scans": {
+      "attached": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 7,
+        "mae": 3.857142857142857,
+        "max": 1.78125,
+        "mean_log2_bias": -0.16657800283294835,
+        "missed_zero": 2,
+        "nonempty_known": 5,
+        "nonempty_measured": 5,
+        "positive": 5,
+        "q50": 1.0,
+        "q90": 1.78125,
+        "q95": 1.78125,
+        "unknown": 0,
+        "within_10x": 5,
+        "within_2x": 5,
+        "worst": [
+          {
+            "actual": 57.0,
+            "estimate": 32.0,
+            "line": 634,
+            "q": 1.78125,
+            "statement": 0
+          },
+          {
+            "actual": 20.0,
+            "estimate": 20.0,
+            "line": 513,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 481,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 6297.0,
+            "estimate": 6297.0,
+            "line": 479,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 459,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 2,
+        "false_zero": 0,
+        "known": 7,
+        "mae": 5.857142857142857,
+        "max": 3.5625,
+        "mean_log2_bias": -0.36657800283294834,
+        "missed_zero": 0,
+        "nonempty_known": 5,
+        "nonempty_measured": 5,
+        "positive": 5,
+        "q50": 1.0,
+        "q90": 3.5625,
+        "q95": 3.5625,
+        "unknown": 0,
+        "within_10x": 5,
+        "within_2x": 4,
+        "worst": [
+          {
+            "actual": 57.0,
+            "estimate": 16.0,
+            "line": 634,
+            "q": 3.5625,
+            "statement": 0
+          },
+          {
+            "actual": 20.0,
+            "estimate": 20.0,
+            "line": 513,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 481,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 6297.0,
+            "estimate": 6297.0,
+            "line": 479,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 459,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "missing_runtime": 0,
+      "possible_early_stop": 39,
+      "scopes": {
+        "filter": 7,
+        "separator": 32,
+        "source": 7
+      },
+      "scored": 7
+    },
+    "statistics_warnings": {
+      "flagged": 1,
+      "plain": 1
+    },
+    "status": {
+      "Syntax": 9,
+      "UnknownField": 2,
+      "UnknownObject": 2,
+      "UnsupportedFeature": 19,
+      "WorkBudgetExceeded": 2,
+      "compiled": 592,
+      "no_sql": 10
+    }
+  },
+  {
+    "attached": {
+      "both_zero": 70,
+      "false_zero": 0,
+      "known": 604,
+      "mae": 37.19867549668874,
+      "max": 200.0,
+      "mean_log2_bias": -0.04025295539178416,
+      "missed_zero": 295,
+      "nonempty_known": 239,
+      "nonempty_measured": 239,
+      "positive": 239,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 2.015,
+      "unknown": 0,
+      "within_10x": 236,
+      "within_2x": 227,
+      "worst": [
+        {
+          "actual": 1.0,
+          "estimate": 200.0,
+          "line": 173,
+          "q": 200.0,
+          "statement": 0
+        },
+        {
+          "actual": 27.0,
+          "estimate": 698.0,
+          "line": 474,
+          "q": 25.85185185185185,
+          "statement": 0
+        },
+        {
+          "actual": 6231.0,
+          "estimate": 316.0,
+          "line": 464,
+          "q": 19.718354430379748,
+          "statement": 0
+        },
+        {
+          "actual": 4390.0,
+          "estimate": 439.0,
+          "line": 523,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 1887.0,
+          "estimate": 200.0,
+          "line": 218,
+          "q": 9.435,
+          "statement": 0
+        },
+        {
+          "actual": 8657.0,
+          "estimate": 1577.0,
+          "line": 119,
+          "q": 5.489537095751427,
+          "statement": 0
+        },
+        {
+          "actual": 300.0,
+          "estimate": 67.0,
+          "line": 419,
+          "q": 4.477611940298507,
+          "statement": 0
+        },
+        {
+          "actual": 826.0,
+          "estimate": 200.0,
+          "line": 436,
+          "q": 4.13,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 4.0,
+          "line": 478,
+          "q": 4.0,
+          "statement": 0
+        },
+        {
+          "actual": 784.0,
+          "estimate": 200.0,
+          "line": 494,
+          "q": 3.92,
+          "statement": 0
+        }
+      ]
+    },
+    "baseline_run": 26,
+    "cases": 708,
+    "context": {
+      "fixture_tables": 5197,
+      "live_objects": 27228,
+      "matching_guids": 5197,
+      "version": "18.6"
+    },
+    "corpus": "unf",
+    "delta": {
+      "changed": 0,
+      "gained": 0,
+      "lost": 0,
+      "measured": 604,
+      "new_exact": 0,
+      "paired_errors": {
+        "attached": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 239,
+          "unchanged": 239,
+          "worsened": 0
+        },
+        "logical": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 223,
+          "unchanged": 223,
+          "worsened": 0
+        },
+        "native": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 239,
+          "unchanged": 239,
+          "worsened": 0
+        }
+      },
+      "previous_known": 407
+    },
+    "engine": "postgres",
+    "issues": {
+      "42702": 1,
+      "42703": 33,
+      "42712": 1,
+      "42725": 3,
+      "42804": 2,
+      "42883": 7,
+      "42P01": 1
+    },
+    "logical": {
+      "both_zero": 182,
+      "false_zero": 0,
+      "known": 407,
+      "mae": 0.203931291474835,
+      "max": 1.0408163265306123,
+      "mean_log2_bias": 0.0001822308353838519,
+      "missed_zero": 2,
+      "nonempty_known": 223,
+      "nonempty_measured": 239,
+      "positive": 223,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 197,
+      "within_10x": 223,
+      "within_2x": 223,
+      "worst": [
+        {
+          "actual": 784.0,
+          "estimate": 816.0,
+          "line": 494,
+          "q": 1.0408163265306123,
+          "statement": 0
+        },
+        {
+          "actual": 48.0,
+          "estimate": 47.0,
+          "line": 584,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 4390.0,
+          "estimate": 4423.0,
+          "line": 523,
+          "q": 1.0075170842824601,
+          "statement": 0
+        },
+        {
+          "actual": 6231.0,
+          "estimate": 6245.0,
+          "line": 464,
+          "q": 1.0022468303643075,
+          "statement": 0
+        },
+        {
+          "actual": 1933.0,
+          "estimate": 1932.0,
+          "line": 665,
+          "q": 1.0005175983436854,
+          "statement": 0
+        },
+        {
+          "actual": 2.0,
+          "estimate": 2.00000008,
+          "line": 588,
+          "q": 1.00000004,
+          "statement": 0
+        },
+        {
+          "actual": 10.0,
+          "estimate": 9.99999984,
+          "line": 548,
+          "q": 1.0000000160000004,
+          "statement": 0
+        },
+        {
+          "actual": 2411.0,
+          "estimate": 2410.999964609742,
+          "line": 635,
+          "q": 1.0000000146786638,
+          "statement": 0
+        },
+        {
+          "actual": 31.0,
+          "estimate": 31.0,
+          "line": 705,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 100.0,
+          "estimate": 100.0,
+          "line": 698,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "maintenance": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "measured": 604,
+    "native": {
+      "both_zero": 70,
+      "false_zero": 0,
+      "known": 604,
+      "mae": 37.19867549668874,
+      "max": 200.0,
+      "mean_log2_bias": -0.04025295539178416,
+      "missed_zero": 295,
+      "nonempty_known": 239,
+      "nonempty_measured": 239,
+      "positive": 239,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 2.015,
+      "unknown": 0,
+      "within_10x": 236,
+      "within_2x": 227,
+      "worst": [
+        {
+          "actual": 1.0,
+          "estimate": 200.0,
+          "line": 173,
+          "q": 200.0,
+          "statement": 0
+        },
+        {
+          "actual": 27.0,
+          "estimate": 698.0,
+          "line": 474,
+          "q": 25.85185185185185,
+          "statement": 0
+        },
+        {
+          "actual": 6231.0,
+          "estimate": 316.0,
+          "line": 464,
+          "q": 19.718354430379748,
+          "statement": 0
+        },
+        {
+          "actual": 4390.0,
+          "estimate": 439.0,
+          "line": 523,
+          "q": 10.0,
+          "statement": 0
+        },
+        {
+          "actual": 1887.0,
+          "estimate": 200.0,
+          "line": 218,
+          "q": 9.435,
+          "statement": 0
+        },
+        {
+          "actual": 8657.0,
+          "estimate": 1577.0,
+          "line": 119,
+          "q": 5.489537095751427,
+          "statement": 0
+        },
+        {
+          "actual": 300.0,
+          "estimate": 67.0,
+          "line": 419,
+          "q": 4.477611940298507,
+          "statement": 0
+        },
+        {
+          "actual": 826.0,
+          "estimate": 200.0,
+          "line": 436,
+          "q": 4.13,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 4.0,
+          "line": 478,
+          "q": 4.0,
+          "statement": 0
+        },
+        {
+          "actual": 784.0,
+          "estimate": 200.0,
+          "line": 494,
+          "q": 3.92,
+          "statement": 0
+        }
+      ]
+    },
+    "native_differences": 0,
+    "nested": 0,
+    "nonempty_by_basis": {
+      "column statistics, independence assumption": {
+        "known": 3,
+        "measured": 3
+      },
+      "distinct count, uniformity assumption": {
+        "known": 4,
+        "measured": 4
+      },
+      "group statistics (independence assumption)": {
+        "known": 2,
+        "measured": 4
+      },
+      "insufficient statistics": {
+        "known": 0,
+        "measured": 2
+      },
+      "join statistics (uniformity assumption)": {
+        "known": 0,
+        "measured": 1
+      },
+      "movement groups (independence assumption)": {
+        "known": 1,
+        "measured": 1
+      },
+      "movement groups (joint distinct count)": {
+        "known": 4,
+        "measured": 4
+      },
+      "movement groups (recorder determines period, independent dimensions assumed)": {
+        "known": 8,
+        "measured": 8
+      },
+      "movement groups (unique movement key)": {
+        "known": 1,
+        "measured": 1
+      },
+      "observed value frequency": {
+        "known": 13,
+        "measured": 13
+      },
+      "row limit": {
+        "known": 35,
+        "measured": 36
+      },
+      "scalar aggregate": {
+        "known": 142,
+        "measured": 142
+      },
+      "source expansion": {
+        "known": 0,
+        "measured": 8
+      },
+      "table statistics": {
+        "known": 8,
+        "measured": 8
+      },
+      "union all": {
+        "known": 2,
+        "measured": 4
+      }
+    },
+    "operators": {
+      "by_operator": {
+        "Aggregate": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 586,
+          "mae": 136.3122866894198,
+          "max": 258.6666666666667,
+          "mean_log2_bias": -0.07718196244025331,
+          "missed_zero": 474,
+          "nonempty_known": 112,
+          "nonempty_measured": 112,
+          "positive": 112,
+          "q50": 1.0,
+          "q90": 4.0523255813953485,
+          "q95": 10.0,
+          "unknown": 0,
+          "within_10x": 107,
+          "within_2x": 94
+        },
+        "Append": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 58,
+          "mae": 5.551724137931035,
+          "max": 1.490909090909091,
+          "mean_log2_bias": 0.09603204851557069,
+          "missed_zero": 52,
+          "nonempty_known": 6,
+          "nonempty_measured": 6,
+          "positive": 6,
+          "q50": 1.0,
+          "q90": 1.490909090909091,
+          "q95": 1.490909090909091,
+          "unknown": 0,
+          "within_10x": 6,
+          "within_2x": 6
+        },
+        "CTE Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 57,
+          "mae": 4.192982456140351,
+          "max": 161.0,
+          "mean_log2_bias": 3.263449498917305,
+          "missed_zero": 54,
+          "nonempty_known": 3,
+          "nonempty_measured": 3,
+          "positive": 3,
+          "q50": 11.0,
+          "q90": 161.0,
+          "q95": 161.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Group": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 3,
+          "mae": 1.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 3,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Hash": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 58,
+          "mae": 178.41379310344828,
+          "max": 19.718354430379748,
+          "mean_log2_bias": -0.2639862779041006,
+          "missed_zero": 23,
+          "nonempty_known": 35,
+          "nonempty_measured": 35,
+          "positive": 35,
+          "q50": 1.0,
+          "q90": 1.2486486486486486,
+          "q95": 10.0,
+          "unknown": 0,
+          "within_10x": 34,
+          "within_2x": 32
+        },
+        "Hash Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 49,
+          "mae": 1017.3061224489796,
+          "max": 101.66666666666667,
+          "mean_log2_bias": 0.5940672929363431,
+          "missed_zero": 22,
+          "nonempty_known": 27,
+          "nonempty_measured": 27,
+          "positive": 27,
+          "q50": 1.8518518518518519,
+          "q90": 19.718354430379748,
+          "q95": 23.801932367149757,
+          "unknown": 0,
+          "within_10x": 23,
+          "within_2x": 19
+        },
+        "Incremental Sort": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 3,
+          "mae": 2.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 3,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Index Only Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 5,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 5,
+          "nonempty_measured": 5,
+          "positive": 5,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 5,
+          "within_2x": 5
+        },
+        "Index Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 5,
+          "mae": 3.2,
+          "max": 1.0495356037151702,
+          "mean_log2_bias": -0.013950221688483797,
+          "missed_zero": 0,
+          "nonempty_known": 5,
+          "nonempty_measured": 5,
+          "positive": 5,
+          "q50": 1.0,
+          "q90": 1.0495356037151702,
+          "q95": 1.0495356037151702,
+          "unknown": 0,
+          "within_10x": 5,
+          "within_2x": 5
+        },
+        "Merge Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 1.0,
+          "max": null,
+          "mean_log2_bias": null,
+          "missed_zero": 1,
+          "nonempty_known": 0,
+          "nonempty_measured": 0,
+          "positive": 0,
+          "q50": null,
+          "q90": null,
+          "q95": null,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Nested Loop": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 158,
+          "mae": 2.0316455696202533,
+          "max": 2.0,
+          "mean_log2_bias": -0.25131075034382,
+          "missed_zero": 150,
+          "nonempty_known": 8,
+          "nonempty_measured": 8,
+          "positive": 8,
+          "q50": 1.0,
+          "q90": 2.0,
+          "q95": 2.0,
+          "unknown": 0,
+          "within_10x": 8,
+          "within_2x": 8
+        },
+        "Recursive Union": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 85.0,
+          "max": 161.0,
+          "mean_log2_bias": 5.395174248375957,
+          "missed_zero": 0,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 11.0,
+          "q90": 161.0,
+          "q95": 161.0,
+          "unknown": 0,
+          "within_10x": 0,
+          "within_2x": 0
+        },
+        "Result": {
+          "both_zero": 321,
+          "false_zero": 0,
+          "known": 349,
+          "mae": 0.6131805157593123,
+          "max": 1.490909090909091,
+          "mean_log2_bias": 0.19206409703114138,
+          "missed_zero": 25,
+          "nonempty_known": 3,
+          "nonempty_measured": 3,
+          "positive": 3,
+          "q50": 1.0,
+          "q90": 1.490909090909091,
+          "q95": 1.490909090909091,
+          "unknown": 0,
+          "within_10x": 3,
+          "within_2x": 3
+        },
+        "Seq Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 141,
+          "mae": 0.8085106382978723,
+          "max": 16.0,
+          "mean_log2_bias": 0.09827821919648999,
+          "missed_zero": 49,
+          "nonempty_known": 92,
+          "nonempty_measured": 92,
+          "positive": 92,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 2.888888888888889,
+          "unknown": 0,
+          "within_10x": 89,
+          "within_2x": 87
+        },
+        "Sort": {
+          "both_zero": 7,
+          "false_zero": 0,
+          "known": 140,
+          "mae": 27.735714285714284,
+          "max": 8.5,
+          "mean_log2_bias": 0.12238319667796076,
+          "missed_zero": 110,
+          "nonempty_known": 23,
+          "nonempty_measured": 23,
+          "positive": 23,
+          "q50": 1.064516129032258,
+          "q90": 4.0523255813953485,
+          "q95": 4.5,
+          "unknown": 0,
+          "within_10x": 23,
+          "within_2x": 20
+        },
+        "Subquery Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 211,
+          "mae": 49.644549763033176,
+          "max": 19.718354430379748,
+          "mean_log2_bias": -0.4065456973492289,
+          "missed_zero": 188,
+          "nonempty_known": 23,
+          "nonempty_measured": 23,
+          "positive": 23,
+          "q50": 1.0,
+          "q90": 2.015,
+          "q95": 10.0,
+          "unknown": 0,
+          "within_10x": 22,
+          "within_2x": 20
+        },
+        "Unique": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 7,
+          "mae": 1.4285714285714286,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 6,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "WindowAgg": {
+          "both_zero": 5,
+          "false_zero": 0,
+          "known": 109,
+          "mae": 59.75229357798165,
+          "max": 9.0,
+          "mean_log2_bias": -0.023759320637110965,
+          "missed_zero": 76,
+          "nonempty_known": 28,
+          "nonempty_measured": 28,
+          "positive": 28,
+          "q50": 1.0038412291933418,
+          "q90": 2.0,
+          "q95": 8.5,
+          "unknown": 0,
+          "within_10x": 28,
+          "within_2x": 26
+        },
+        "WorkTable Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 9.0,
+          "max": 10.0,
+          "mean_log2_bias": 3.321928094887362,
+          "missed_zero": 0,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 10.0,
+          "q90": 10.0,
+          "q95": 10.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 0
+        }
+      },
+      "documents": 604,
+      "faithful": 604,
+      "intermediate": {
+        "both_zero": 333,
+        "false_zero": 0,
+        "known": 1944,
+        "mae": 83.52880658436214,
+        "max": 258.6666666666667,
+        "mean_log2_bias": 0.07011524191040162,
+        "missed_zero": 1236,
+        "nonempty_known": 375,
+        "nonempty_measured": 375,
+        "positive": 375,
+        "q50": 1.0,
+        "q90": 4.0523255813953485,
+        "q95": 10.0,
+        "unknown": 0,
+        "within_10x": 357,
+        "within_2x": 327,
+        "worst": [
+          {
+            "actual": 27.0,
+            "estimate": 6984.0,
+            "line": 474,
+            "q": 258.6666666666667,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 161.0,
+            "line": 612,
+            "q": 161.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 161.0,
+            "line": 612,
+            "q": 161.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 305.0,
+            "line": 242,
+            "q": 101.66666666666667,
+            "statement": 0
+          },
+          {
+            "actual": 174.0,
+            "estimate": 6974.0,
+            "line": 173,
+            "q": 40.08045977011494,
+            "statement": 0
+          },
+          {
+            "actual": 27.0,
+            "estimate": 698.0,
+            "line": 474,
+            "q": 25.85185185185185,
+            "statement": 0
+          },
+          {
+            "actual": 207.0,
+            "estimate": 4927.0,
+            "line": 242,
+            "q": 23.801932367149757,
+            "statement": 0
+          },
+          {
+            "actual": 6231.0,
+            "estimate": 316.0,
+            "line": 464,
+            "q": 19.718354430379748,
+            "statement": 0
+          },
+          {
+            "actual": 6231.0,
+            "estimate": 316.0,
+            "line": 464,
+            "q": 19.718354430379748,
+            "statement": 0
+          },
+          {
+            "actual": 6231.0,
+            "estimate": 316.0,
+            "line": 464,
+            "q": 19.718354430379748,
+            "statement": 0
+          }
+        ]
+      },
+      "logical_unknown_by_basis": {
+        "group statistics (independence assumption)": 45,
+        "insufficient statistics": 59,
+        "join statistics (uniformity assumption)": 13,
+        "row limit": 15,
+        "source expansion": 46,
+        "union all": 19
+      },
+      "nodes_including_roots": 3737,
+      "possible_early_stop": {
+        "both_zero": 46,
+        "false_zero": 0,
+        "known": 379,
+        "mae": 288.688654353562,
+        "max": 56639.0,
+        "mean_log2_bias": 4.5990971831099285,
+        "missed_zero": 278,
+        "nonempty_known": 55,
+        "nonempty_measured": 55,
+        "positive": 55,
+        "q50": 16.0,
+        "q90": 2131.0,
+        "q95": 4163.0,
+        "unknown": 0,
+        "within_10x": 23,
+        "within_2x": 16,
+        "worst": [
+          {
+            "actual": 1.0,
+            "estimate": 56639.0,
+            "line": 236,
+            "q": 56639.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 34918.0,
+            "line": 139,
+            "q": 34918.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 4163.0,
+            "line": 597,
+            "q": 4163.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2878.0,
+            "line": 614,
+            "q": 2878.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2878.0,
+            "line": 527,
+            "q": 2878.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2131.0,
+            "line": 528,
+            "q": 2131.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 980.0,
+            "line": 182,
+            "q": 980.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 980.0,
+            "line": 182,
+            "q": 980.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 921.0,
+            "line": 651,
+            "q": 921.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 816.0,
+            "line": 253,
+            "q": 816.0,
+            "statement": 0
+          }
+        ]
+      },
+      "unchanged_shape": 604
+    },
+    "paired": {
+      "attached": {
+        "both_zero": 53,
+        "false_zero": 0,
+        "known": 407,
+        "mae": 32.86732186732187,
+        "max": 19.718354430379748,
+        "mean_log2_bias": -0.06737672964989196,
+        "missed_zero": 131,
+        "nonempty_known": 223,
+        "nonempty_measured": 223,
+        "positive": 223,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0005175983436854,
+        "unknown": 0,
+        "within_10x": 222,
+        "within_2x": 216,
+        "worst": [
+          {
+            "actual": 6231.0,
+            "estimate": 316.0,
+            "line": 464,
+            "q": 19.718354430379748,
+            "statement": 0
+          },
+          {
+            "actual": 4390.0,
+            "estimate": 439.0,
+            "line": 523,
+            "q": 10.0,
+            "statement": 0
+          },
+          {
+            "actual": 1887.0,
+            "estimate": 200.0,
+            "line": 218,
+            "q": 9.435,
+            "statement": 0
+          },
+          {
+            "actual": 826.0,
+            "estimate": 200.0,
+            "line": 436,
+            "q": 4.13,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 4.0,
+            "line": 478,
+            "q": 4.0,
+            "statement": 0
+          },
+          {
+            "actual": 784.0,
+            "estimate": 200.0,
+            "line": 494,
+            "q": 3.92,
+            "statement": 0
+          },
+          {
+            "actual": 620.0,
+            "estimate": 200.0,
+            "line": 73,
+            "q": 3.1,
+            "statement": 0
+          },
+          {
+            "actual": 6.0,
+            "estimate": 3.0,
+            "line": 260,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2.0,
+            "line": 213,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 130.0,
+            "estimate": 93.0,
+            "line": 383,
+            "q": 1.3978494623655915,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 182,
+        "false_zero": 0,
+        "known": 407,
+        "mae": 0.203931291474835,
+        "max": 1.0408163265306123,
+        "mean_log2_bias": 0.0001822308353838519,
+        "missed_zero": 2,
+        "nonempty_known": 223,
+        "nonempty_measured": 223,
+        "positive": 223,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 223,
+        "within_2x": 223,
+        "worst": [
+          {
+            "actual": 784.0,
+            "estimate": 816.0,
+            "line": 494,
+            "q": 1.0408163265306123,
+            "statement": 0
+          },
+          {
+            "actual": 48.0,
+            "estimate": 47.0,
+            "line": 584,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 4390.0,
+            "estimate": 4423.0,
+            "line": 523,
+            "q": 1.0075170842824601,
+            "statement": 0
+          },
+          {
+            "actual": 6231.0,
+            "estimate": 6245.0,
+            "line": 464,
+            "q": 1.0022468303643075,
+            "statement": 0
+          },
+          {
+            "actual": 1933.0,
+            "estimate": 1932.0,
+            "line": 665,
+            "q": 1.0005175983436854,
+            "statement": 0
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.00000008,
+            "line": 588,
+            "q": 1.00000004,
+            "statement": 0
+          },
+          {
+            "actual": 10.0,
+            "estimate": 9.99999984,
+            "line": 548,
+            "q": 1.0000000160000004,
+            "statement": 0
+          },
+          {
+            "actual": 2411.0,
+            "estimate": 2410.999964609742,
+            "line": 635,
+            "q": 1.0000000146786638,
+            "statement": 0
+          },
+          {
+            "actual": 31.0,
+            "estimate": 31.0,
+            "line": 705,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 100.0,
+            "estimate": 100.0,
+            "line": 698,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "native": {
+        "both_zero": 53,
+        "false_zero": 0,
+        "known": 407,
+        "mae": 32.86732186732187,
+        "max": 19.718354430379748,
+        "mean_log2_bias": -0.06737672964989196,
+        "missed_zero": 131,
+        "nonempty_known": 223,
+        "nonempty_measured": 223,
+        "positive": 223,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0005175983436854,
+        "unknown": 0,
+        "within_10x": 222,
+        "within_2x": 216,
+        "worst": [
+          {
+            "actual": 6231.0,
+            "estimate": 316.0,
+            "line": 464,
+            "q": 19.718354430379748,
+            "statement": 0
+          },
+          {
+            "actual": 4390.0,
+            "estimate": 439.0,
+            "line": 523,
+            "q": 10.0,
+            "statement": 0
+          },
+          {
+            "actual": 1887.0,
+            "estimate": 200.0,
+            "line": 218,
+            "q": 9.435,
+            "statement": 0
+          },
+          {
+            "actual": 826.0,
+            "estimate": 200.0,
+            "line": 436,
+            "q": 4.13,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 4.0,
+            "line": 478,
+            "q": 4.0,
+            "statement": 0
+          },
+          {
+            "actual": 784.0,
+            "estimate": 200.0,
+            "line": 494,
+            "q": 3.92,
+            "statement": 0
+          },
+          {
+            "actual": 620.0,
+            "estimate": 200.0,
+            "line": 73,
+            "q": 3.1,
+            "statement": 0
+          },
+          {
+            "actual": 6.0,
+            "estimate": 3.0,
+            "line": 260,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 2.0,
+            "line": 213,
+            "q": 2.0,
+            "statement": 0
+          },
+          {
+            "actual": 130.0,
+            "estimate": 93.0,
+            "line": 383,
+            "q": 1.3978494623655915,
+            "statement": 0
+          }
+        ]
+      }
+    },
+    "paired_known": 407,
+    "paired_positive": [
+      3,
+      210,
+      10
+    ],
+    "run": 28,
+    "scans": {
+      "attached": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 11,
+        "mae": 0.36363636363636365,
+        "max": 1.008695652173913,
+        "mean_log2_bias": -0.0015613680228996056,
+        "missed_zero": 3,
+        "nonempty_known": 8,
+        "nonempty_measured": 8,
+        "positive": 8,
+        "q50": 1.0,
+        "q90": 1.008695652173913,
+        "q95": 1.008695652173913,
+        "unknown": 0,
+        "within_10x": 8,
+        "within_2x": 8,
+        "worst": [
+          {
+            "actual": 116.0,
+            "estimate": 115.0,
+            "line": 540,
+            "q": 1.008695652173913,
+            "statement": 0
+          },
+          {
+            "actual": 4.0,
+            "estimate": 4.0,
+            "line": 666,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.0,
+            "line": 661,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 626,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 8.0,
+            "estimate": 8.0,
+            "line": 580,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 8.0,
+            "estimate": 8.0,
+            "line": 562,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 560,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 6432.0,
+            "estimate": 6432.0,
+            "line": 558,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 3,
+        "false_zero": 0,
+        "known": 11,
+        "mae": 0.09090909095454545,
+        "max": 1.008695652173913,
+        "mean_log2_bias": -0.0015613680003574938,
+        "missed_zero": 0,
+        "nonempty_known": 8,
+        "nonempty_measured": 8,
+        "positive": 8,
+        "q50": 1.0,
+        "q90": 1.008695652173913,
+        "q95": 1.008695652173913,
+        "unknown": 0,
+        "within_10x": 8,
+        "within_2x": 8,
+        "worst": [
+          {
+            "actual": 116.0,
+            "estimate": 115.0,
+            "line": 540,
+            "q": 1.008695652173913,
+            "statement": 0
+          },
+          {
+            "actual": 4.0,
+            "estimate": 4.0000000005,
+            "line": 666,
+            "q": 1.000000000125,
+            "statement": 0
+          },
+          {
+            "actual": 2.0,
+            "estimate": 2.0,
+            "line": 661,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 626,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 8.0,
+            "estimate": 8.0,
+            "line": 580,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 8.0,
+            "estimate": 8.0,
+            "line": 562,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 560,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 6432.0,
+            "estimate": 6432.0,
+            "line": 558,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "missing_runtime": 0,
+      "possible_early_stop": 53,
+      "scopes": {
+        "filter": 15,
+        "separator": 41,
+        "source": 8
+      },
+      "scored": 11
+    },
+    "statistics_warnings": {
+      "flagged": 16,
+      "plain": 16
+    },
+    "status": {
+      "Metadata": 1,
+      "Syntax": 4,
+      "UnknownField": 8,
+      "UnknownObject": 10,
+      "UnsupportedFeature": 18,
+      "WorkBudgetExceeded": 5,
+      "compiled": 652,
+      "no_sql": 10
+    }
+  },
+  {
+    "attached": {
+      "both_zero": 0,
+      "false_zero": 0,
+      "known": 30,
+      "mae": 36.9,
+      "max": 1.0212765957446808,
+      "mean_log2_bias": 0.002507118827179917,
+      "missed_zero": 5,
+      "nonempty_known": 25,
+      "nonempty_measured": 25,
+      "positive": 25,
+      "q50": 1.0,
+      "q90": 1.000669344042838,
+      "q95": 1.0212765957446808,
+      "unknown": 0,
+      "within_10x": 25,
+      "within_2x": 25,
+      "worst": [
+        {
+          "actual": 47.0,
+          "estimate": 48.0,
+          "line": 236,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 51653.0,
+          "estimate": 52752.0,
+          "line": 171,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 1494.0,
+          "estimate": 1495.0,
+          "line": 252,
+          "q": 1.000669344042838,
+          "statement": 0
+        },
+        {
+          "actual": 1494.0,
+          "estimate": 1495.0,
+          "line": 2,
+          "q": 1.000669344042838,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 382,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 14.0,
+          "estimate": 14.0,
+          "line": 375,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 31.0,
+          "estimate": 31.0,
+          "line": 341,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 110.0,
+          "estimate": 110.0,
+          "line": 330,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 3.0,
+          "estimate": 3.0,
+          "line": 328,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 65.0,
+          "estimate": 65.0,
+          "line": 249,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "baseline_run": 26,
+    "cases": 382,
+    "context": {
+      "compatibility": 150,
+      "config_rows": 10241,
+      "fixture_tables": 2044,
+      "live_objects": 5138,
+      "matching_guids": 526,
+      "showplan": 1,
+      "tables": 2130,
+      "version": "15.0.2000.5"
+    },
+    "corpus": "demo",
+    "delta": {
+      "changed": 0,
+      "gained": 0,
+      "lost": 0,
+      "measured": 30,
+      "new_exact": 0,
+      "paired_errors": {
+        "attached": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 25,
+          "unchanged": 25,
+          "worsened": 0
+        },
+        "logical": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 22,
+          "unchanged": 22,
+          "worsened": 0
+        },
+        "native": {
+          "improved": 0,
+          "mean_log2_q_change": 0.0,
+          "median_log2_q_change": 0.0,
+          "positive": 25,
+          "unchanged": 25,
+          "worsened": 0
+        }
+      },
+      "previous_known": 25
+    },
+    "engine": "mssql",
+    "issues": {
+      "4145": 14,
+      "8133": 1,
+      "no_runtime_plan": 11
+    },
+    "logical": {
+      "both_zero": 3,
+      "false_zero": 0,
+      "known": 25,
+      "mae": 0.0,
+      "max": 1.0,
+      "mean_log2_bias": 0.0,
+      "missed_zero": 0,
+      "nonempty_known": 22,
+      "nonempty_measured": 25,
+      "positive": 22,
+      "q50": 1.0,
+      "q90": 1.0,
+      "q95": 1.0,
+      "unknown": 5,
+      "within_10x": 22,
+      "within_2x": 22,
+      "worst": [
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 382,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 14.0,
+          "estimate": 14.0,
+          "line": 375,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 31.0,
+          "estimate": 31.0,
+          "line": 341,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 110.0,
+          "estimate": 110.0,
+          "line": 330,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 3.0,
+          "estimate": 3.0,
+          "line": 328,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1494.0,
+          "estimate": 1494.0,
+          "line": 252,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 47.0,
+          "estimate": 47.0,
+          "line": 236,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 5.0,
+          "estimate": 5.0,
+          "line": 220,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 209,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 20.0,
+          "estimate": 20.0,
+          "line": 208,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "maintenance": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "measured": 30,
+    "native": {
+      "both_zero": 0,
+      "false_zero": 0,
+      "known": 30,
+      "mae": 36.9,
+      "max": 1.0212765957446808,
+      "mean_log2_bias": 0.002507118827179917,
+      "missed_zero": 5,
+      "nonempty_known": 25,
+      "nonempty_measured": 25,
+      "positive": 25,
+      "q50": 1.0,
+      "q90": 1.000669344042838,
+      "q95": 1.0212765957446808,
+      "unknown": 0,
+      "within_10x": 25,
+      "within_2x": 25,
+      "worst": [
+        {
+          "actual": 47.0,
+          "estimate": 48.0,
+          "line": 236,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 51653.0,
+          "estimate": 52752.0,
+          "line": 171,
+          "q": 1.0212765957446808,
+          "statement": 0
+        },
+        {
+          "actual": 1494.0,
+          "estimate": 1495.0,
+          "line": 252,
+          "q": 1.000669344042838,
+          "statement": 0
+        },
+        {
+          "actual": 1494.0,
+          "estimate": 1495.0,
+          "line": 2,
+          "q": 1.000669344042838,
+          "statement": 0
+        },
+        {
+          "actual": 1.0,
+          "estimate": 1.0,
+          "line": 382,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 14.0,
+          "estimate": 14.0,
+          "line": 375,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 31.0,
+          "estimate": 31.0,
+          "line": 341,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 110.0,
+          "estimate": 110.0,
+          "line": 330,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 3.0,
+          "estimate": 3.0,
+          "line": 328,
+          "q": 1.0,
+          "statement": 0
+        },
+        {
+          "actual": 65.0,
+          "estimate": 65.0,
+          "line": 249,
+          "q": 1.0,
+          "statement": 0
+        }
+      ]
+    },
+    "native_differences": 0,
+    "nested": 1,
+    "nonempty_by_basis": {
+      "extension union, independent session filters": {
+        "known": 3,
+        "measured": 3
+      },
+      "insufficient statistics": {
+        "known": 0,
+        "measured": 2
+      },
+      "join statistics (uniformity assumption)": {
+        "known": 0,
+        "measured": 1
+      },
+      "observed value frequency": {
+        "known": 16,
+        "measured": 16
+      },
+      "section statistics, all owners assumed selected": {
+        "known": 1,
+        "measured": 1
+      },
+      "table statistics": {
+        "known": 2,
+        "measured": 2
+      }
+    },
+    "operators": {
+      "by_operator": {
+        "Clustered Index Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 4,
+          "mae": 0.25,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 1,
+          "nonempty_known": 3,
+          "nonempty_measured": 3,
+          "positive": 3,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 3,
+          "within_2x": 3
+        },
+        "Clustered Index Seek": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 22,
+          "mae": 0.13636363636363635,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 3,
+          "nonempty_known": 19,
+          "nonempty_measured": 19,
+          "positive": 19,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 19,
+          "within_2x": 19
+        },
+        "Concatenation": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 4,
+          "mae": 1.0,
+          "max": 1.0212765957446808,
+          "mean_log2_bias": 0.015669492669874482,
+          "missed_zero": 0,
+          "nonempty_known": 4,
+          "nonempty_measured": 4,
+          "positive": 4,
+          "q50": 1.000669344042838,
+          "q90": 1.0212765957446808,
+          "q95": 1.0212765957446808,
+          "unknown": 0,
+          "within_10x": 4,
+          "within_2x": 4
+        },
+        "Hash Match": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 1099.0,
+          "max": 1.0212765957446808,
+          "mean_log2_bias": 0.030373649043518695,
+          "missed_zero": 0,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0212765957446808,
+          "q90": 1.0212765957446808,
+          "q95": 1.0212765957446808,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Index Scan": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 3,
+          "mae": 0.3333333333333333,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 1,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 2
+        },
+        "Index Seek": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 2
+        },
+        "Key Lookup": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Merge Join": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 1,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 1,
+          "nonempty_measured": 1,
+          "positive": 1,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 1,
+          "within_2x": 1
+        },
+        "Nested Loops": {
+          "both_zero": 0,
+          "false_zero": 0,
+          "known": 2,
+          "mae": 0.0,
+          "max": 1.0,
+          "mean_log2_bias": 0.0,
+          "missed_zero": 0,
+          "nonempty_known": 2,
+          "nonempty_measured": 2,
+          "positive": 2,
+          "q50": 1.0,
+          "q90": 1.0,
+          "q95": 1.0,
+          "unknown": 0,
+          "within_10x": 2,
+          "within_2x": 2
+        }
+      },
+      "documents": 30,
+      "faithful": 30,
+      "intermediate": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 40,
+        "mae": 27.7,
+        "max": 1.0212765957446808,
+        "mean_log2_bias": 0.0026586177063719035,
+        "missed_zero": 5,
+        "nonempty_known": 35,
+        "nonempty_measured": 35,
+        "positive": 35,
+        "q50": 1.0,
+        "q90": 1.000669344042838,
+        "q95": 1.0212765957446808,
+        "unknown": 0,
+        "within_10x": 35,
+        "within_2x": 35,
+        "worst": [
+          {
+            "actual": 47.0,
+            "estimate": 48.0,
+            "line": 236,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 47.0,
+            "estimate": 48.0,
+            "line": 171,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 51653.0,
+            "estimate": 52752.0,
+            "line": 171,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 252,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 2,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 382,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 31.0,
+            "estimate": 31.0,
+            "line": 341,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 110.0,
+            "estimate": 110.0,
+            "line": 330,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 328,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1494.0,
+            "line": 252,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical_unknown_by_basis": {
+        "insufficient statistics": 4,
+        "join statistics (uniformity assumption)": 1
+      },
+      "nodes_including_roots": 75,
+      "possible_early_stop": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 0,
+        "mae": null,
+        "max": null,
+        "mean_log2_bias": null,
+        "missed_zero": 0,
+        "nonempty_known": 0,
+        "nonempty_measured": 0,
+        "positive": 0,
+        "q50": null,
+        "q90": null,
+        "q95": null,
+        "unknown": 0,
+        "within_10x": 0,
+        "within_2x": 0,
+        "worst": []
+      },
+      "unchanged_shape": 30
+    },
+    "paired": {
+      "attached": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 25,
+        "mae": 0.24,
+        "max": 1.0212765957446808,
+        "mean_log2_bias": 0.0014683782561808745,
+        "missed_zero": 3,
+        "nonempty_known": 22,
+        "nonempty_measured": 22,
+        "positive": 22,
+        "q50": 1.0,
+        "q90": 1.000669344042838,
+        "q95": 1.000669344042838,
+        "unknown": 0,
+        "within_10x": 22,
+        "within_2x": 22,
+        "worst": [
+          {
+            "actual": 47.0,
+            "estimate": 48.0,
+            "line": 236,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 252,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 2,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 382,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 14.0,
+            "estimate": 14.0,
+            "line": 375,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 31.0,
+            "estimate": 31.0,
+            "line": 341,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 110.0,
+            "estimate": 110.0,
+            "line": 330,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 328,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 5.0,
+            "estimate": 5.0,
+            "line": 220,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 209,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "logical": {
+        "both_zero": 3,
+        "false_zero": 0,
+        "known": 25,
+        "mae": 0.0,
+        "max": 1.0,
+        "mean_log2_bias": 0.0,
+        "missed_zero": 0,
+        "nonempty_known": 22,
+        "nonempty_measured": 22,
+        "positive": 22,
+        "q50": 1.0,
+        "q90": 1.0,
+        "q95": 1.0,
+        "unknown": 0,
+        "within_10x": 22,
+        "within_2x": 22,
+        "worst": [
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 382,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 14.0,
+            "estimate": 14.0,
+            "line": 375,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 31.0,
+            "estimate": 31.0,
+            "line": 341,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 110.0,
+            "estimate": 110.0,
+            "line": 330,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 328,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1494.0,
+            "line": 252,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 47.0,
+            "estimate": 47.0,
+            "line": 236,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 5.0,
+            "estimate": 5.0,
+            "line": 220,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 209,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 20.0,
+            "estimate": 20.0,
+            "line": 208,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      },
+      "native": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 25,
+        "mae": 0.24,
+        "max": 1.0212765957446808,
+        "mean_log2_bias": 0.0014683782561808745,
+        "missed_zero": 3,
+        "nonempty_known": 22,
+        "nonempty_measured": 22,
+        "positive": 22,
+        "q50": 1.0,
+        "q90": 1.000669344042838,
+        "q95": 1.000669344042838,
+        "unknown": 0,
+        "within_10x": 22,
+        "within_2x": 22,
+        "worst": [
+          {
+            "actual": 47.0,
+            "estimate": 48.0,
+            "line": 236,
+            "q": 1.0212765957446808,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 252,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1494.0,
+            "estimate": 1495.0,
+            "line": 2,
+            "q": 1.000669344042838,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 382,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 14.0,
+            "estimate": 14.0,
+            "line": 375,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 31.0,
+            "estimate": 31.0,
+            "line": 341,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 110.0,
+            "estimate": 110.0,
+            "line": 330,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 3.0,
+            "estimate": 3.0,
+            "line": 328,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 5.0,
+            "estimate": 5.0,
+            "line": 220,
+            "q": 1.0,
+            "statement": 0
+          },
+          {
+            "actual": 1.0,
+            "estimate": 1.0,
+            "line": 209,
+            "q": 1.0,
+            "statement": 0
+          }
+        ]
+      }
+    },
+    "paired_known": 25,
+    "paired_positive": [
+      0,
+      19,
+      3
+    ],
+    "run": 28,
+    "scans": {
+      "attached": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 0,
+        "mae": null,
+        "max": null,
+        "mean_log2_bias": null,
+        "missed_zero": 0,
+        "nonempty_known": 0,
+        "nonempty_measured": 0,
+        "positive": 0,
+        "q50": null,
+        "q90": null,
+        "q95": null,
+        "unknown": 0,
+        "within_10x": 0,
+        "within_2x": 0,
+        "worst": []
+      },
+      "logical": {
+        "both_zero": 0,
+        "false_zero": 0,
+        "known": 0,
+        "mae": null,
+        "max": null,
+        "mean_log2_bias": null,
+        "missed_zero": 0,
+        "nonempty_known": 0,
+        "nonempty_measured": 0,
+        "positive": 0,
+        "q50": null,
+        "q90": null,
+        "q95": null,
+        "unknown": 0,
+        "within_10x": 0,
+        "within_2x": 0,
+        "worst": []
+      },
+      "missing_runtime": 0,
+      "possible_early_stop": 0,
+      "scopes": {},
+      "scored": 0
+    },
+    "statistics_warnings": {
+      "flagged": 0,
+      "plain": 0
+    },
+    "status": {
+      "UnknownField": 12,
+      "UnknownObject": 300,
+      "UnsupportedFeature": 15,
+      "compiled": 55
+    }
+  }
+]

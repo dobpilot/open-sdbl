@@ -3,9 +3,8 @@
 
 use open_sdbl::metadata::MetadataSnapshot;
 use open_sdbl::query::{
-    AccessRestriction, CompileOptions, CompiledQuery, MsSqlBackend, PostgresBackend, Prepared,
-    PresentationPlan, PresentationRequest, QueryParameter, RestrictionRequest, SessionParameters,
-    TempTablesManager,
+    CompileOptions, CompiledQuery, MsSqlBackend, PostgresBackend, Prepared, PresentationRequest,
+    RestrictionRequest, TempTablesManager,
 };
 
 pub(super) enum PreparedQuery {
@@ -28,26 +27,40 @@ impl PreparedQuery {
         }
     }
 
-    /// Compiles the prepared batch, updating the session's temporary tables.
-    /// `None` means the batch only dropped tables and has nothing to run.
     pub(super) fn compile_batch(
         self,
         snapshot: &MetadataSnapshot,
-        plans: &[PresentationPlan],
-        parameters: &[QueryParameter],
-        session: &SessionParameters,
-        restrictions: &[AccessRestriction],
+        options: &CompileOptions<'_>,
         temporary: &mut TempTablesManager,
-    ) -> Result<Option<CompiledQuery>, open_sdbl::query::QueryDiagnostic> {
-        let options = CompileOptions::new()
-            .presentations(plans)
-            .parameters(parameters)
-            .session(session)
-            .restrictions(restrictions)
-            .totals_level(true);
+        explain: bool,
+    ) -> Result<BatchResult, open_sdbl::query::QueryDiagnostic> {
+        fn compile<B: open_sdbl::query::Backend>(
+            query: Prepared<B>,
+            snapshot: &MetadataSnapshot,
+            options: &CompileOptions<'_>,
+            temporary: &mut TempTablesManager,
+            explain: bool,
+        ) -> Result<BatchResult, open_sdbl::query::QueryDiagnostic> {
+            if explain {
+                let (compiled, stages) = query.explain_batch(snapshot, options, temporary)?;
+                Ok(BatchResult::Explain(compiled, stages))
+            } else {
+                query
+                    .compile_batch(snapshot, options, temporary)
+                    .map(BatchResult::Run)
+            }
+        }
         match self {
-            Self::Postgres(query) => query.compile_batch(snapshot, &options, temporary),
-            Self::MsSql(query) => query.compile_batch(snapshot, &options, temporary),
+            Self::Postgres(q) => compile(q, snapshot, options, temporary, explain),
+            Self::MsSql(q) => compile(q, snapshot, options, temporary, explain),
         }
     }
+}
+
+pub(super) enum BatchResult {
+    Run(Option<CompiledQuery>),
+    Explain(
+        Option<CompiledQuery>,
+        open_sdbl::query::analysis::QueryStages,
+    ),
 }

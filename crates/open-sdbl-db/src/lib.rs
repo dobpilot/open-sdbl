@@ -47,6 +47,8 @@ pub mod db;
 pub mod error;
 pub mod extensions;
 mod indexed;
+#[cfg(feature = "plan-test-trace")]
+pub mod plan_trace;
 pub use indexed::ConfigurationBootstrap;
 
 mod metadata_cache;
@@ -57,6 +59,7 @@ pub use metadata_inputs::{ConfigurationMetadataInputs, resolve_configuration_res
 pub mod limits;
 pub mod net;
 pub mod pipeline;
+pub mod plan;
 pub mod presentation;
 pub mod progress;
 pub mod restrict;

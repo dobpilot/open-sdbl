@@ -1,0 +1,360 @@
+//! Read-only estimates for the simple and extended query protocols.
+use super::*;
+use open_sdbl::query::analysis::{QueryStages, StageOperation};
+use open_sdbl_plan::{analyze, labels, physical};
+
+/// Native evidence is opt-in and never uses ANALYZE.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Logical,
+    Native,
+}
+
+/// Recognize a complete command token and retain diagnostic positions in the batch.
+pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> {
+    let mut tokens = Lexer::new(text)
+        .map_while(Result::ok)
+        .filter(|t| t.kind != TokenKind::Comment);
+    let Some(first) = tokens
+        .next()
+        .filter(|t| t.lexeme.eq_ignore_ascii_case("EXPLAIN"))
+    else {
+        return Ok(None);
+    };
+    let unsupported = || ErrorFields::error("0A000", "EXPLAIN supports only the DB_PLAN option");
+    let missing = || ErrorFields::error("42601", "EXPLAIN requires an SDBL query");
+    let next = tokens.next().ok_or_else(missing)?;
+    // Only the parenthesized DB_PLAN option can enable provider requests.
+    let (mode, start) = if next.lexeme == "(" {
+        if !tokens
+            .next()
+            .is_some_and(|t| t.lexeme.eq_ignore_ascii_case("DB_PLAN"))
+            || !tokens.next().is_some_and(|t| t.lexeme == ")")
+        {
+            return Err(unsupported());
+        }
+        (Mode::Native, tokens.next().ok_or_else(missing)?)
+    } else {
+        (Mode::Logical, next)
+    };
+    if start.lexeme.eq_ignore_ascii_case("ANALYZE")
+        || start.lexeme.eq_ignore_ascii_case("ANALYSE")
+        || start.lexeme == "-"
+    {
+        return Err(unsupported());
+    }
+    // Keep the original line and character offsets, including comments between tokens.
+    let mut body = text.to_owned();
+    let padding: String = text[first.span.start..start.span.start]
+        .chars()
+        .map(|c| if c == '\n' { c } else { ' ' })
+        .collect();
+    body.replace_range(first.span.start..start.span.start, &padding);
+    Ok(Some((mode, body)))
+}
+
+/// A bound graph contains no session or mutable temporary-table manager.
+struct Request {
+    query: Option<CompiledQuery>,
+    graph: QueryStages,
+    mode: Mode,
+    scoped: bool,
+}
+
+/// A suspended portal retains encoded lines and never requests a second estimate.
+pub(super) struct PlanPortal {
+    pub(super) fields: Vec<FieldDescription>,
+    state: std::sync::Weak<GatewayState>,
+    request: Option<Request>,
+    rows: VecDeque<Vec<u8>>,
+}
+
+/// Bound the total response even when the client requests all rows at once.
+#[derive(Default)]
+struct Lines {
+    bytes: usize,
+    rows: VecDeque<Vec<u8>>,
+}
+
+impl Lines {
+    /// Keep a single display line per text field in either wire format.
+    fn push(&mut self, line: &str) -> Result<(), ErrorFields> {
+        self.bytes = self.bytes.saturating_add(line.len() + 11);
+        if self.bytes > 8 * 1024 * 1024 {
+            return Err(ErrorFields::error("54000", "EXPLAIN output exceeds 8 MiB"));
+        }
+        self.rows.push_back(nullable_text_row(Some(
+            &line.replace(char::is_control, " "),
+        )));
+        Ok(())
+    }
+
+    /// Show graph edges by stage number and suppress predicate values.
+    fn logical(
+        &mut self,
+        request: &Request,
+        catalog: &open_sdbl_plan::Catalog,
+    ) -> Result<(), ErrorFields> {
+        let graph = &request.graph;
+        let analysis = analyze(graph, catalog);
+        for (name, id) in graph.roots.iter().chain(&graph.nested) {
+            self.push(&format!("{name} -> #{}", id + 1))?;
+        }
+        for (id, stage) in graph.stages.iter().enumerate() {
+            let label = match &stage.operation {
+                StageOperation::Filter(_) => "Filter".into(),
+                StageOperation::SeparationFilter(_) => "Session data-separation filter".into(),
+                StageOperation::Join(kind, _) => format!("{kind} join"),
+                StageOperation::Source(source) => {
+                    // Omit virtual table arguments, which can include predicate literals.
+                    let name = source
+                        .name
+                        .split_once('(')
+                        .map_or(source.name.as_str(), |(name, _)| name);
+                    format!("Source {name} AS {}", source.alias)
+                }
+                other => labels::stage_label(other),
+            };
+            let inputs = stage
+                .inputs
+                .iter()
+                .map(|i| format!(" #{}", i + 1))
+                .collect::<String>();
+            let estimate = &analysis.estimates[id];
+            self.push(&format!(
+                "#{} {label}{inputs}  {} ({})",
+                id + 1,
+                labels::rows(estimate.rows),
+                labels::basis_label(estimate.basis)
+            ))?;
+            if !request.scoped
+                && let Some(findings) = analysis.findings.get(&id)
+            {
+                for finding in findings {
+                    self.push(&labels::finding_line(finding))?;
+                }
+            }
+        }
+        if graph.stages.is_empty() {
+            self.push("No database read")?;
+        }
+        Ok(())
+    }
+
+    /// Traverse in provider order without returning expressions or plan documents.
+    fn operators(
+        &mut self,
+        ops: &[physical::Operator],
+        catalog: &open_sdbl_plan::Catalog,
+    ) -> Result<(), ErrorFields> {
+        let mut stack: Vec<_> = ops.iter().rev().map(|op| (op, 0usize)).collect();
+        while let Some((op, depth)) = stack.pop() {
+            self.push(&format!(
+                "{}{}",
+                "  ".repeat(depth.min(64)),
+                labels::physical_header(op, catalog)
+            ))?;
+            stack.extend(op.inputs.iter().rev().map(|child| (child, depth + 1)));
+        }
+        Ok(())
+    }
+}
+
+/// Gather optional evidence through the read-only engine interface.
+async fn acquire(
+    db: &mut impl EngineSession,
+    dialect: DatabaseDialect,
+    request: &Request,
+    query: &CompiledQuery,
+) -> Result<Lines, ErrorFields> {
+    let (catalog, warnings) = db.plan_statistics(&request.graph).await;
+    let mut lines = Lines::default();
+    lines.logical(request, &catalog)?;
+    if !warnings.is_empty() {
+        lines.push("Some statistics unavailable")?;
+    }
+    if request.mode == Mode::Native {
+        // A projected section has a separate generated read.
+        for (i, sql) in std::iter::once(&query.sql)
+            .chain(query.nested.iter().map(|n| &n.sql))
+            .enumerate()
+        {
+            lines.push(&format!("Database plan #{}", i + 1))?;
+            let ops = if db.is_dead() {
+                None
+            } else {
+                db.estimated_plan(sql)
+                    .await
+                    .ok()
+                    .and_then(|doc| match dialect {
+                        DatabaseDialect::Postgres => physical::postgres(&doc).ok(),
+                        DatabaseDialect::MsSql { .. } => physical::mssql(&doc).ok(),
+                    })
+            };
+            match ops {
+                Some(ops) if !ops.is_empty() => lines.operators(&ops, &catalog)?,
+                _ => lines.push("Database plan unavailable")?,
+            }
+        }
+    }
+    Ok(lines)
+}
+
+impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S> {
+    /// Bind with ordinary authorization while leaving temporary definitions untouched.
+    fn explain_batch(
+        &mut self,
+        mode: Mode,
+        text: &str,
+        values: &[QueryParameter],
+    ) -> Result<Request, ErrorFields> {
+        let state = Arc::clone(&self.state);
+        let manager = self.temp.clone();
+        let (prepared, decisions, plans) = self.authorized(&state, text, &manager)?;
+        let options = CompileOptions::new()
+            .presentations(&plans)
+            .parameters(values)
+            .session(&self.parameters)
+            .decisions(&decisions);
+        let (query, graph) = match prepared {
+            AnyPrepared::Postgres(q) => q.explain_batch(state.snapshot(), &options, &manager),
+            AnyPrepared::MsSql(q) => q.explain_batch(state.snapshot(), &options, &manager),
+        }
+        .map_err(|d| diagnostic_error(text, &d))?;
+        // Never expose whole-table counts or provider filters across access boundaries.
+        let scoped = decisions
+            .iter()
+            .any(|d| !matches!(d, AccessDecision::Unrestricted(_)))
+            || graph.stages.iter().any(|s| match &s.operation {
+                StageOperation::Source(src) => {
+                    src.restricted
+                        || src
+                            .extension_branches
+                            .iter()
+                            .any(|b| !b.equalities.is_empty())
+                }
+                StageOperation::SeparationFilter(_) => true,
+                _ => false,
+            });
+        Ok(Request {
+            query,
+            graph,
+            mode,
+            scoped,
+        })
+    }
+
+    /// Skip the session entirely for local and row-scoped batches.
+    async fn explain_rows(&mut self, request: Request) -> Result<Lines, ErrorFields> {
+        let Some(query) = request.query.as_ref().filter(|_| !request.scoped) else {
+            let mut lines = Lines::default();
+            lines.logical(&request, &Default::default())?;
+            if request.scoped {
+                lines.push("Statistics and database plan withheld for restricted inputs")?;
+            }
+            return Ok(lines);
+        };
+        // A failed connection may still yield a local estimate outside a transaction.
+        if self.session().await.is_err() {
+            if self.transaction != TransactionStatus::Idle {
+                return Err(ErrorFields::error(
+                    "08006",
+                    "EXPLAIN lost its database transaction",
+                ));
+            }
+            let mut lines = Lines::default();
+            lines.logical(&request, &Default::default())?;
+            lines.push("Statistics and database plan unavailable")?;
+            return Ok(lines);
+        }
+        let db = self.db.as_mut().expect("the session is open");
+        let cancellation = db.cancellation();
+        let mut signal = self.key.signal.clone();
+        signal.mark_unchanged();
+        tokio::select! {
+            result = acquire(db, self.state.dialect(), &request, query) => {
+                // A failed provider operation can roll back an explicit transaction.
+                if self.transaction == TransactionStatus::Block && !db.transaction_active().await.unwrap_or(false) {
+                    return Err(ErrorFields::error("08006","EXPLAIN lost its database transaction"));
+                }
+                result
+            }
+            _ = signal.changed() => {
+                let _ = db.cancel(cancellation).await;
+                Err(cancelled())
+            }
+        }
+    }
+
+    /// Emit one result set for the whole batch.
+    pub(super) async fn simple_explain(
+        &mut self,
+        mode: Mode,
+        text: &str,
+    ) -> Result<(), ErrorFields> {
+        if self.transaction == TransactionStatus::Failed {
+            return Err(aborted());
+        }
+        let request = self.explain_batch(mode, text, &[])?;
+        let lines = self.explain_rows(request).await?;
+        self.out.row_description(&[text_field("QUERY PLAN", 0)]);
+        for row in lines.rows {
+            self.out.raw(&row);
+        }
+        self.out.command_complete("EXPLAIN");
+        Ok(())
+    }
+
+    /// Defer all database access until Execute.
+    pub(super) fn bind_explain(
+        &mut self,
+        mode: Mode,
+        text: &str,
+        values: &[QueryParameter],
+        format: i16,
+    ) -> Result<PortalBody, ErrorFields> {
+        let request = self.explain_batch(mode, text, values)?;
+        Ok(PortalBody::Explain(Box::new(PlanPortal {
+            fields: vec![text_field("QUERY PLAN", format)],
+            state: Arc::downgrade(&self.state),
+            request: Some(request),
+            rows: VecDeque::new(),
+        })))
+    }
+
+    /// Enforce the suspended-row budget before sending the first row.
+    pub(super) async fn execute_explain(
+        &mut self,
+        p: &mut PlanPortal,
+        limit: usize,
+    ) -> Result<(), ErrorFields> {
+        self.follow_state();
+        if !p.state.ptr_eq(&Arc::downgrade(&self.state)) {
+            return Err(ErrorFields::error(
+                "0A000",
+                "EXPLAIN must be rebound after metadata refresh",
+            ));
+        }
+        if let Some(request) = p.request.take() {
+            p.rows = self.explain_rows(request).await?.rows;
+            if limit != 0 && p.rows.len().saturating_sub(limit) > self.shared.portal_buffer_rows {
+                p.rows.clear();
+                return Err(too_many_rows(self.shared.portal_buffer_rows));
+            }
+        }
+        let count = if limit == 0 {
+            p.rows.len()
+        } else {
+            limit.min(p.rows.len())
+        };
+        for row in p.rows.drain(..count) {
+            self.out.raw(&row);
+        }
+        if p.rows.is_empty() {
+            self.out.command_complete("EXPLAIN");
+        } else {
+            self.out.portal_suspended();
+        }
+        Ok(())
+    }
+}

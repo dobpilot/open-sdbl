@@ -238,3 +238,21 @@ fn highlights_lexer_tokens_without_changing_display_text() {
         .replace("\x1b[0m", "");
     assert_eq!(plain, line);
 }
+
+#[test]
+fn completes_explain_option_and_rejects_trailing_arguments() {
+    let helper = ConsoleHelper::for_test(vec!["\\explain".into()], vec![], HashSet::new());
+    let line = "\\explain --db";
+    let (start, candidates) = helper.complete_values(line, line.len());
+    assert_eq!(&line[start..], "--db");
+    assert_eq!(candidates[0].replacement, "--db-plan");
+    assert_eq!(super::super::explain::command("\\explain"), Some(Ok(false)));
+    assert_eq!(
+        super::super::explain::command("\\explain --db-plan"),
+        Some(Ok(true))
+    );
+    assert_eq!(
+        super::super::explain::command("\\explain --db-plan again"),
+        Some(Err(()))
+    );
+}

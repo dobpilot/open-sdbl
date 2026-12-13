@@ -1,0 +1,229 @@
+//! Structured index findings for individual predicate branches.
+mod support;
+use open_sdbl::query::analysis::*;
+use open_sdbl_plan::*;
+use support::*;
+
+#[test]
+fn ordered_prefix_advice_uses_keys_and_payload_from_the_catalog() {
+    let cat = catalog();
+    let g = graph(both());
+    let a = analyze(&g, &cat);
+    // Assert the logical and physical identities as data, in search-key order.
+    let suggested = IndexFinding::Suggested {
+        source: "Catalog.Goods".into(),
+        table: "goods".into(),
+        keys: vec![
+            KeyColumn {
+                field: "warehouse".into(),
+                column: "warehouse".into(),
+                kind: KeyKind::Equality,
+            },
+            KeyColumn {
+                field: "period".into(),
+                column: "period".into(),
+                kind: KeyKind::Range,
+            },
+        ],
+    };
+    assert!(a.findings[&0].contains(&suggested));
+
+    // An included column can supply output while a longer search prefix is still useful.
+    let mut cat = cat;
+    let table = cat.get_mut("goods").unwrap();
+    table.indexes.push(IndexFacts {
+        name: "idx".into(),
+        keys: vec!["warehouse".into()],
+        included: vec!["period".into()],
+        usable: true,
+        conditional: false,
+        clustered: false,
+        unique: false,
+    });
+    let a = analyze(&g, &cat);
+    assert!(a.findings[&0].iter().any(|n| matches!(
+        n,
+        IndexFinding::Candidate {
+            coverage: CandidateCoverage::Possible,
+            ..
+        }
+    )));
+    assert!(
+        a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    // Promote the included column to a key and check that the suggestion disappears.
+    cat.get_mut("goods").unwrap().indexes[0]
+        .keys
+        .push("period".into());
+    assert!(
+        !analyze(&g, &cat).findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    // Keep alternatives in separate branches when considering composite keys.
+    let g = graph(StagePredicate::Or(
+        Box::new(compare("warehouse", "=", "12")),
+        Box::new(compare("period", "=", "5")),
+    ));
+    assert!(
+        !analyze(&g, &cat).findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::MultiField(_)))
+    );
+}
+
+#[test]
+fn ambiguous_and_longer_candidates_have_distinct_outcomes() {
+    let mut cat = catalog();
+    let t = cat.get_mut("goods").unwrap();
+    // A filtered index leaves applicability unresolved.
+    t.indexes.push(IndexFacts {
+        name: "filtered".into(),
+        usable: true,
+        conditional: true,
+        ..Default::default()
+    });
+    let a = analyze(&graph(both()), &cat);
+    assert!(
+        a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::UncertainSuitability))
+    );
+    assert!(
+        !a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    let t = cat.get_mut("goods").unwrap();
+    // A longer index may satisfy the entire prefix in a different equality order.
+    t.indexes.clear();
+    let g = graph(StagePredicate::And(
+        Box::new(compare("warehouse", "=", "12")),
+        Box::new(compare("period", "=", "5")),
+    ));
+    cat.get_mut("goods").unwrap().indexes.push(IndexFacts {
+        name: "longer".into(),
+        usable: true,
+        keys: vec!["period".into(), "warehouse".into(), "extra".into()],
+        ..Default::default()
+    });
+    assert!(
+        !analyze(&g, &cat).findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+}
+
+#[test]
+fn same_row_fields_remain_visible_without_a_search_key() {
+    // Expose both mentioned fields when a same-row comparison cannot drive a search.
+    let g = graph(StagePredicate::Compare(
+        field("warehouse"),
+        "=".into(),
+        StageOperand::Field(Box::new(field("period"))),
+    ));
+    let a = analyze(&g, &catalog());
+    assert!(
+        a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::MultiField(_)))
+    );
+    assert!(
+        !a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    assert_eq!(a.estimates[1].rows, None);
+}
+
+#[test]
+fn shared_conjunct_applies_to_each_alternative_and_suggestions_are_unique() {
+    // Both alternatives share the same leading equality.
+    let predicate = StagePredicate::And(
+        Box::new(compare("warehouse", "=", "12")),
+        Box::new(StagePredicate::Or(
+            Box::new(compare("period", ">=", "5")),
+            Box::new(compare("period", "<", "1")),
+        )),
+    );
+    let a = analyze(&graph(predicate), &catalog());
+    assert_eq!(
+        a.findings[&0]
+            .iter()
+            .filter(|n| matches!(n, IndexFinding::Suggested { keys, .. } if keys.last().unwrap().kind == KeyKind::Range))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn disabled_index_and_incomplete_catalog_have_different_advice() {
+    let g = graph(both());
+    let mut cat = catalog();
+    let table = cat.get_mut("goods").unwrap();
+    // A disabled index cannot supply a usable prefix.
+    table.indexes.push(IndexFacts {
+        name: "disabled".into(),
+        keys: vec!["warehouse".into(), "period".into()],
+        usable: false,
+        ..Default::default()
+    });
+    assert!(
+        analyze(&g, &cat).findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    // Loss of catalog visibility suppresses a concrete proposal.
+    cat.get_mut("goods").unwrap().indexes_known = false;
+    let a = analyze(&g, &cat);
+    assert!(
+        !a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::Suggested { .. }))
+    );
+    assert!(
+        a.findings[&0]
+            .iter()
+            .any(|n| matches!(n, IndexFinding::UncertainSuitability))
+    );
+}
+
+#[test]
+fn separation_and_where_share_a_key_only_on_the_same_filter_path() {
+    // Both syntactic forms constrain one direct access, including inside alternatives of OR.
+    let c = catalog();
+    let warehouse = compare("warehouse", "=", "12");
+    let period = StagePredicate::Or(
+        Box::new(compare("period", ">=", "5")),
+        Box::new(compare("period", "<", "1")),
+    );
+    let joined = graph(StagePredicate::And(
+        Box::new(warehouse.clone()),
+        Box::new(period.clone()),
+    ));
+    let mut split = graph(warehouse.clone());
+    split.stages[1].operation = StageOperation::SeparationFilter(warehouse);
+    split.stages[2].operation = StageOperation::Filter(period.clone());
+    let expected = analyze(&joined, &c).findings;
+    assert!(
+        expected[&0]
+            .iter()
+            .any(|f| matches!(f, IndexFinding::Suggested { .. }))
+    );
+    assert_eq!(analyze(&split, &c).findings, expected);
+
+    // The limit changes the population between the two conditions.
+    split.stages[2].operation = StageOperation::Limit(10);
+    split.stages.push(QueryStage {
+        inputs: vec![2],
+        operation: StageOperation::Filter(period),
+    });
+    split.roots[0].1 = 3;
+    assert!(
+        !analyze(&split, &c).findings[&0]
+            .iter()
+            .any(|f| matches!(f, IndexFinding::Suggested { .. }))
+    );
+}

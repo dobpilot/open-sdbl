@@ -93,6 +93,7 @@ impl ConsoleHelper {
             "\\rls",
             "\\as",
             "\\tables",
+            "\\explain",
             "\\help",
             "\\q",
         ]
@@ -281,6 +282,20 @@ impl ConsoleHelper {
     }
 
     pub(super) fn complete_values(&self, line: &str, pos: usize) -> (usize, Vec<Pair>) {
+        if let Some(args) = line[..pos].trim_start().strip_prefix("\\explain")
+            && args.starts_with(char::is_whitespace)
+        {
+            let prefix = args.trim_start();
+            let values = "--db-plan"
+                .starts_with(prefix)
+                .then(|| Pair {
+                    display: "--db-plan".into(),
+                    replacement: "--db-plan".into(),
+                })
+                .into_iter()
+                .collect();
+            return (pos - prefix.len(), values);
+        }
         let start = completion_start(line, pos);
         let prefix = line[start..pos].to_lowercase();
         if prefix.starts_with('&') {

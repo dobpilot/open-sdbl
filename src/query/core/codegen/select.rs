@@ -255,9 +255,10 @@ pub(super) fn compile_branch(
         sql.push_str(" HAVING ");
         sql.push_str(&having);
     }
-    // A nested result embeds this statement as a subquery, where SQL
-    // Server refuses `ORDER BY`; the owners it names do not depend on it.
-    let keyed_sql = (!sections.is_empty()).then(|| sql.clone());
+    // Only an unlimited owner set can discard ORDER BY. A limited section
+    // must reuse the final statement, including TOP or the trailing LIMIT.
+    let keyed_sql =
+        (!sections.is_empty() && ast.top.is_none() && !order.is_empty()).then(|| sql.clone());
     if !order.is_empty() && !union_order && (!totals || ast.top.is_some()) {
         sql.push_str(" ORDER BY ");
         sql.push_str(
@@ -269,6 +270,9 @@ pub(super) fn compile_branch(
         );
     }
     dialect.append_limit(&mut sql, ast.top);
+    if let Some(captured) = &mut presentations.analysis {
+        super::analysis::capture(captured, ast, &context, &sql, &sections);
+    }
     Ok(CompiledBranch {
         logical_projection: if owner_keys == 0
             && deferred_presentations.is_empty()
@@ -466,6 +470,7 @@ fn derived_source_scope(
         constants: None,
         aggregate: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        plain_storage: false,
         current_table: false,
     })
 }
@@ -599,6 +604,7 @@ fn parameter_source_scope(
         constants: None,
         aggregate: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        plain_storage: false,
         current_table: false,
     })
 }
@@ -798,6 +804,7 @@ fn temporary_source_scope(
         constants: None,
         aggregate: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        plain_storage: false,
         current_table: false,
     })
 }
@@ -923,6 +930,7 @@ fn criterion_source_scope(
         constants: None,
         aggregate: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        plain_storage: false,
         current_table: false,
     })
 }
@@ -2445,6 +2453,10 @@ fn resolve_join_source(
         separator_predicates: compiled_source.separators,
         constants: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        // Only ordinary unrestricted reads can expand into a plain extension union.
+        plain_storage: restriction.is_none()
+            && source.slice.is_none()
+            && source.accumulation.is_none(),
         current_table: false,
     })
 }
@@ -2706,7 +2718,7 @@ struct JoinedFieldEquality {
 }
 
 /// One side of a join equality, classified by its physical shape.
-enum JoinOperand<'field> {
+pub(super) enum JoinOperand<'field> {
     /// A single physical column; `payload` marks a 20-byte
     /// `RTRef ‖ RRRef` value and `fixed` a 16-byte reference.
     Single {
@@ -2722,7 +2734,8 @@ enum JoinOperand<'field> {
     Unsupported,
 }
 
-fn classify_join_operand(field: &QueryableField) -> JoinOperand<'_> {
+/// Share the renderer’s physical operand classification with stage analysis.
+pub(super) fn classify_join_operand(field: &QueryableField) -> JoinOperand<'_> {
     if let [column] = field.columns.as_slice() {
         let (payload, fixed) = match &column.kind {
             ColumnKind::Reference { runtime_typed, .. } => (*runtime_typed, !*runtime_typed),

@@ -20,6 +20,7 @@ mod postgres;
 
 use crate::metadata::{MetadataSnapshot, SnapshotFingerprint};
 
+pub use core::analysis;
 pub use core::{
     AccessDecision, AccessRestriction, BoundaryKind, ColumnKind, ColumnOrigin,
     CommonSettingsSeparation, CompileOptions, CompiledColumn, CompiledQuery, CompositeResultMember,
@@ -577,6 +578,30 @@ impl<B: Backend> Prepared<B> {
             self.mode,
             on_placement,
         )
+    }
+
+    /// Compiles against an isolated copy of the session's temporary tables and
+    /// returns resolved logical stages alongside the SQL for optional refinement.
+    pub fn explain_batch(
+        &self,
+        snapshot: &MetadataSnapshot,
+        options: &CompileOptions<'_>,
+        manager: &TempTablesManager,
+    ) -> Result<(Option<CompiledQuery>, analysis::QueryStages), QueryDiagnostic> {
+        if snapshot.fingerprint() != self.snapshot_fingerprint {
+            return Err(QueryDiagnostic::snapshot_mismatch());
+        }
+        let mut stages = analysis::QueryStages::default();
+        let compiled = core::compile_batch_with_analysis(
+            &self.source,
+            snapshot,
+            options,
+            self.backend.dialect(),
+            &mut manager.clone(),
+            self.mode,
+            Some(&mut stages),
+        )?;
+        Ok((compiled, stages))
     }
 
     /// Recompiles the prepared batch, updating `manager`.

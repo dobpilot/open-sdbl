@@ -638,12 +638,21 @@ fn wraps_the_extension_union_of_a_restricted_source() {
         "Catalog.OpenSdblMetadataProbe",
         "Code <> \"hidden\"",
     )];
-    let compiled = compile_both(
-        &snapshot,
-        "ВЫБРАТЬ РАЗРЕШЕННЫЕ p.Code ИЗ Catalog.OpenSdblMetadataProbe КАК p",
-        &CompileOptions::new().restrictions(&restrictions),
-    )
-    .unwrap();
+    // A wrapper can drop rows from any branch, invalidating a simple sum.
+    let text = "ВЫБРАТЬ РАЗРЕШЕННЫЕ p.Code ИЗ Catalog.OpenSdblMetadataProbe КАК p";
+    let options = CompileOptions::new().restrictions(&restrictions);
+    let compiled = compile_both(&snapshot, text, &options).unwrap();
+    let (_, graph) = QueryCompiler::new(&snapshot, PostgresBackend)
+        .prepare(text)
+        .unwrap()
+        .explain_batch(&snapshot, &options, &TempTablesManager::new())
+        .unwrap();
+    let open_sdbl::query::analysis::StageOperation::Source(source) = &graph.stages[0].operation
+    else {
+        unreachable!()
+    };
+    assert_eq!(source.storage.len(), 2);
+    assert!(source.extension_branches.is_empty());
 
     assert!(
         compiled.sql.contains(

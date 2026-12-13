@@ -34,6 +34,7 @@ pub(super) fn compile_checked(
     dialect: SqlDialect,
     manager: &TempTablesManager,
     mode: RestrictionMode,
+    analysis: &mut Option<super::analysis::Sources>,
 ) -> Result<Option<CompiledQuery>, QueryDiagnostic> {
     let ordinary = ast.statements.iter().any(
         |statement| matches!(statement, StatementAst::Query(query) if query.allowed.is_none()),
@@ -173,8 +174,10 @@ pub(super) fn compile_checked(
     probe_state.forbidden_balance_probe = true;
     let mut data_manager = manager.clone();
     let mut probe_manager = manager.clone();
+    data_state.analysis = analysis.take();
     let mut data = compile_batch_ast(ast, snapshot, &mut data_state, &mut data_manager)?
         .ok_or_else(unsupported)?;
+    *analysis = data_state.analysis.take();
     let probe = compile_batch_ast(ast, snapshot, &mut probe_state, &mut probe_manager)?
         .ok_or_else(unsupported)?;
     if !data.nested.is_empty()

@@ -4,7 +4,6 @@ use super::params::render_scalar_parameter;
 use crate::Token;
 use crate::metadata::LiveTable;
 use crate::query::core::dialect::SqlDialect;
-use crate::query::core::names::names_equal;
 use crate::query::core::resolve::{CompilationCatalog, SeparatorState};
 use crate::query::core::{QueryDiagnostic, QueryDiagnosticKind};
 
@@ -20,14 +19,7 @@ pub(super) fn separator_predicates(
     dialect: SqlDialect,
 ) -> Result<Vec<String>, QueryDiagnostic> {
     let mut predicates = Vec::new();
-    for separator in catalog.separators() {
-        let Some(column) = table
-            .columns
-            .iter()
-            .find(|column| names_equal(&column.name, &separator.column))
-        else {
-            continue;
-        };
+    for (separator, column) in catalog.table_separators(table) {
         match &separator.state {
             SeparatorState::Disabled => {}
             SeparatorState::Forbidden => {

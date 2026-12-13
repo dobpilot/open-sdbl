@@ -368,3 +368,84 @@ async fn rejected_mssql_prelogin_sends_no_login() {
         assert!(result.err().unwrap().to_string().contains(diagnostic));
     }
 }
+
+#[tokio::test]
+async fn interrupted_showplan_closes_the_transport_at_each_batch_boundary() {
+    use tokio::io::AsyncReadExt;
+    timeout(Duration::from_secs(8), async {
+        let expected = ["SET SHOWPLAN_XML ON", "SELECT 1", "SET SHOWPLAN_XML OFF"];
+        for last in 0..expected.len() {
+            let (mut session, mut peer) = scripted_session().await;
+            let mut request = Box::pin(session.estimated_plan("SELECT 1"));
+            let reached = async {
+                for (i, sql) in expected.iter().take(last + 1).enumerate() {
+                    assert_eq!(tds_batch_sql(&read_tds_packet(&mut peer).await), *sql);
+                    if i < last {
+                        send_tds_packet(&mut peer, TDS_DONE).await;
+                    }
+                }
+            };
+            tokio::select! {
+                result = &mut request => panic!("premature response: {result:?}"),
+                () = reached => {}
+            }
+            drop(request);
+            assert!(session.is_dead());
+            assert!(session.query("SELECT 2", 1).await.is_err());
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+        }
+    })
+    .await
+    .unwrap();
+}
+#[tokio::test]
+async fn failed_showplan_payload_restores_mode_and_timeout_disconnects() {
+    let (mut session, mut peer) = scripted_session().await;
+    let requests = async {
+        assert!(session.estimated_plan("SELECT 1").await.is_err());
+        assert!(!session.is_dead());
+        session.limits.query_timeout = Duration::from_millis(200);
+        assert!(
+            session
+                .estimated_plan("SELECT 1")
+                .await
+                .unwrap_err()
+                .is_database_timeout()
+        );
+        assert!(session.is_dead());
+    };
+    let responses = async {
+        for expected in ["SET SHOWPLAN_XML ON", "SELECT 1", "SET SHOWPLAN_XML OFF"] {
+            assert_eq!(tds_batch_sql(&read_tds_packet(&mut peer).await), expected);
+            send_tds_packet(&mut peer, TDS_DONE).await;
+        }
+        assert_eq!(
+            tds_batch_sql(&read_tds_packet(&mut peer).await),
+            "SET SHOWPLAN_XML ON"
+        );
+    };
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(requests, responses);
+    })
+    .await
+    .unwrap();
+}
+
+/// Reject statistics maintenance before sending any batch in an explicit transaction.
+#[tokio::test]
+async fn statistics_respect_explicit_transactions() {
+    let (mut session, peer) = scripted_session().await;
+    session.explicit_transaction = true;
+    let err = session
+        .maintain_statistics("UPDATE STATISTICS [dbo].[t]")
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("explicit transaction"));
+    // A client-side rejection must preserve both transport and transaction state.
+    assert!(session.explicit_transaction);
+    assert!(!session.transaction_operation_pending);
+    assert_eq!(
+        peer.try_read(&mut [0u8]).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}

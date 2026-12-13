@@ -859,6 +859,19 @@ impl<'snapshot> CompilationCatalog<'snapshot> {
         &self.separators
     }
 
+    pub(super) fn table_separators<'a>(
+        &'a self,
+        table: &'a LiveTable,
+    ) -> impl Iterator<Item = (&'a StatementSeparator, &'a LiveColumn)> {
+        self.separators.iter().filter_map(move |separator| {
+            let column = table
+                .columns
+                .iter()
+                .find(|c| names_equal(&c.name, &separator.column))?;
+            Some((separator, column))
+        })
+    }
+
     /// Whether parameter values are bound; preparation runs unbound and
     /// must not fail on value-dependent checks.
     pub(super) fn is_bound(&self) -> bool {

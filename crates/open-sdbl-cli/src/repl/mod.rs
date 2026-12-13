@@ -28,6 +28,7 @@ use crate::params::{
 
 mod completion;
 mod describe;
+mod explain;
 mod meta;
 mod prepare;
 mod presentation;
@@ -49,6 +50,8 @@ mod tests;
 
 pub(super) const CONSOLE_HELP: &str = "Commands:
   \\dt                 list resolved metadata tables
+  \\explain [--db-plan]  explain next SDBL batch and automatically persist missing database statistics
+                       --db-plan also requests the database plan
   \\di                 list declared and live indexes
   \\d <metadata-name>  describe attributes and indexes
   \\refresh            reload DBNames, Config, SchemaStorage, and catalogs
@@ -395,6 +398,7 @@ pub(super) async fn run(
     let mut session_parameters = ParameterStore::new();
     let mut restrictions = RestrictionStore::new();
     let mut temporary_tables = TempTablesManager::new();
+    let mut explain_mode = None;
 
     if interactive {
         if let Some(description) = session.server_description() {
@@ -421,6 +425,11 @@ pub(super) async fn run(
                 access.current_user().map(|user| user.name.as_str()),
                 statement.is_empty(),
             );
+            let prompt = if explain_mode.is_some() {
+                format!("explain {prompt}")
+            } else {
+                prompt
+            };
             let editing = tokio::task::block_in_place(|| editor.readline(&prompt));
             if first_edit {
                 drop(startup_input.take());
@@ -438,6 +447,7 @@ pub(super) async fn run(
                 Err(ReadlineError::Interrupted) => {
                     writeln!(output, "^C").map_err(CliError::standard_output)?;
                     statement.clear();
+                    explain_mode = None;
                     continue;
                 }
                 Err(ReadlineError::Eof) => 0,
@@ -456,6 +466,7 @@ pub(super) async fn run(
                         "error: input line exceeds {MAX_INPUT_LINE_BYTES} bytes; current statement discarded"
                     );
                     statement.clear();
+                    explain_mode = None;
                     continue;
                 }
             }
@@ -475,12 +486,20 @@ pub(super) async fn run(
                     offset + 1
                 );
                 statement.clear();
+                explain_mode = None;
                 continue;
             }
         };
 
         if statement.is_empty() && line.trim_start().starts_with('\\') {
             add_history(&mut editor, line.trim());
+            if let Some(mode) = explain::command(line) {
+                explain_mode = mode.ok();
+                if explain_mode.is_none() {
+                    eprintln!("usage: \\explain [--db-plan]");
+                }
+                continue;
+            }
             if let Some(command) = parse_parameter_command(line.trim()) {
                 let changes_session = matches!(
                     command,
@@ -585,6 +604,7 @@ pub(super) async fn run(
         }
 
         add_history(&mut editor, statement.trim());
+        let explain = explain_mode.take();
         let generation_started = Instant::now();
         let prepared = match session.dialect() {
             DatabaseDialect::Postgres => QueryCompiler::new(&snapshot, PostgresBackend)
@@ -619,13 +639,17 @@ pub(super) async fn run(
                         continue;
                     }
                 }
+                let options = open_sdbl::query::CompileOptions::new()
+                    .presentations(&plans)
+                    .parameters(&values)
+                    .session(&session)
+                    .restrictions(&applied)
+                    .totals_level(true);
                 prepared.compile_batch(
                     &snapshot,
-                    &plans,
-                    &values,
-                    &session,
-                    &applied,
+                    &options,
                     &mut temporary_tables,
+                    explain.is_some(),
                 )
             }
             Err(error) => Err(error),
@@ -637,7 +661,19 @@ pub(super) async fn run(
             helper.set_temporary_tables(temporary_table_names(&temporary_tables));
         }
         match compilation {
-            Ok(None) => {
+            Ok(prepare::BatchResult::Explain(compiled, stages)) => {
+                let cancellation = session.cancellation();
+                tokio::select! {
+                    result = explain::display(session, compiled.as_ref(), &stages, explain == Some(true), output) => result?,
+                    signal = tokio::signal::ctrl_c(), if interactive => {
+                        signal.map_err(|e|CliError::Io("cannot listen for Ctrl-C".into(),e))?;
+                        session.cancel_query(cancellation).await?;
+                        writeln!(output, "explain cancelled").map_err(CliError::standard_output)?;
+                    }
+                }
+                ensure_session_remains_usable(session.is_dead())?;
+            }
+            Ok(prepare::BatchResult::Run(None)) => {
                 let dropped = placed_before
                     .into_iter()
                     .filter(|name| !temporary_tables.contains(name))
@@ -661,7 +697,7 @@ pub(super) async fn run(
                 statement.clear();
                 continue;
             }
-            Ok(Some(compiled)) => {
+            Ok(prepare::BatchResult::Run(Some(compiled))) => {
                 writeln!(
                     output,
                     "{}",

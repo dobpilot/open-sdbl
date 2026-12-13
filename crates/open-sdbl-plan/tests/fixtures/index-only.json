@@ -1,0 +1,21 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Index Only Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Scan Direction": "Forward",
+      "Index Name": "ix_mark",
+      "Relation Name": "_reference53",
+      "Schema": "public",
+      "Alias": "_reference53",
+      "Startup Cost": 0.29,
+      "Total Cost": 1.53,
+      "Plan Rows": 8,
+      "Plan Width": 1,
+      "Disabled": false,
+      "Output": ["_marked"],
+      "Index Cond": "(_reference53._marked = true)"
+    }
+  }
+]

@@ -24,6 +24,7 @@ use crate::query::core::{QueryDiagnostic, QueryDiagnosticKind};
 /// not yet rendered: the main statement must be complete first, because the
 /// nested statement filters by the owners that statement names.
 pub(super) struct PendingSection {
+    pub(super) occurrence: usize,
     /// Label the section takes in the logical result.
     pub(super) label: String,
     /// Its position among the logical result columns.
@@ -38,9 +39,9 @@ pub(super) struct PendingSection {
     /// metadata spells it, which the columns of the nested result report
     /// as their origin.
     owner_object: ObjectId,
-    section_name: String,
+    pub(super) section_name: String,
     /// Fields the nested statement selects, in order.
-    fields: Vec<QueryableField>,
+    pub(super) fields: Vec<QueryableField>,
     /// Every field of the section, including the storage columns a
     /// projection leaves out; a predicate may name any of them.
     all_fields: Arc<[QueryableField]>,
@@ -270,6 +271,7 @@ pub(super) fn resolve_section(
         selected
     };
     Ok(PendingSection {
+        occurrence: section.span.start,
         label,
         position,
         owner_scope: scope,

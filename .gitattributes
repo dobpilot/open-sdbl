@@ -1,0 +1,3 @@
+# Corpus and quality checks fingerprint the original byte streams.
+tests/fixtures/*/corpus.jsonl text eol=lf
+crates/open-sdbl-plan/tests/fixtures/quality/*.jsonl text eol=lf

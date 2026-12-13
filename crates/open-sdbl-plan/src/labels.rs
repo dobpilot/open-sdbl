@@ -1,0 +1,263 @@
+//! Shared labels for typed logical and provider evidence.
+use crate::{
+    CandidateCoverage, Catalog, EstimateBasis, IndexFinding, KeyKind,
+    physical::{self, Operator},
+};
+use open_sdbl::query::analysis::*;
+
+/// Format a resolved field with its optional SDBL qualifier.
+fn field_path(f: &StageField) -> String {
+    f.qualifier
+        .as_ref()
+        .map_or_else(|| f.name.clone(), |q| format!("{q}.{}", f.name))
+}
+/// Render the structure of a resolved comparison or connective.
+fn predicate(p: &StagePredicate) -> String {
+    match p {
+        StagePredicate::Truth { label, .. } => label.clone(),
+        StagePredicate::False => "FALSE".into(),
+        StagePredicate::NullComparison(f, op, label) => {
+            format!("{} {op} {label} (SQL NULL)", field_path(f))
+        }
+        StagePredicate::ReferenceJoin {
+            compound, fixed, ..
+        } => {
+            format!("{} = {}", field_path(compound), field_path(fixed))
+        }
+        StagePredicate::Other => "expression".into(),
+        StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
+        StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),
+        StagePredicate::Compare(f, op, v) => format!(
+            "{} {op} {}",
+            field_path(f),
+            match v {
+                StageOperand::Value { label, .. } => label.clone(),
+                StageOperand::Field(f) => field_path(f),
+            }
+        ),
+    }
+}
+/// Describe a stage in the vocabulary of the logical SDBL graph.
+pub fn stage_label(op: &StageOperation) -> String {
+    match op {
+        StageOperation::Source(s) => format!(
+            "{} AS {}{}",
+            s.name,
+            s.alias,
+            if s.storage.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", s.storage.join(", "))
+            }
+        ),
+        StageOperation::SeparationFilter(p) => {
+            format!("Session data-separation filter {}", predicate(p))
+        }
+        StageOperation::Filter(p) => format!("Filter {}", predicate(p)),
+        StageOperation::Join(k, p) => {
+            format!("{k} join {}", p.as_ref().map(predicate).unwrap_or_default())
+        }
+        StageOperation::Aggregate(keys) => format!(
+            "Aggregate {}",
+            keys.iter()
+                .map(|k| k.as_ref().map_or("expression", |f| &f.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        StageOperation::Limit(n) => format!("Limit {n}"),
+        StageOperation::Union(true) => "Union all".into(),
+        StageOperation::Union(false) => "Union".into(),
+        StageOperation::Sort => "Sort".into(),
+        StageOperation::Distinct | StageOperation::DistinctField(_) => "Distinct".into(),
+        StageOperation::Project => "Project".into(),
+        StageOperation::Section => "Tabular section of selected owners".into(),
+        StageOperation::Totals => "Totals".into(),
+        StageOperation::Constant => "Constant".into(),
+    }
+}
+/// Preserve missing and fractional counts in an estimated row label.
+pub fn rows(n: Option<f64>) -> String {
+    match n {
+        None => "rows unknown".into(),
+        Some(n) if n >= 0.001 => {
+            let count = format!("{n:.3}");
+            format!(
+                "~{} rows",
+                count.trim_end_matches('0').trim_end_matches('.')
+            )
+        }
+        Some(n) => format!("~{n} rows"),
+    }
+}
+/// Label the statistical origin of a stage estimate for the console.
+pub fn basis_label(basis: EstimateBasis) -> &'static str {
+    match basis {
+        EstimateBasis::Input => "input",
+        EstimateBasis::TrimmedFrequency => "column frequencies after trimming",
+        EstimateBasis::TrimmedUniform => {
+            "column distinct count, uniformity assumption after trimming"
+        }
+        EstimateBasis::UniformJoinKeys => "distinct counts, uniform join keys",
+        EstimateBasis::JoinFrequencies => "complete numeric join-key frequencies",
+        EstimateBasis::FixedJoinKey => "fixed numeric join key",
+        EstimateBasis::Frequency => "observed value frequency",
+        EstimateBasis::Uniform => "distinct count, uniformity assumption",
+        EstimateBasis::Range => "range statistics",
+        EstimateBasis::JointDistinct => "multicolumn distinct count, uniformity assumption",
+        EstimateBasis::ConjunctBound => "bounded by conjunct statistics",
+        EstimateBasis::Independent => "column statistics, independence assumption",
+        EstimateBasis::EmbeddedSessionFilter => "session filter in join",
+        EstimateBasis::Table => "table statistics",
+        EstimateBasis::MovementGroups => "movement groups (independence assumption)",
+        EstimateBasis::MovementPartial => {
+            "movement groups (partial joint statistics, independence assumption)"
+        }
+        EstimateBasis::MovementReduced => "movement groups (joint count, constant columns assumed)",
+        EstimateBasis::MovementReducedRecorder => {
+            "movement groups (joint count, constant columns and recorder-determined period assumed)"
+        }
+        EstimateBasis::MovementRecorder => {
+            "movement groups (recorder determines period, independent dimensions assumed)"
+        }
+        EstimateBasis::MovementUnique => "movement groups (unique movement key)",
+        EstimateBasis::MovementJoint => "movement groups (joint distinct count)",
+        EstimateBasis::ExtensionUnion => "extension union, independent session filters",
+        EstimateBasis::Expansion => "source expansion",
+        EstimateBasis::Constant => "constant",
+        EstimateBasis::Limit => "row limit",
+        EstimateBasis::Contradiction => "contradictory predicates",
+        EstimateBasis::Empty => "empty input",
+        EstimateBasis::Unknown => "insufficient statistics",
+        EstimateBasis::EmptySliceLookup => "outer join, slice estimated empty",
+        EstimateBasis::SliceLookup => "outer join, distinct slice periods assumed per partition",
+        EstimateBasis::ReferenceLookup => "outer join, distinct reference identifiers assumed",
+        EstimateBasis::PreservedJoin => "outer join, at most one match",
+        EstimateBasis::Join => "join statistics (uniformity assumption)",
+        EstimateBasis::ScalarAggregate => "scalar aggregate",
+        EstimateBasis::Groups => "group statistics (independence assumption)",
+        EstimateBasis::FixedGroups => "fixed grouping keys",
+        EstimateBasis::UnionAll => "union all",
+        EstimateBasis::SectionOwners => "section statistics, all owners assumed selected",
+        EstimateBasis::EmptySection => "empty section or owners",
+    }
+}
+
+/// Render one structured index finding in the console's explain vocabulary.
+pub fn finding_line(finding: &IndexFinding) -> String {
+    // Keep user-facing labels at the terminal boundary.
+    match finding {
+        IndexFinding::MultiField(fields) => format!("Multi-field filter: {}", fields.join(", ")),
+        IndexFinding::AmbiguousStorage => {
+            "Index recommendation unavailable: ambiguous storage mapping".into()
+        }
+        IndexFinding::TooFewSearchFields => {
+            "Composite key unavailable: fewer than two proven ordered search fields".into()
+        }
+        IndexFinding::UncertainSuitability => {
+            "Index recommendation unavailable: incomplete catalog or uncertain key suitability"
+                .into()
+        }
+        IndexFinding::Candidate {
+            name,
+            prefix,
+            coverage,
+        } => {
+            let coverage = match coverage {
+                CandidateCoverage::Clustered => "clustered base storage",
+                CandidateCoverage::Possible => "potentially covering",
+                CandidateCoverage::MissingColumns => "required columns outside index",
+                CandidateCoverage::Unknown => "coverage unknown",
+            };
+            format!("Candidate index {name} ({}); {coverage}", prefix.join(", "))
+        }
+        IndexFinding::Suggested {
+            source,
+            table,
+            keys,
+        } => {
+            let fields = keys
+                .iter()
+                .map(|k| k.field.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let reason = if keys.iter().any(|k| k.kind == KeyKind::Range) {
+                "equality prefix, then range"
+            } else {
+                "equality keys in catalog order"
+            };
+            format!("Suggested key on {source} [{table}]: ({fields}) — {reason}")
+        }
+    }
+}
+
+/// Render native evidence and its coverage in the current catalog.
+pub fn physical_header(op: &Operator, catalog: &Catalog) -> String {
+    let mut parts = vec![op.operation.clone(), rows(op.rows)];
+    parts.extend(op.label.iter().cloned());
+    parts.extend(
+        op.schema
+            .iter()
+            .zip(&op.table)
+            .map(|(s, t)| format!("{s}.{t}"))
+            .chain(op.table.iter().filter(|_| op.schema.is_none()).cloned()),
+    );
+    if let Some(alias) = &op.alias {
+        parts.push(format!("as {alias}"));
+    }
+    if let Some(index) = &op.index {
+        parts.push(format!("index {index}"));
+    }
+    if let Some(access) = op.access {
+        parts.push(
+            match access {
+                physical::Access::IndexOnly => "index-only",
+                physical::Access::BitmapIndex => "bitmap index",
+                physical::Access::BaseRow => "base row access",
+                physical::Access::Lookup => "base row lookup",
+                physical::Access::LookupDriver => "noncovering; base row lookup",
+                physical::Access::BaseStorage => "base storage",
+                physical::Access::AmbiguousLookup => "coverage unknown",
+            }
+            .into(),
+        );
+    }
+    // Append catalog-dependent coverage without changing the decoded operator.
+    if let Some(coverage) = physical::coverage(op, catalog) {
+        parts.push(
+            match coverage {
+                physical::IndexCoverage::Covering => "covering",
+                physical::IndexCoverage::Unknown => "coverage unknown",
+            }
+            .into(),
+        );
+    }
+    parts.join("  ")
+}
+
+/// Render a provider-tree node with its original predicates.
+pub fn physical_line(op: &Operator, catalog: &Catalog) -> String {
+    let mut parts = vec![physical_header(op, catalog)];
+    parts.extend(
+        op.predicates
+            .iter()
+            .map(|p| format!("{}: {}", p.role, p.expression)),
+    );
+    parts.join("  ")
+}
+
+/// Show each predicate and its 1C mapping directly beneath the owning access.
+pub fn access_lines(access: physical::AccessEvidence<'_>, catalog: &Catalog) -> Vec<String> {
+    let mut lines = vec![format!(
+        "Storage access: {}",
+        physical_header(access.operator, catalog)
+    )];
+    for mapping in access.predicates {
+        let p = mapping.predicate;
+        let mut line = format!("  {}: {}", p.role, p.expression);
+        if !mapping.fields.is_empty() {
+            line.push_str(&format!("  (1C): {}", mapping.fields.join(", ")));
+        }
+        lines.push(line);
+    }
+    lines
+}

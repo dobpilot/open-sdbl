@@ -680,6 +680,8 @@ impl MsSqlSession {
         column_count: usize,
         on_row: impl FnMut(Vec<Cell>) -> Result<RowFlow, DbError>,
     ) -> Result<(), DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Read, sql);
         self.ensure_transaction_usable()?;
         let explicit = self.explicit_transaction;
         if explicit {
@@ -718,6 +720,80 @@ impl MsSqlSession {
                 Ok(())
             }
             Err(error) => Err(self.rollback_after_error(error).await),
+        }
+    }
+
+    /// Execute a generated statistics command outside user transactions and SHOWPLAN.
+    pub(crate) async fn maintain_statistics(&mut self, sql: &str) -> Result<(), DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Maintenance, sql);
+        self.ensure_transaction_usable()?;
+        if self.explicit_transaction {
+            return Err(DbError::Database(
+                "statistics collection during an explicit transaction is unsupported".into(),
+            ));
+        }
+        // An interrupted batch must not leave a partially drained TDS response reusable.
+        self.transaction_operation_pending = true;
+        let result = self.execute_batch(sql).await;
+        self.transaction_operation_pending = false;
+        result
+    }
+
+    pub(crate) async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {
+        #[cfg(feature = "plan-test-trace")]
+        crate::plan_trace::record(crate::plan_trace::Request::Estimate, sql);
+        self.ensure_transaction_usable()?;
+        // Own the transport across all three batches. Dropping this future at
+        // any await closes the connection and leaves the session unusable.
+        let mut client = self.client.take().ok_or(DbError::SessionClosed)?;
+        self.poisoned = true;
+        let limits = self.limits;
+        let toggle = |enabled| {
+            if enabled {
+                "SET SHOWPLAN_XML ON"
+            } else {
+                "SET SHOWPLAN_XML OFF"
+            }
+        };
+        let enabled = mssql_rows(&mut client, limits, "enable SHOWPLAN_XML", toggle(true)).await;
+        let document = match enabled {
+            Ok(_) => mssql_rows(&mut client, limits, "estimated query plan", sql)
+                .await
+                .and_then(|rows| {
+                    let row = exactly_one_mssql_row(&rows, "estimated query plan")?;
+                    let text = row
+                        .try_get::<&str, _>(0)
+                        .ok()
+                        .flatten()
+                        .or_else(|| {
+                            row.try_get::<&tiberius::xml::XmlData, _>(0)
+                                .ok()
+                                .flatten()
+                                .map(AsRef::as_ref)
+                        })
+                        .ok_or_else(|| DbError::Data("missing Showplan document".into()))?;
+                    if text.len() > open_sdbl_plan::physical::MAX_PLAN_BYTES {
+                        return Err(DbError::Data("estimated plan exceeds size limit".into()));
+                    }
+                    Ok(text.to_owned())
+                }),
+            Err(e) => Err(e),
+        };
+        if document
+            .as_ref()
+            .is_err_and(DbError::requires_mssql_disconnect)
+        {
+            return document;
+        }
+        mssql_rows(&mut client, limits, "restore SHOWPLAN_XML", toggle(false)).await?;
+        self.client = Some(client);
+        self.poisoned = false;
+        match document {
+            Err(DbError::MsSql { source, .. }) if source.code() == Some(262) => Err(DbError::Data(
+                "SQL Server denied SHOWPLAN permission for the estimated plan (262)".into(),
+            )),
+            other => other,
         }
     }
 

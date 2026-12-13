@@ -1,0 +1,126 @@
+{
+  "mssql-demo": {
+    "digest": "648ec3e6aa1f920d9856bc0f88e7a03a7c728ea999cc973eb88f44b643c65ca9",
+    "scores": {
+      "attached": {
+        "false_zero": 0,
+        "known": 30,
+        "max": 1.0212765957446808,
+        "missed_zero": 5,
+        "nonempty_known": 25,
+        "q95": 1.0212765957446808
+      },
+      "cases": 382,
+      "logical": {
+        "false_zero": 0,
+        "known": 25,
+        "max": 1.0,
+        "missed_zero": 0,
+        "nonempty_known": 22,
+        "q95": 1.0
+      },
+      "measured": 30,
+      "native": {
+        "false_zero": 0,
+        "known": 30,
+        "max": 1.0212765957446808,
+        "missed_zero": 5,
+        "nonempty_known": 25,
+        "q95": 1.0212765957446808
+      }
+    }
+  },
+  "postgres-buh": {
+    "digest": "d5b6b25264170b8b5455c51e6ceb0ec73b9dfb5440bc27141df9825b29665037",
+    "scores": {
+      "attached": {
+        "false_zero": 0,
+        "known": 571,
+        "max": 3.0,
+        "missed_zero": 329,
+        "nonempty_known": 171,
+        "q95": 1.0
+      },
+      "cases": 636,
+      "logical": {
+        "false_zero": 0,
+        "known": 373,
+        "max": 1.0245746691871456,
+        "missed_zero": 2,
+        "nonempty_known": 170,
+        "q95": 1.0
+      },
+      "measured": 571,
+      "native": {
+        "false_zero": 0,
+        "known": 571,
+        "max": 3.0,
+        "missed_zero": 329,
+        "nonempty_known": 171,
+        "q95": 1.0
+      }
+    }
+  },
+  "postgres-demo": {
+    "digest": "26cc7610d857f709d88c13eef29fce0a0e6270ef0d4d9e871f46de139b479bc4",
+    "scores": {
+      "attached": {
+        "false_zero": 0,
+        "known": 401,
+        "max": 13.136363636363637,
+        "missed_zero": 120,
+        "nonempty_known": 182,
+        "q95": 2.0
+      },
+      "cases": 382,
+      "logical": {
+        "false_zero": 0,
+        "known": 330,
+        "max": 1.0602409638554218,
+        "missed_zero": 0,
+        "nonempty_known": 166,
+        "q95": 1.0
+      },
+      "measured": 401,
+      "native": {
+        "false_zero": 0,
+        "known": 401,
+        "max": 13.136363636363637,
+        "missed_zero": 120,
+        "nonempty_known": 182,
+        "q95": 2.0
+      }
+    }
+  },
+  "postgres-unf": {
+    "digest": "6b054e550613dd2ee63fae0ec059ee9d370a60a02122e6eee75b58b1e7a956dc",
+    "scores": {
+      "attached": {
+        "false_zero": 0,
+        "known": 604,
+        "max": 200.0,
+        "missed_zero": 295,
+        "nonempty_known": 239,
+        "q95": 2.015
+      },
+      "cases": 708,
+      "logical": {
+        "false_zero": 0,
+        "known": 411,
+        "max": 1.0408163265306123,
+        "missed_zero": 2,
+        "nonempty_known": 227,
+        "q95": 1.0
+      },
+      "measured": 604,
+      "native": {
+        "false_zero": 0,
+        "known": 604,
+        "max": 200.0,
+        "missed_zero": 295,
+        "nonempty_known": 239,
+        "q95": 2.015
+      }
+    }
+  }
+}

@@ -101,6 +101,7 @@ pub(super) fn compile_restriction_predicate(
                     constants: None,
                     aggregate: None,
                     used_fields: RefCell::new(BTreeSet::new()),
+                    plain_storage: false,
                     current_table: true,
                 }],
                 dialect,
@@ -220,6 +221,7 @@ fn restriction_join_scope(
         constants: None,
         aggregate: None,
         used_fields: RefCell::new(BTreeSet::new()),
+        plain_storage: false,
         current_table: false,
     })
 }
@@ -1206,14 +1208,21 @@ pub(super) fn has_reference_table(kind: MetadataKind) -> bool {
     )
 }
 
-pub(super) fn compile_metadata_value(
-    token: &Token<'_>,
+/// Distinguish a stored reference from an identifier that requires a row lookup.
+pub(super) enum MetadataValue {
+    /// Physical RRRef bytes of an enumeration member or empty reference.
+    Literal([u8; 16]),
+    /// Object and predefined identifier for the reference subquery.
+    Lookup(ObjectId, [u8; 16]),
+}
+
+/// Resolve the same VALUE operand for SQL generation and offline estimation.
+pub(super) fn resolve_metadata_value(
     kind_token: &Token<'_>,
     object_token: &Token<'_>,
     value_token: &Token<'_>,
     snapshot: &MetadataSnapshot,
-    dialect: SqlDialect,
-) -> Result<String, QueryDiagnostic> {
+) -> Result<MetadataValue, QueryDiagnostic> {
     let kind = kind_from_query_name(kind_token.lexeme).ok_or_else(|| {
         QueryDiagnostic::at(
             QueryDiagnosticKind::UnknownObject,
@@ -1242,7 +1251,7 @@ pub(super) fn compile_metadata_value(
                     ),
                 )
             })?;
-        return Ok(dialect.binary_literal(&[0; 16]));
+        return Ok(MetadataValue::Literal([0; 16]));
     }
     // A chart of accounts keeps its predefined accounts the way a catalog
     // does: by `_PredefinedID` in its own table. The other charts keep
@@ -1285,11 +1294,31 @@ pub(super) fn compile_metadata_value(
                 ),
             )
         })?;
-    let literal = dialect.binary_literal(&value.guid.to_1c_bytes());
-    if kind == MetadataKind::Enumeration {
-        return Ok(literal);
-    }
+    // Only enumeration members store the metadata GUID as the row identifier.
+    let bytes = value.guid.to_1c_bytes();
+    Ok(if kind == MetadataKind::Enumeration {
+        MetadataValue::Literal(bytes)
+    } else {
+        MetadataValue::Lookup(object_id, bytes)
+    })
+}
 
+/// Render a reference literal or select the row with the matching predefined ID.
+pub(super) fn compile_metadata_value(
+    token: &Token<'_>,
+    kind_token: &Token<'_>,
+    object_token: &Token<'_>,
+    value_token: &Token<'_>,
+    snapshot: &MetadataSnapshot,
+    dialect: SqlDialect,
+) -> Result<String, QueryDiagnostic> {
+    let (object_id, bytes) =
+        match resolve_metadata_value(kind_token, object_token, value_token, snapshot)? {
+            MetadataValue::Literal(bytes) => return Ok(dialect.binary_literal(&bytes)),
+            MetadataValue::Lookup(id, bytes) => (id, bytes),
+        };
+    // A predefined ID is a lookup key, not the physical reference.
+    let literal = dialect.binary_literal(&bytes);
     let object = snapshot.object_by_id(object_id).ok_or_else(|| {
         QueryDiagnostic::at(
             QueryDiagnosticKind::Metadata,
@@ -1789,6 +1818,84 @@ fn extension_table_base(candidate: &str) -> Option<&str> {
         .map(|()| prefix)
 }
 
+/// Resolve the exact storage columns used by the register ranking window.
+pub(super) fn slice_columns<'a>(
+    slice: &crate::query::core::ast::SliceAst<'_, '_>,
+    snapshot: &MetadataSnapshot,
+    object: &MetadataObject,
+    fields: &'a [QueryableField],
+) -> Result<(&'a str, Vec<&'a str>), QueryDiagnostic> {
+    // Every slice orders the input by the stored period.
+    let period = fields
+        .iter()
+        .find(|field| names_equal(&field.schema_name, "Period"))
+        .ok_or_else(|| {
+            QueryDiagnostic::at(
+                QueryDiagnosticKind::NotLive,
+                Some(slice.token),
+                format!("{} requires a live Period field", slice.kind.name()),
+            )
+        })?;
+    let period_column = single_column(period, slice.token)?;
+
+    // Config dimensions and data separators define each independent partition.
+    let physical_table = object
+        .physical_table
+        .as_deref()
+        .expect("a live information register has a physical table");
+    let owned_fields = snapshot
+        .fields()
+        .iter()
+        .filter(|field| {
+            field
+                .owner_tables
+                .iter()
+                .any(|owner| names_equal(owner, physical_table))
+        })
+        .collect::<Vec<_>>();
+    if !owned_fields.is_empty() && owned_fields.iter().all(|field| field.purpose.is_none()) {
+        return Err(QueryDiagnostic::at(
+            QueryDiagnosticKind::Metadata,
+            Some(slice.token),
+            format!(
+                "{} dimension roles are unavailable in Config metadata",
+                slice.kind.name()
+            ),
+        ));
+    }
+
+    // Composite dimensions contribute each storage member exactly once.
+    let mut partition_names = BTreeSet::new();
+    let mut partition_columns = Vec::new();
+    for metadata_field in owned_fields.iter().filter(|field| {
+        field.data_separator
+            || field.purpose == Some(ConfigFieldPurpose::InformationRegisterDimension)
+    }) {
+        let schema_name = format!("Fld{}", metadata_field.number);
+        let field = fields
+            .iter()
+            .find(|field| names_equal(&field.schema_name, &schema_name))
+            .ok_or_else(|| {
+                QueryDiagnostic::at(
+                    QueryDiagnosticKind::NotLive,
+                    Some(slice.token),
+                    format!(
+                        "{} dimension {:?} has no live physical representation",
+                        slice.kind.name(),
+                        metadata_field.name.as_deref().unwrap_or(&schema_name)
+                    ),
+                )
+            })?;
+        for column in &field.columns {
+            if partition_names.insert(column.physical_name.to_lowercase()) {
+                partition_columns.push(column.physical_name.as_str());
+            }
+        }
+    }
+
+    Ok((&period_column.physical_name, partition_columns))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn compile_source_relation(
     source: &SourceAst<'_, '_>,
@@ -1878,72 +1985,12 @@ pub(super) fn compile_source_relation(
             ),
         ));
     }
-    let period = fields
-        .iter()
-        .find(|field| names_equal(&field.schema_name, "Period"))
-        .ok_or_else(|| {
-            QueryDiagnostic::at(
-                QueryDiagnosticKind::NotLive,
-                Some(slice.token),
-                format!("{} requires a live Period field", slice.kind.name()),
-            )
-        })?;
-    let period_column = single_column(period, slice.token)?;
-
-    let physical_table = object
-        .physical_table
-        .as_deref()
-        .expect("a live information register has a physical table");
-    let owned_fields = snapshot
-        .fields()
-        .iter()
-        .filter(|field| {
-            field
-                .owner_tables
-                .iter()
-                .any(|owner| names_equal(owner, physical_table))
-        })
+    // Use the same physical partition and ordering columns as plan capture.
+    let (period_column, dimensions) = slice_columns(slice, snapshot, object, fields)?;
+    let partition_columns = dimensions
+        .into_iter()
+        .map(|name| dialect.qualified_column(Some("__slice_base"), name))
         .collect::<Vec<_>>();
-    if !owned_fields.is_empty() && owned_fields.iter().all(|field| field.purpose.is_none()) {
-        return Err(QueryDiagnostic::at(
-            QueryDiagnosticKind::Metadata,
-            Some(slice.token),
-            format!(
-                "{} dimension roles are unavailable in Config metadata",
-                slice.kind.name()
-            ),
-        ));
-    }
-
-    let mut partition_names = BTreeSet::new();
-    let mut partition_columns = Vec::new();
-    for metadata_field in owned_fields.iter().filter(|field| {
-        field.data_separator
-            || field.purpose == Some(ConfigFieldPurpose::InformationRegisterDimension)
-    }) {
-        let schema_name = format!("Fld{}", metadata_field.number);
-        let field = fields
-            .iter()
-            .find(|field| names_equal(&field.schema_name, &schema_name))
-            .ok_or_else(|| {
-                QueryDiagnostic::at(
-                    QueryDiagnosticKind::NotLive,
-                    Some(slice.token),
-                    format!(
-                        "{} dimension {:?} has no live physical representation",
-                        slice.kind.name(),
-                        metadata_field.name.as_deref().unwrap_or(&schema_name)
-                    ),
-                )
-            })?;
-        for column in &field.columns {
-            if partition_names.insert(column.physical_name.to_lowercase()) {
-                partition_columns
-                    .push(dialect.qualified_column(Some("__slice_base"), &column.physical_name));
-            }
-        }
-    }
-
     let period_bound = slice
         .period
         .as_ref()
@@ -1981,6 +2028,7 @@ pub(super) fn compile_source_relation(
                 constants: None,
                 aggregate: None,
                 used_fields: RefCell::new(BTreeSet::new()),
+                plain_storage: false,
                 current_table: false,
             }],
             dialect,
@@ -2008,8 +2056,7 @@ pub(super) fn compile_source_relation(
         None
     };
 
-    let qualified_period =
-        dialect.qualified_column(Some("__slice_base"), &period_column.physical_name);
+    let qualified_period = dialect.qualified_column(Some("__slice_base"), period_column);
     let mut predicates =
         separator_predicates(catalog, live_table, "__slice_base", slice.token, dialect)?;
     if let Some(period_bound) = period_bound {

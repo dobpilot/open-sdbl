@@ -313,3 +313,38 @@ pub(crate) fn escape(value: &str) -> String {
     out.push('"');
     out
 }
+
+/// Reconstruct typed temporary definitions shared by compilation and plan tests.
+pub(crate) fn temporary_tables<B: open_sdbl::query::Backend>(
+    compiler: &open_sdbl::query::QueryCompiler<'_, B>,
+    session: &SessionParameters,
+    predefined: &[QueryParameter],
+) -> Result<open_sdbl::query::TempTablesManager, open_sdbl::query::QueryDiagnostic> {
+    use open_sdbl::query::{CompileOptions, TempTablesManager};
+
+    // Compile each placeholder in the same separator context as the batch.
+    let mut manager = TempTablesManager::new();
+    for parameter in predefined {
+        let ParameterValue::Table { columns, .. } = parameter.value() else {
+            continue;
+        };
+        let name = parameter.name().trim_start_matches("__vt_");
+        let projection = if columns.is_empty() {
+            "1 КАК __stub".to_owned()
+        } else {
+            columns
+                .iter()
+                .map(|column| format!("Т.{0} КАК {0}", column.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let definition = format!(
+            "ВЫБРАТЬ {projection} ПОМЕСТИТЬ {name} ИЗ &{} КАК Т;",
+            parameter.name()
+        );
+        let one = [parameter.clone()];
+        let definition_options = CompileOptions::new().parameters(&one).session(session);
+        compiler.compile_batch(&definition, &definition_options, &mut manager)?;
+    }
+    Ok(manager)
+}

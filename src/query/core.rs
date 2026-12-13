@@ -1,5 +1,6 @@
 //! Bounded compilation of 1C SELECT queries through resolved metadata.
 
+pub mod analysis;
 mod ast;
 mod codegen;
 mod common_settings;
@@ -55,7 +56,7 @@ pub use types::TypeValue;
 pub use usage::{FieldUsage, FieldUsageRequest, FieldUse};
 
 pub(super) use codegen::{
-    compile_batch, compile_materialized_batch, compile_presentation_lookup, compile_query,
-    prepare_query_with,
+    compile_batch, compile_batch_with_analysis, compile_materialized_batch,
+    compile_presentation_lookup, compile_query, prepare_query_with,
 };
 pub(super) use dialect::SqlDialect;

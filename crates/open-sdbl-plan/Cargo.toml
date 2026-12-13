@@ -1,0 +1,16 @@
+[package]
+name = "open-sdbl-plan"
+version = "0.10.5"
+edition = "2024"
+rust-version = "1.85"
+description = "Logical SDBL query plans, cardinality estimates and index analysis"
+license = "MIT"
+repository = "https://github.com/dobpilot/open-sdbl"
+
+[dependencies]
+open-sdbl = { path = "../..", version = "0.10.5" }
+serde_json = { version = "1", features = ["unbounded_depth"] }
+roxmltree = "0.20"
+
+[dev-dependencies]
+sha2 = "0.11"
