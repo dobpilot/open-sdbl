@@ -12,6 +12,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::error::CliError;
 use crate::output::{MAX_CELL_WIDTH, MAX_PRINTED_ROWS, bounded_field, escape_field};
 
+#[cfg(any(unix, test))]
 use super::*;
 
 #[cfg(test)]

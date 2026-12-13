@@ -1,7 +1,9 @@
 //! The terminal itself: reading a bounded line, the pinned footer, the
 //! UTF-8 guard and size detection.
 
-use std::io::{self, Write};
+use std::io;
+#[cfg(unix)]
+use std::io::Write;
 #[cfg(target_os = "linux")]
 use std::mem::MaybeUninit;
 
@@ -9,6 +11,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 
 use crate::error::CliError;
 
+#[cfg(any(unix, test))]
 use super::*;
 
 #[cfg(test)]
