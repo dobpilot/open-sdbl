@@ -705,16 +705,18 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "open-sdbl"
-version = "0.10.5"
+version = "0.11.0"
 
 [[package]]
 name = "open-sdbl-db"
-version = "0.10.5"
+version = "0.11.0"
 dependencies = [
  "futures-util",
  "open-sdbl",
+ "open-sdbl-plan",
  "rustls",
  "rustls-native-certs",
+ "serde_json",
  "tiberius",
  "tokio",
  "tokio-postgres",
@@ -735,10 +737,11 @@ dependencies = [
 
 [[package]]
 name = "open-sdbl-pgwire"
-version = "0.10.5"
+version = "0.11.0"
 dependencies = [
  "open-sdbl",
  "open-sdbl-db",
+ "open-sdbl-plan",
  "percent-encoding",
  "ring",
  "roxmltree",
@@ -748,6 +751,15 @@ dependencies = [
  "tokio-rustls",
  "xmlparser",
  "zeroize",
+]
+
+[[package]]
+name = "open-sdbl-plan"
+version = "0.11.0"
+dependencies = [
+ "open-sdbl",
+ "roxmltree",
+ "serde_json",
 ]
 
 [[package]]

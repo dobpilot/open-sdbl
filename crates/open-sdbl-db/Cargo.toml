@@ -1,6 +1,6 @@
 [package]
 name = "open-sdbl-db"
-version = "0.10.5"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Database layer for open-sdbl: sessions, metadata acquisition and access rights"
@@ -17,9 +17,9 @@ plan-test-trace = []
 [dependencies]
 # Keep the decimal spelling of PostgreSQL histogram bounds and frequent values.
 serde_json = { version = "1", features = ["arbitrary_precision"] }
-open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.10.5" }
+open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.11.0" }
 futures-util = "0.3.34"
-open-sdbl = { path = "../..", version = "0.10.5" }
+open-sdbl = { path = "../..", version = "0.11.0" }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8.2"
 tiberius = { version = "0.12.3", default-features = false, features = ["native-tls", "tds73"] }
