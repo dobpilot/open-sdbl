@@ -87,7 +87,7 @@ SHALL permit login only for a primary `MATCH` against that user's
 `StoredPasswordValue` read from the `v8users` record and enabled standard
 authentication, using the `access-rights` contract with secondary mode
 `NONE`. Synthetic sources SHALL NOT authenticate production clients.
-Supported algorithms SHALL be legacy SHA-1 and four-field IDs 1–3.
+Supported algorithms SHALL be legacy SHA-1 (two fields or normalized ID 0 with empty salt) and four-field IDs 1–3.
 
 #### Scenario: Correct password over TLS
 - **WHEN** `Петрова (бухгалтер)` has standard authentication enabled and a
@@ -98,7 +98,7 @@ Supported algorithms SHALL be legacy SHA-1 and four-field IDs 1–3.
 
 #### Scenario: Extended supported password profiles
 - **WHEN** a user with standard authentication enabled and a supported
-  record supplies a password matching H1 under four-field ID 1, 2, or 3
+  record supplies a password matching H1 under unsalted ID 0 or ID 1, 2, or 3
 - **THEN** each profile permits the same successful startup as legacy SHA-1
 
 #### Scenario: Wrong password is refused
@@ -124,7 +124,7 @@ or hashes to the client, and SHALL NOT send `AuthenticationOk` on failure.
 - **THEN** both receive `28P01` with the same message
 
 #### Scenario: Unsupported profile and unknown source fail closed
-- **WHEN** one user's value has four-field algorithm ID 0 or an unknown ID
+- **WHEN** one user's value has four-field algorithm ID 0 with nonempty salt or an unknown ID
   and another user's
   `StoredPasswordValue` source mapping is unconfirmed
 - **THEN** both connections receive the same `28P01` message as a wrong

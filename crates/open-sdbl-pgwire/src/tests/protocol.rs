@@ -376,11 +376,11 @@ async fn every_failure_is_the_same_authentication_error() {
     answers.push(failed(&harness, "EDIEvents", PASSWORD).await);
     // A user whose record has no confirmed mapping.
     answers.push(failed(&harness, "Администратор", PASSWORD).await);
-    let legacy_with_id_zero = format!("{DEMO},0,");
+    let salted_legacy = format!("{DEMO},0,salt");
     let legacy_with_unknown_id = format!("{DEMO},7,abc");
     for (stored, source, state, password) in [
         (
-            Box::leak(legacy_with_id_zero.into_boxed_str()) as &str,
+            Box::leak(salted_legacy.into_boxed_str()) as &str,
             SourceProfile::PublicStoredValue8327,
             PasswordState::Unknown,
             PASSWORD,

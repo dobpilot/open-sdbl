@@ -1,5 +1,9 @@
 # Synthetic stored-password vectors; see generate.py for provenance.
 # name	source	password_state	secondary_mode	candidate_hex	stored_value	status	reason	profile	primary	upper	consistency
+sha1-id-zero-match-public-stored-value-8.3.27	public-stored-value-8.3.27	unknown	NONE	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=,0,	MATCH	PRIMARY_DIGEST_MATCH	LEGACY_SHA1	true	-	not_checked
+sha1-id-zeros	public-stored-value-8.3.27	unknown	NONE	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=,000,	MATCH	PRIMARY_DIGEST_MATCH	LEGACY_SHA1	true	-	not_checked
+sha1-id-zero-space	public-stored-value-8.3.27	unknown	NONE	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=,0, 	UNSUPPORTED_PROFILE	NONCANONICAL_LEGACY_RECORD	-	-	-	not_checked
+sha1-id-zero-invalid-h2	public-stored-value-8.3.27	unknown	NONE	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,!,0,	INVALID_RECORD	INVALID_BASE64	LEGACY_SHA1	-	-	not_checked
 demo-match	synthetic-public-stored-value-legacy	unknown	NONE	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=	MATCH	PRIMARY_DIGEST_MATCH	LEGACY_SHA1	true	-	not_checked
 demo-match-diagnostic	synthetic-public-stored-value-legacy	unknown	ASCII_UPPER_DIAGNOSTIC	5061537331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=	MATCH	PRIMARY_DIGEST_MATCH	LEGACY_SHA1	true	true	consistent
 demo-upper-only	synthetic-public-stored-value-legacy	unknown	ASCII_UPPER_DIAGNOSTIC	5041535331323321	IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk=	NO_MATCH	PRIMARY_DIGEST_MISMATCH	LEGACY_SHA1	false	true	not_established

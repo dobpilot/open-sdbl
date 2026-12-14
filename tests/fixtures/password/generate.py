@@ -24,7 +24,7 @@ SOURCES = {
     "public-stored-value-legacy",
     "synthetic-public-stored-value-legacy",
 }
-PROFILES = {"1": "SHA256", "2": "SHA512", "3": "PBKDF2_HMAC_SHA256"}
+PROFILES = {"0": "LEGACY_SHA1", "1": "SHA256", "2": "SHA512", "3": "PBKDF2_HMAC_SHA256"}
 LENGTHS = {"LEGACY_SHA1": 20, "SHA256": 32, "SHA512": 64, "PBKDF2_HMAC_SHA256": 64}
 
 
@@ -70,7 +70,7 @@ def verify(candidate, stored, source, state, mode):
         if not ident or any(c not in "0123456789" for c in ident):
             return early("INVALID_RECORD", "INVALID_ALGORITHM_ID")
         ident = ident.lstrip("0") or "0"
-        if ident == "0":
+        if ident == "0" and fields[3]:
             return early("UNSUPPORTED_PROFILE", "NONCANONICAL_LEGACY_RECORD")
         if ident not in PROFILES:
             return early("UNSUPPORTED_PROFILE", "UNKNOWN_ALGORITHM_ID")
@@ -129,6 +129,10 @@ DEMO = "IaYx2h3Z5OS8l6IvFucwUQxq2E0=,pfQAOj19NcDRSmGz4CwWTv6dRSk="
 EMPTY_SHA1 = b64(hashlib.sha1(b"").digest())
 
 # The supplied synthetic demo and its documented variants.
+case("sha1-id-zero-match-public-stored-value-8.3.27", PASSWORD, DEMO + ",0,")
+case("sha1-id-zeros", PASSWORD, DEMO + ",000,")
+case("sha1-id-zero-space", PASSWORD, DEMO + ",0, ")
+case("sha1-id-zero-invalid-h2", PASSWORD, DEMO.split(",")[0] + ",!,0,")
 case("demo-match", PASSWORD, DEMO, "synthetic-public-stored-value-legacy")
 case("demo-match-diagnostic", PASSWORD, DEMO, "synthetic-public-stored-value-legacy", mode="ASCII_UPPER_DIAGNOSTIC")
 case("demo-upper-only", b"PASS123!", DEMO, "synthetic-public-stored-value-legacy", mode="ASCII_UPPER_DIAGNOSTIC")

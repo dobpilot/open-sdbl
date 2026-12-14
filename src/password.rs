@@ -3,11 +3,11 @@
 //!
 //! The algorithm is the one the maintainer supplied on 2026-10-26 as the
 //! Python `verify_password` v0.2 function, covering the 8.3.27.2342
-//! algorithm profiles:
+//! algorithm profiles, extended for unsalted ID 0 observed on 8.3.27.1989:
 //!
 //! | Record | Profile | Algorithm on `candidate ‖ salt` | Digest bytes |
 //! |---|---|---|---|
-//! | `H1,H2` | [`PasswordProfile::LegacySha1`] | SHA-1, no salt | 20 |
+//! | `H1,H2` or `H1,H2,0,` | [`PasswordProfile::LegacySha1`] | SHA-1, no salt | 20 |
 //! | `H1,H2,1,salt` | [`PasswordProfile::Sha256`] | SHA-256 | 32 |
 //! | `H1,H2,2,salt` | [`PasswordProfile::Sha512`] | SHA-512 | 64 |
 //! | `H1,H2,3,salt` | [`PasswordProfile::Pbkdf2HmacSha256`] | PBKDF2-HMAC-SHA256, empty separate salt, 16,000 iterations | 64 |
@@ -286,9 +286,9 @@ pub enum VerificationReason {
     EmptyStoredValue,
     /// `INDETERMINATE`: the selected hash could not be computed.
     HashUnavailable,
-    /// `UNSUPPORTED_PROFILE`: a four-field record with algorithm ID 0.
+    /// `UNSUPPORTED_PROFILE`: a four-field record with algorithm ID 0 and nonempty salt.
     NoncanonicalLegacyRecord,
-    /// `UNSUPPORTED_PROFILE`: an algorithm ID other than 1–3.
+    /// `UNSUPPORTED_PROFILE`: an algorithm ID outside 0–3.
     UnknownAlgorithmId,
     /// `INVALID_RECORD`: neither two nor four comma-separated fields.
     InvalidFieldCount,
@@ -378,7 +378,7 @@ impl VerificationReason {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PasswordProfile {
-    /// Two-field `H1,H2`: unsalted SHA-1.
+    /// `H1,H2` or `H1,H2,0,`: unsalted SHA-1.
     LegacySha1,
     /// Four-field ID 1: SHA-256.
     Sha256,
@@ -633,6 +633,7 @@ fn verify_bounded(
             }
             let normalized = id.trim_start_matches('0');
             let profile = match normalized {
+                "" if salt.is_empty() => PasswordProfile::LegacySha1,
                 "" => return early(VerificationReason::NoncanonicalLegacyRecord),
                 "1" => PasswordProfile::Sha256,
                 "2" => PasswordProfile::Sha512,

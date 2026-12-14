@@ -9,7 +9,7 @@ mod record;
 
 #[tokio::test]
 async fn native_shaped_extended_records_authenticate_through_user_data() {
-    for tag in ["sha256", "sha512"] {
+    for tag in ["sha1-id-zero", "sha256", "sha512"] {
         let vector = include_str!("../../../../tests/fixtures/password/vectors.tsv")
             .lines()
             .find(|l| l.starts_with(&format!("{tag}-match-public-stored-value-8.3.27\t")))
