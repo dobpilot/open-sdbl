@@ -1,6 +1,6 @@
 [package]
 name = "open-sdbl-cli"
-version = "0.11.1"
+version = "0.11.2"
 edition = "2024"
 rust-version = "1.85"
 description = "Command-line applications for open-sdbl"
@@ -14,7 +14,7 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
-open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.11.1" }
+open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.11.2" }
 open-sdbl = { path = "../.." }
 open-sdbl-db = { path = "../open-sdbl-db" }
 open-sdbl-pgwire = { path = "../open-sdbl-pgwire" }
