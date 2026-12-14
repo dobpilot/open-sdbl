@@ -42,7 +42,7 @@ pub struct UserData {
     /// single extended record string — when
     /// the record carries one. Private and absent from [`fmt::Debug`]: a
     /// stored hash is omitted from `Debug` and normal verification output.
-    stored_password: Option<String>,
+    stored_password: Result<String, &'static str>,
 }
 
 impl fmt::Debug for UserData {
@@ -66,7 +66,13 @@ impl UserData {
     /// The returned value is a password hash and must be treated as a secret.
     #[must_use]
     pub fn sensitive_stored_password_for_diagnostics(&self) -> Option<&str> {
-        self.stored_password.as_deref()
+        self.stored_password.as_deref().ok()
+    }
+
+    /// Fixed, credential-free reason why the stored value could not be extracted.
+    #[must_use]
+    pub fn password_record_diagnostic(&self) -> Option<&'static str> {
+        self.stored_password.as_ref().err().copied()
     }
 
     /// Verifies a password for this user through the `access-rights`
@@ -99,13 +105,13 @@ impl UserData {
         options: &VerificationOptions,
     ) -> PasswordVerification {
         match &self.stored_password {
-            Some(stored) => {
+            Ok(stored) => {
                 let options = options.clone().source(SourceProfile::PublicStoredValue8327);
                 verify_stored_password(candidate, stored, &options)
             }
             // A record with no stored value at the measured position is
             // not a confirmed source, so the result stays indeterminate.
-            None => {
+            Err(_) => {
                 let options = options.clone().source(SourceProfile::Unconfirmed);
                 verify_stored_password(candidate, "", &options)
             }
@@ -286,17 +292,30 @@ pub fn decode_user_data(blob: &[u8]) -> Result<UserData, MetadataError> {
 /// `"H1,H2"` value the verifier reads. Extended native records retain these
 /// slots and put the algorithm and literal salt in the counted suffix.
 /// The earlier packed-string form remains supported. Both digest fields
-/// empty means the record has no password slot and yields `None`.
-fn decode_stored_password(fields: &[Value]) -> Option<String> {
-    let roles_index = fields.iter().position(|value| value.as_list().is_some())?;
-    let primary = fields.get(roles_index.checked_add(7)?)?.as_string()?;
-    let secondary = fields.get(roles_index.checked_add(8)?)?.as_string()?;
+/// empty means the record has no password slot.
+fn decode_stored_password(fields: &[Value]) -> Result<String, &'static str> {
+    let roles_index = fields
+        .iter()
+        .position(|value| value.as_list().is_some())
+        .ok_or("SOURCE_PROFILE_UNCONFIRMED roles_missing")?;
+    let primary = fields
+        .get(roles_index + 7)
+        .and_then(Value::as_string)
+        .ok_or("SOURCE_PROFILE_UNCONFIRMED primary_slot_invalid")?;
+    let secondary = fields
+        .get(roles_index + 8)
+        .and_then(Value::as_string)
+        .ok_or("SOURCE_PROFILE_UNCONFIRMED secondary_slot_invalid")?;
     if primary.is_empty() && secondary.is_empty() {
-        return None;
+        return Err("SOURCE_PROFILE_UNCONFIRMED slots_empty");
     }
     if let Some(count) = fields.get(17).and_then(Value::as_u32)
         && let Some(optional) = fields
-            .get(30usize.checked_add(count as usize)?)
+            .get(
+                30usize
+                    .checked_add(count as usize)
+                    .ok_or("SOURCE_PROFILE_UNCONFIRMED binding_count_invalid")?,
+            )
             .and_then(Value::as_u32)
         && optional >= 2
     {
@@ -307,12 +326,12 @@ fn decode_stored_password(fields: &[Value]) -> Option<String> {
     if fields.len() >= 31 && !has_legacy_password_suffix(fields) {
         // A damaged counter must not hide an extended suffix and make its
         // main digest slots appear to be an unrelated legacy record.
-        return None;
+        return Err("SOURCE_PROFILE_UNCONFIRMED legacy_layout_invalid");
     }
     if primary.contains(',') {
-        return Some(primary.to_owned());
+        return Ok(primary.to_owned());
     }
-    Some(format!("{primary},{secondary}"))
+    Ok(format!("{primary},{secondary}"))
 }
 
 // Validate the counted tail without coupling authentication to the interface
@@ -350,7 +369,7 @@ fn has_legacy_password_suffix(fields: &[Value]) -> bool {
     }
 }
 
-/// Confirmed native shapes: optional blocks of two or five strings followed
+/// Confirmed native shapes: optional blocks of two, three or five strings followed
 /// by [algorithm, literal salt, 0, 0, 0, string]. No algorithm is inferred
 /// from digest length, and the legacy backup digests are never consumed.
 fn decode_extended_password(
@@ -358,58 +377,82 @@ fn decode_extended_password(
     roles_index: usize,
     primary: &str,
     secondary: &str,
-) -> Option<String> {
+) -> Result<String, &'static str> {
+    const HEADER: &str = "SOURCE_PROFILE_UNCONFIRMED extended_header_invalid";
+    const BINDINGS: &str = "SOURCE_PROFILE_UNCONFIRMED bindings_invalid";
     if roles_index != 5 {
-        return None;
+        return Err(HEADER);
     }
     for index in [4, 6] {
-        Guid::from_str(fields.get(index)?.as_scalar()?).ok()?;
+        Guid::from_str(fields.get(index).and_then(Value::as_scalar).ok_or(HEADER)?)
+            .map_err(|_| HEADER)?;
     }
-    let Value::Atom(count) = fields.get(17)? else {
-        return None;
+    let Value::Atom(count) = fields.get(17).ok_or(BINDINGS)? else {
+        return Err(BINDINGS);
     };
-    let count = count.parse::<usize>().ok()?;
-    for binding in fields.get(18..18usize.checked_add(count)?)? {
-        let [name, value] = binding.as_list()? else {
-            return None;
+    let count = count.parse::<usize>().map_err(|_| BINDINGS)?;
+    for binding in fields
+        .get(18..18usize.checked_add(count).ok_or(BINDINGS)?)
+        .ok_or(BINDINGS)?
+    {
+        let [name, value] = binding.as_list().ok_or(BINDINGS)? else {
+            return Err(BINDINGS);
         };
-        name.as_string()?;
-        value.as_string()?;
+        name.as_string().ok_or(BINDINGS)?;
+        value.as_string().ok_or(BINDINGS)?;
     }
-    let optional_index = 30usize.checked_add(count)?;
+    let optional_index = 30usize.checked_add(count).ok_or(BINDINGS)?;
     let (algorithm, salt) = extended_password_tail(fields, optional_index)?;
-    Some(format!("{primary},{secondary},{algorithm},{salt}"))
+    Ok(format!("{primary},{secondary},{algorithm},{salt}"))
 }
 
-fn extended_password_tail(fields: &[Value], optional_index: usize) -> Option<(&str, &str)> {
-    let Value::Atom(optional) = fields.get(optional_index)? else {
-        return None;
+fn extended_password_tail(
+    fields: &[Value],
+    optional_index: usize,
+) -> Result<(&str, &str), &'static str> {
+    const COUNT: &str = "SOURCE_PROFILE_UNCONFIRMED optional_count_invalid";
+    const SHAPE: &str = "SOURCE_PROFILE_UNCONFIRMED suffix_shape_invalid";
+    let Value::Atom(optional) = fields.get(optional_index).ok_or(COUNT)? else {
+        return Err(COUNT);
     };
-    let optional = optional.parse::<usize>().ok()?;
-    if !matches!(optional, 2 | 5) {
-        return None;
+    let optional = optional.parse::<usize>().map_err(|_| COUNT)?;
+    if !matches!(optional, 2 | 3 | 5) {
+        return Err(match optional {
+            4 => "SOURCE_PROFILE_UNCONFIRMED optional_count_4",
+            _ => "SOURCE_PROFILE_UNCONFIRMED optional_count_unsupported",
+        });
     }
-    let start = optional_index.checked_add(1)?;
-    let suffix_start = start.checked_add(optional)?;
-    for field in fields.get(start..suffix_start)? {
-        field.as_string()?;
+    let start = optional_index.checked_add(1).ok_or(COUNT)?;
+    let suffix_start = start.checked_add(optional).ok_or(COUNT)?;
+    for field in fields.get(start..suffix_start).ok_or(SHAPE)? {
+        field
+            .as_string()
+            .ok_or("SOURCE_PROFILE_UNCONFIRMED optional_type_invalid")?;
     }
-    let [Value::Atom(algorithm), salt, third, fourth, fifth, last] = fields.get(suffix_start..)?
+    let [Value::Atom(algorithm), salt, third, fourth, fifth, last] =
+        fields.get(suffix_start..).ok_or(SHAPE)?
     else {
-        return None;
+        return Err(SHAPE);
     };
     if [third, fourth, fifth]
         .iter()
         .any(|v| !matches!(v, Value::Atom(s) if s == "0"))
     {
-        return None;
+        return Err("SOURCE_PROFILE_UNCONFIRMED suffix_flags_invalid");
     }
-    last.as_string()?;
-    Some((algorithm, salt.as_string()?))
+    last.as_string().ok_or(SHAPE)?;
+    let salt = salt
+        .as_string()
+        .ok_or("SOURCE_PROFILE_UNCONFIRMED salt_type_invalid")?;
+    // The three-string layout was observed only for unsalted SHA-1.
+    if optional == 3 && (algorithm != "0" || !salt.is_empty()) {
+        return Err("SOURCE_PROFILE_UNCONFIRMED three_string_profile_unsupported");
+    }
+    Ok((algorithm, salt))
 }
 
 // Позиция блока общая для измеренных старых записей и расширенных записей
-// SHA-256 и SHA-512. Счётчик необязательных строк и хвост проверяются отдельно.
+// SHA-1, SHA-256 и SHA-512. Счётчик необязательных строк и хвост проверяются отдельно.
 fn decode_data_separation(fields: &[Value]) -> Option<Vec<(String, String)>> {
     let count = usize::try_from(fields.get(17)?.as_u32()?).ok()?;
     let optional_index = 30usize.checked_add(count)?;
@@ -430,9 +473,10 @@ fn decode_data_separation(fields: &[Value]) -> Option<Vec<(String, String)>> {
                 _ => return None,
             }
         }
+        3 if extended_password_tail(fields, optional_index).is_ok() => {}
         2 | 5
             if matches!(
-                extended_password_tail(fields, optional_index)?,
+                extended_password_tail(fields, optional_index).ok()?,
                 ("1" | "2", _)
             ) => {}
         _ => return None,

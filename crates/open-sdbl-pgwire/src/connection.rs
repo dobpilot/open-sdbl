@@ -14,8 +14,8 @@ use std::time::Instant;
 
 use open_sdbl::metadata::{InfoBaseUser, MetadataSnapshot, ObjectId};
 use open_sdbl::password::{
-    PasswordVerification, SourceProfile, VerificationOptions, VerificationStatus,
-    verify_stored_password,
+    PasswordVerification, SourceProfile, VerificationOptions, VerificationReason,
+    VerificationStatus, verify_stored_password,
 };
 use open_sdbl::query::{
     AccessDecision, CompileOptions, CompiledColumn, CompiledQuery, FieldUsageRequest, MsSqlBackend,
@@ -531,6 +531,12 @@ fn authenticate<E: Engine>(
     }
     if !source.is_confirmed() || source.is_synthetic() {
         return Err("PASSWORD_SOURCE_UNTRUSTED");
+    }
+    if shared.debug_authentication
+        && verification.reason() == VerificationReason::SourceProfileUnconfirmed
+        && let Some(reason) = user.data.password_record_diagnostic()
+    {
+        return Err(reason);
     }
     if verification.status() != VerificationStatus::Match {
         return Err(verification.reason().code());

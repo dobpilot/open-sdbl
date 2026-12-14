@@ -220,3 +220,88 @@ fn debug_carries_no_password_material() {
     assert!(!text.to_lowercase().contains("hash"));
     assert!(!text.contains(SHA1_123), "debug exposes the stored hash");
 }
+
+#[test]
+fn unavailable_password_diagnostics_preserve_verification_outcomes() {
+    for (index, replacement, expected) in [
+        (12, "0", "primary_slot_invalid"),
+        (13, "0", "secondary_slot_invalid"),
+        (4, "0", "extended_header_invalid"),
+        (30, "3", "optional_type_invalid"),
+        (30, "4", "optional_count_4"),
+        (31, "0", "optional_type_invalid"),
+        (34, "0", "salt_type_invalid"),
+        (35, "1", "suffix_flags_invalid"),
+        (38, "0", "suffix_shape_invalid"),
+    ] {
+        let mut fields = record::fields(SHA1_123, SHA1_123, "0", "", 2);
+        fields[index] = replacement.into();
+        let data = decode_user_data(&record::encode(&fields)).unwrap();
+        assert_eq!(
+            data.password_record_diagnostic().unwrap(),
+            format!("SOURCE_PROFILE_UNCONFIRMED {expected}")
+        );
+        assert_eq!(
+            data.verify_password("123", &VerificationOptions::new())
+                .reason(),
+            VerificationReason::SourceProfileUnconfirmed
+        );
+    }
+    let empty = decode_user_data(&record::blob("", "", "0", "", 2)).unwrap();
+    assert_eq!(
+        empty.password_record_diagnostic(),
+        Some("SOURCE_PROFILE_UNCONFIRMED slots_empty")
+    );
+    let known = decode_user_data(&record::blob(SHA1_123, SHA1_123, "0", "", 2)).unwrap();
+    assert_eq!(known.password_record_diagnostic(), None);
+}
+
+#[test]
+fn three_optional_strings_never_replace_the_primary_digest() {
+    let v = vector("sha1-id-zero");
+    let mut fields = record::fields(v[0], v[1], "0", "", 3);
+    assert_eq!(fields.len(), 40);
+    for field in &mut fields[31..34] {
+        *field = format!("\"{SHA1_123}\"");
+    }
+    let data = decode_user_data(&record::encode(&fields)).unwrap();
+    assert_eq!(data.data_separation, Some(vec![]));
+    assert_eq!(data.password_record_diagnostic(), None);
+    let options = VerificationOptions::new();
+    assert_eq!(
+        data.verify_password("PaSs123!", &options).status(),
+        VerificationStatus::Match
+    );
+    assert_eq!(
+        data.verify_password("123", &options).status(),
+        VerificationStatus::NoMatch
+    );
+    for (index, replacement) in [
+        (31, "0"),
+        (34, "1"),
+        (34, "00"),
+        (35, "\" \""),
+        (36, "1"),
+        (39, "0"),
+    ] {
+        let mut damaged = fields.clone();
+        damaged[index] = replacement.into();
+        let data = decode_user_data(&record::encode(&damaged)).unwrap();
+        assert_eq!(data.data_separation, None);
+        assert_eq!(
+            data.verify_password("PaSs123!", &options).reason(),
+            VerificationReason::SourceProfileUnconfirmed
+        );
+    }
+    fields[17] = "1".into();
+    fields.insert(18, "{\"separator\",\"value\"}".into());
+    let data = decode_user_data(&record::encode(&fields)).unwrap();
+    assert_eq!(
+        data.data_separation,
+        Some(vec![("separator".into(), "value".into())])
+    );
+    assert_eq!(
+        data.verify_password("PaSs123!", &options).status(),
+        VerificationStatus::Match
+    );
+}

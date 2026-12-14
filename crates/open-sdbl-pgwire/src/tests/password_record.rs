@@ -20,7 +20,12 @@ async fn native_shaped_extended_records_authenticate_through_user_data() {
             .unwrap()
             .split(',')
             .collect::<Vec<_>>();
-        for optional in [2, 5] {
+        let counts: &[usize] = if tag == "sha1-id-zero" {
+            &[2, 3, 5]
+        } else {
+            &[2, 5]
+        };
+        for &optional in counts {
             let blob = record::blob(stored[0], stored[1], stored[2], stored[3], optional);
             let snapshot = fixture::snapshot();
             let access = fixture::store_with(&snapshot, true, |user| {
@@ -144,4 +149,44 @@ async fn live_user_record_authenticates_without_exposing_credentials() {
         "28P01"
     );
     harness.stop();
+}
+
+#[tokio::test]
+async fn unavailable_record_diagnostics_are_redacted_and_server_only() {
+    let blob = record::blob(
+        "private-primary",
+        "private-secondary",
+        "0",
+        "private-salt",
+        3,
+    );
+    for enabled in [false, true] {
+        let access = fixture::store_with(&fixture::snapshot(), true, |user| {
+            if user.name == "Администратор" {
+                user.data = decode_user_data(&blob).unwrap();
+                user.standard_authentication = true;
+            }
+        });
+        let harness = Harness::new(Options {
+            access: Some(access),
+            debug_authentication: enabled,
+            ..Options::default()
+        });
+        let mut raw = Raw {
+            stream: harness.connect(),
+        };
+        let frames = raw.login("Администратор", "private-candidate").await;
+        assert_eq!(codes(&frames), "E");
+        let error = error_of(&frames);
+        assert_eq!(error[&b'C'], "28P01");
+        assert_eq!(error[&b'M'], "password authentication failed");
+        assert!(!format!("{error:?}").contains("SOURCE_PROFILE"));
+        let logs = harness.event_lines().join("\n");
+        assert_eq!(
+            logs.contains("SOURCE_PROFILE_UNCONFIRMED three_string_profile_unsupported"),
+            enabled
+        );
+        assert!(!logs.contains("private-"));
+        harness.stop();
+    }
 }
