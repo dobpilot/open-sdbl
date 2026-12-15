@@ -592,12 +592,30 @@ impl Builder<'_> {
                 .iter()
                 .any(|p| projection_is_aggregated(&p.expression))
         {
-            let keys = branch
-                .group
-                .iter()
-                .map(|k| self.field(&k.expression, &scope))
-                .collect();
-            root = self.node(StageOperation::Aggregate(keys), vec![root]);
+            let mut months = Vec::new();
+            let mut keys = Vec::new();
+            for key in &branch.group {
+                if let Expression::EndOfPeriod {
+                    value,
+                    period: PeriodKind::Month,
+                    ..
+                } = &key.expression
+                    && let Some(field) = self.field(value, &scope)
+                    && field.direct_key
+                {
+                    if !months.contains(&field) {
+                        months.push(field);
+                    }
+                } else {
+                    keys.push(self.field(&key.expression, &scope));
+                }
+            }
+            let aggregate = if months.is_empty() {
+                StageOperation::Aggregate(keys)
+            } else {
+                StageOperation::MonthlyAggregate(keys, months)
+            };
+            root = self.node(aggregate, vec![root]);
         }
         if let Some(having) = &branch.having {
             let mut cond = self.filter(having, &scope);

@@ -1214,7 +1214,9 @@ pub(super) fn operand_token<'tokens, 'source>(
 }
 
 /// The physical reference pair of a field, when it has one.
-fn reference_pair(field: &QueryableField) -> Option<(&QueryableColumn, &QueryableColumn)> {
+pub(super) fn reference_pair(
+    field: &QueryableField,
+) -> Option<(&QueryableColumn, &QueryableColumn)> {
     let type_member = field
         .columns
         .iter()

@@ -39,6 +39,23 @@ fn seconds(text: &str) -> Option<f64> {
     Some(f64::from(days) * 86400. + f64::from(hour) * 3600. + f64::from(minute) * 60. + second)
 }
 
+/// Count inclusive calendar buckets only for validated, ordered endpoints.
+pub(crate) fn months([lo, hi]: &[String; 2]) -> Option<f64> {
+    let month = |s: &str| {
+        let s = s.trim();
+        let start = if s.as_bytes().get(4) == Some(&b'-') {
+            5
+        } else {
+            4
+        };
+        Some(s.get(..4)?.parse::<i32>().ok()? * 12 + s.get(start..start + 2)?.parse::<i32>().ok()?)
+    };
+    if seconds(lo)? > seconds(hi)? {
+        return Some(0.);
+    }
+    Some(f64::from(month(hi)? - month(lo)? + 1))
+}
+
 fn cmp(order: ValueOrder, a: &str, b: &str) -> Option<Ordering> {
     match order {
         ValueOrder::Number => decimal::compare(a, b),

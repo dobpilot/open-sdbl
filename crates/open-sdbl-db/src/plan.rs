@@ -165,12 +165,39 @@ impl DatabaseSession {
         );
         let sql = format!("SELECT c.reltuples::float8, a.attname::text, a.attnum::int, t.typname::text,
             CASE WHEN a.attlen>0 THEN a.attlen::int WHEN t.typname IN ('varchar','bpchar') AND a.atttypmod>4 THEN (a.atttypmod::bigint-4)*4 END,
-            s.n_distinct::float8,s.null_frac::float8, to_json(s.most_common_vals)::text, to_json(s.most_common_freqs)::text,to_json(s.histogram_bounds)::text, a.attnotnull
+            s.n_distinct::float8,s.null_frac::float8, to_json(s.most_common_vals)::text, to_json(s.most_common_freqs)::text,to_json(s.histogram_bounds)::text, a.attnotnull,
+            c.relpages,s.correlation::float8,s.avg_width,
+            (SELECT setting::float8 FROM pg_catalog.pg_settings WHERE name='effective_cache_size'),
+            current_setting('random_page_cost')::float8,current_setting('seq_page_cost')::float8,
+            current_setting('cpu_tuple_cost')::float8,current_setting('cpu_index_tuple_cost')::float8,
+            current_setting('cpu_operator_cost')::float8
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON c.oid=a.attrelid
             JOIN pg_catalog.pg_type t ON t.oid=a.atttypid
             LEFT JOIN pg_catalog.pg_stats s ON s.schemaname='public' AND s.tablename=c.relname AND s.attname=a.attname AND s.inherited=(c.relkind='p') AND {relevant}
             WHERE c.oid={relation} AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum");
-        self.query_each(&sql, 11, |r| {
+        self.query_each(&sql, 20, |r| {
+            if facts.columns.is_empty() {
+                facts.postgres = (|| {
+                    Some(open_sdbl_plan::PostgresCosts {
+                        pages: number(&r[11])?,
+                        cache_pages: number(&r[14])?,
+                        random_page: number(&r[15])?,
+                        seq_page: number(&r[16])?,
+                        cpu_tuple: number(&r[17])?,
+                        cpu_index_tuple: number(&r[18])?,
+                        cpu_operator: number(&r[19])?,
+                        ..Default::default()
+                    })
+                })();
+            }
+            if let Some(pg) = &mut facts.postgres {
+                if let Some(c) = number(&r[12]) {
+                    pg.correlation.insert(text(&r[1])?, c);
+                }
+                if let Some(w) = number(&r[13]) {
+                    pg.widths.insert(text(&r[1])?, w);
+                }
+            }
             facts.rows = number(&r[0]).filter(|n| *n >= 0.);
             let mut col = ColumnFacts {
                 not_null: r[10] == Cell::Bool(true),
@@ -234,7 +261,7 @@ impl DatabaseSession {
         .await?;
         let sql = format!("SELECT i.relname::text, (x.indisvalid AND x.indisready AND am.amname='btree'),
             (x.indpred IS NOT NULL OR x.indexprs IS NOT NULL OR (k.ord<=x.indnkeyatts AND (NOT COALESCE(op.opcdefault,false) OR x.indcollation[k.ord::int-1]<>a.attcollation))),
-            k.ord<=x.indnkeyatts, a.attname::text, (x.indisunique AND x.indimmediate)
+            k.ord<=x.indnkeyatts, a.attname::text, (x.indisunique AND x.indimmediate),i.relpages
             FROM pg_catalog.pg_index x JOIN pg_catalog.pg_class i ON i.oid=x.indexrelid JOIN pg_catalog.pg_am am ON am.oid=i.relam
             CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k(num,ord)
             LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=x.indrelid AND a.attnum=k.num
@@ -276,9 +303,16 @@ impl DatabaseSession {
 
     async fn read_indexes(&mut self, sql: &str, facts: &mut TableFacts) -> Result<(), DbError> {
         // Keep included columns outside the enforced key on both providers.
-        self.query_each(sql, 6, |row| {
+        let postgres = matches!(self, Self::Postgres(_));
+        self.query_each(sql, if postgres { 7 } else { 6 }, |row| {
             let name = text(&row[0])?;
             if !facts.indexes.last().is_some_and(|i| i.name == name) {
+                if postgres
+                    && let Some(pg) = &mut facts.postgres
+                    && let Some(pages) = number(&row[6])
+                {
+                    pg.index_pages.insert(name.clone(), pages);
+                }
                 facts.indexes.push(IndexFacts {
                     name,
                     usable: row[1] == Cell::Bool(true),

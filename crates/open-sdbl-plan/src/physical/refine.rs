@@ -78,7 +78,7 @@ fn scan_input(
         (&stage.operation, op.operation.as_str()),
         (StageOperation::Limit(_), "Limit" | "Top")
             | (
-                StageOperation::Aggregate(_),
+                StageOperation::Aggregate(_) | StageOperation::MonthlyAggregate(..),
                 "Aggregate" | "Stream Aggregate"
             )
     ) {

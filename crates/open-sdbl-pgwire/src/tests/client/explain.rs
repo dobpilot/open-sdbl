@@ -610,11 +610,23 @@ async fn compare_period_and_projected_join_keys() {
         ..Default::default()
     });
     let client = connect(&harness).await;
-    for (joint, pairs, participating) in [(200., 2000, 1000), (50., 500, 500)] {
+    for (joint, pairs, participating) in [(200., 2000, 300), (50., 500, 150), (1., 10, 3)] {
         harness.journal.lock().unwrap().next_catalog.insert(
             "_accumrg1".into(),
             TableFacts {
                 rows: Some(1000.),
+                postgres: Some(open_sdbl_plan::PostgresCosts {
+                    pages: 100.,
+                    index_pages: [("amount_idx".into(), 12.), ("period_idx".into(), 10.)].into(),
+                    correlation: [("_period".into(), 0.99)].into(),
+                    cache_pages: 80.,
+                    seq_page: 1.,
+                    random_page: 4.,
+                    cpu_tuple: 0.01,
+                    cpu_index_tuple: 0.005,
+                    cpu_operator: 0.0025,
+                    ..Default::default()
+                }),
                 columns: [
                     (
                         "_period".into(),
@@ -647,7 +659,11 @@ async fn compare_period_and_projected_join_keys() {
                 indexes: [("amount_idx", "_fld3"), ("period_idx", "_period")]
                     .map(|(name, key)| IndexFacts {
                         name: name.into(),
-                        keys: vec![key.into()],
+                        keys: if name == "amount_idx" {
+                            vec![key.into(), "_period".into()]
+                        } else {
+                            vec![key.into()]
+                        },
                         usable: true,
                         ..Default::default()
                     })
@@ -655,9 +671,10 @@ async fn compare_period_and_projected_join_keys() {
                 ..Default::default()
             },
         );
-        let rows=client.query(r#"EXPLAIN SELECT r.Количество FROM РегистрНакопления.ЗамерОстатков AS r
+        let rows=client.query(r#"EXPLAIN SELECT КОНЕЦПЕРИОДА(r.Период, МЕСЯЦ) AS m, r.Количество, COUNT(*) AS n FROM РегистрНакопления.ЗамерОстатков AS r
         INNER JOIN (SELECT DISTINCT t.Количество AS keyname, t.Период AS coef FROM РегистрНакопления.ЗамерОстатков AS t WHERE t.Активность) AS d ON d.keyname=r.Количество
-        WHERE r.Период BETWEEN "20260101" AND "20260131""#,&[]).await.unwrap();
+        WHERE r.Период BETWEEN "20260101" AND "20260131"
+        GROUP BY КОНЕЦПЕРИОДА(r.Период, МЕСЯЦ), r.Количество HAVING COUNT(*) > 0"#,&[]).await.unwrap();
         let output = rows
             .iter()
             .map(|r| r.get::<_, &str>(0))
@@ -670,10 +687,26 @@ async fn compare_period_and_projected_join_keys() {
             "matching rows ~300".into(),
             "selectivity 30.000000%".into(),
             "Join pair selectivity 1.00000000%".into(),
+            if joint == 1. {
+                "Modeled access #1 Parameterized Index Scan amount_idx".into()
+            } else {
+                "Modeled access #1 Independent Index Scan period_idx + Hash Join".into()
+            },
+            "correlation unknown, assuming 0".into(),
+            "Seq Scan + Hash Join".into(),
+            format!("Parameterized Index Scan amount_idx + Nested Loop | scans ~{joint}"),
+            format!("~{} rows (month bounds", joint.min(100.)),
+            "HAVING selectivity 100.0000%".into(),
         ] {
             assert!(output.contains(&expected), "{expected}\n{output}");
         }
-        assert!(output.find("period_idx").unwrap() < output.find("amount_idx").unwrap());
+        if joint == 50. {
+            assert!(
+                output.find("Candidate index amount_idx").unwrap()
+                    < output.find("Candidate index period_idx").unwrap(),
+                "{output}"
+            );
+        }
         assert!(!output.contains("202601"));
     }
 }

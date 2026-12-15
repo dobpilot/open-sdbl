@@ -686,3 +686,36 @@ fn missing_aggregate_inputs_do_not_turn_into_estimates() {
     assert_eq!(plan.estimates[2].rows, None);
     assert!(plan.filter_details[&2][0].contains("insufficient numeric statistics"));
 }
+
+#[test]
+fn monthly_group_requires_a_guaranteed_range_on_the_same_key() {
+    let range = |key: &str| {
+        StagePredicate::IndexRange(
+            field(key),
+            "range".into(),
+            Box::new(["20251231".into(), "20260101".into()]),
+        )
+    };
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    let period = t.columns.get_mut("period").unwrap();
+    period.ordering = Some(ValueOrder::Date);
+    period.histogram = vec![("2025-12-01".into(), 0.), ("2026-03-01".into(), 1.)];
+    for (condition, expected) in [
+        (range("period"), Some(2.)),
+        (
+            StagePredicate::Or(
+                Box::new(range("period")),
+                Box::new(StagePredicate::Truth {
+                    value: Some(true),
+                    label: "true".into(),
+                }),
+            ),
+            None,
+        ),
+    ] {
+        let mut g = graph(condition);
+        g.stages[2].operation = StageOperation::MonthlyAggregate(vec![], vec![field("period")]);
+        assert_eq!(analyze(&g, &c).estimates[2].rows, expected);
+    }
+}

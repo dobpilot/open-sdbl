@@ -1,5 +1,5 @@
 //! Selectivity of bound comparisons and conjunctive predicates.
-mod between;
+pub(crate) mod between;
 use crate::frequency::NumericFrequencies;
 use crate::{ColumnFacts, Context, EstimateBasis, ValueOrder, decimal};
 use open_sdbl::query::analysis::{StageOperand, StagePredicate};
@@ -209,9 +209,10 @@ impl Context<'_> {
             }
             Truth { .. } | False => ("constant".into(), "constant test"),
             AggregateZero { label, .. } => (label.clone(), "aggregate selectivity unavailable"),
-            IndexRange(..) | LookupEquality(_) => {
+            IndexRange(..) | LookupEquality(_) | CompoundEquality(..) => {
                 let (name, kind) = match predicate {
                     IndexRange(_, label, _) => (label.clone(), "index range"),
+                    CompoundEquality(f, ..) => (format!("{} = ?", field_path(f)), "RTRef + RRRef"),
                     LookupEquality(f) => (format!("{} = ?", field_path(f)), "lookup equality"),
                     _ => unreachable!(),
                 };
@@ -230,6 +231,50 @@ impl Context<'_> {
 
     /// Select the evidence appropriate to a single resolved comparison.
     pub(super) fn selectivity(&self, predicate: &StagePredicate) -> Option<(f64, EstimateBasis)> {
+        if let StagePredicate::CompoundEquality(field, ty, id) = predicate {
+            let (source, _) = self.sources.get(&field.occurrence)?;
+            let [table] = source.storage.as_slice() else {
+                return None;
+            };
+            let [t, r] = field.columns.as_slice() else {
+                return None;
+            };
+            let facts = self.catalog.get(table)?;
+            let (types, ids) = (facts.columns.get(t)?, facts.columns.get(r)?);
+            let nulls = |col: &ColumnFacts| {
+                col.null_fraction
+                    .or(col.not_null.then_some(0.))
+                    .filter(|n| (0. ..=1.).contains(n))
+            };
+            let (tn, rn) = (nulls(types)?, nulls(ids)?);
+            if tn == 1. || rn == 1. {
+                return Some((0., EstimateBasis::Empty));
+            }
+            let marginal = equality_fraction(types, ty).map(|v| v.0);
+            let mut pair = field.columns.clone();
+            pair.sort();
+            if let Some(n) = facts
+                .joint_distinct
+                .get(&pair)
+                .filter(|n| n.is_finite() && **n >= 1.)
+            {
+                let mut p = (1. - tn.max(rn)) / n;
+                if let Some(bound) = marginal {
+                    p = p.min(bound);
+                }
+                if let Some(value) = id
+                    && let Some((bound, _)) = equality_fraction(ids, value)
+                {
+                    p = p.min(bound);
+                }
+                return Some((p, EstimateBasis::CompoundJoint));
+            }
+            let density = match id {
+                Some(value) => equality_fraction(ids, value)?.0,
+                None => (1. - rn) / ids.distinct.filter(|n| n.is_finite() && *n >= 1.)?,
+            };
+            return Some((marginal? * density, EstimateBasis::CompoundIndependent));
+        }
         if let StagePredicate::IndexRange(field, _, bounds) = predicate {
             return Some((
                 between::fraction(self.column(field)?, bounds)?,
@@ -363,6 +408,7 @@ impl Context<'_> {
         for term in terms {
             let f = match term {
                 StagePredicate::Compare(f, _, _)
+                | StagePredicate::CompoundEquality(f, ..)
                 | StagePredicate::IndexRange(f, ..)
                 | StagePredicate::LookupEquality(f) => f,
                 StagePredicate::ReferenceFilter {

@@ -16,6 +16,38 @@ impl Builder<'_> {
     ) -> Option<StagePredicate> {
         // Comparisons of runtime-typed references also test the type discriminator.
         let (field, binding) = self.path_binding(path, scope)?;
+        if op == "="
+            && self.sources.get(&field.occurrence)?.source.direct
+            && let Some((ty, id)) = super::super::expression::reference_pair(binding)
+            && let Expression::MetadataValue {
+                token,
+                kind,
+                object,
+                value,
+            } = other
+        {
+            let target = self
+                .snapshot
+                .object_id(
+                    crate::query::core::resolve::kind_from_query_name(kind.lexeme)?,
+                    object.lexeme,
+                )
+                .ok()?;
+            let number =
+                super::super::params::object_type_number(target, token, self.snapshot).ok()?;
+            let identifier =
+                match resolve_metadata_value(kind, object, value, self.snapshot).ok()? {
+                    MetadataValue::Literal(bytes) => Some(binary_statistic(&bytes)),
+                    MetadataValue::Lookup(..) => None,
+                };
+            let mut field = field;
+            field.columns = vec![ty.physical_name.clone(), id.physical_name.clone()];
+            return Some(StagePredicate::CompoundEquality(
+                field,
+                binary_statistic(&number.to_be_bytes()),
+                identifier,
+            ));
+        }
         let [column] = binding.columns.as_slice() else {
             return None;
         };

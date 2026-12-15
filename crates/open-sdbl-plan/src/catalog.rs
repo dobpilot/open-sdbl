@@ -6,6 +6,8 @@ pub type Catalog = BTreeMap<String, TableFacts>;
 /// Statistics and visible indexes for one physical relation.
 #[derive(Debug, Default)]
 pub struct TableFacts {
+    /// Physical inputs available only on PostgreSQL.
+    pub postgres: Option<PostgresCosts>,
     /// Estimated base row count, including nulls and repeated values.
     pub rows: Option<f64>,
     /// Joint distinct counts, keyed by sorted column names.
@@ -16,6 +18,30 @@ pub struct TableFacts {
     pub indexes: Vec<IndexFacts>,
     /// Complete index inventory obtained with sufficient catalog visibility.
     pub indexes_known: bool,
+}
+/// Page counts and session cost parameters for comparative access estimates.
+#[derive(Debug, Default)]
+pub struct PostgresCosts {
+    /// Estimated heap size in blocks.
+    pub pages: f64,
+    /// Estimated B-tree sizes in blocks.
+    pub index_pages: BTreeMap<String, f64>,
+    /// Correlation between column order and physical row order.
+    pub correlation: BTreeMap<String, f64>,
+    /// Average stored column widths in bytes.
+    pub widths: BTreeMap<String, f64>,
+    /// Planner cache assumption in blocks.
+    pub cache_pages: f64,
+    /// Relative price of random access.
+    pub random_page: f64,
+    /// Relative price of sequential access.
+    pub seq_page: f64,
+    /// Cost of processing one heap tuple.
+    pub cpu_tuple: f64,
+    /// Cost of processing one index tuple.
+    pub cpu_index_tuple: f64,
+    /// Cost of one comparison.
+    pub cpu_operator: f64,
 }
 /// Statistics for one physical column in the base population.
 #[derive(Debug, Default)]

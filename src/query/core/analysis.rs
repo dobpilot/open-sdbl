@@ -171,6 +171,8 @@ pub enum StagePredicate {
     IndexRange(StageField, String, Box<[String; 2]>),
     /// Fixed reference compared to a scalar metadata lookup with unknown identifier.
     LookupEquality(StageField),
+    /// RTRef and RRRef equality in storage order, with None for a catalog lookup.
+    CompoundEquality(StageField, String, Option<String>),
     /// Reference path comparison, including paths without usable storage provenance.
     ReferenceFilter {
         /// Logical field path without the compared value.
@@ -232,6 +234,8 @@ pub enum StageOperation {
     Join(String, Option<StagePredicate>),
     /// Group keys, including unresolved computed keys.
     Aggregate(Vec<Option<StageField>>),
+    /// Ordinary keys and direct month-end grouping fields.
+    MonthlyAggregate(Vec<Option<StageField>>, Vec<StageField>),
     /// Result projection.
     Project,
     /// Ordering.

@@ -387,3 +387,45 @@ fn period_and_distinct_tuple_request_separate_domains() {
     );
     assert_eq!(target.groups, [vec!["a".into(), "b".into()]].into());
 }
+
+#[test]
+fn paired_lookup_collects_only_member_pair_and_estimates_without_exposing_type() {
+    let StagePredicate::Compare(mut key, ..) = *equality("scenario") else {
+        unreachable!()
+    };
+    key.direct_key = false;
+    key.columns = vec!["rtref".into(), "rrref".into()];
+    let lookup = StagePredicate::CompoundEquality(key, "0x00000035".into(), None);
+    let target = needed(StagePredicate::And(
+        Box::new(lookup.clone()),
+        equality("active"),
+    ));
+    assert_eq!(target.groups, [vec!["rrref".into(), "rtref".into()]].into());
+    let g = fixture(lookup);
+    let mut facts = open_sdbl_plan::Catalog::new();
+    let t = facts.entry("t".into()).or_default();
+    t.rows = Some(1000.);
+    for (name, n) in [("rtref", 2.), ("rrref", 10.)] {
+        t.columns.insert(
+            name.into(),
+            ColumnFacts {
+                distinct: Some(n),
+                null_fraction: Some(0.),
+                ..Default::default()
+            },
+        );
+    }
+    t.joint_distinct
+        .insert(vec!["rrref".into(), "rtref".into()], 16.);
+    let result = open_sdbl_plan::analyze(&g, &facts);
+    assert_eq!(result.estimates[1].rows, Some(62.5));
+    let label = result.filter_details[&1].join(" ");
+    assert!(label.contains("uniform joint density") && !label.contains("00000035"));
+    facts.get_mut("t").unwrap().joint_distinct.clear();
+    assert_eq!(
+        open_sdbl_plan::analyze(&g, &facts).estimates[1].rows,
+        Some(50.)
+    );
+    facts.get_mut("t").unwrap().columns.remove("rtref");
+    assert_eq!(open_sdbl_plan::analyze(&g, &facts).estimates[1].rows, None);
+}

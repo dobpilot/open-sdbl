@@ -1,4 +1,5 @@
 //! Matching and recommending ordered index prefixes for conjunctive branches.
+mod cost;
 use crate::{
     Catalog, Context, IndexFacts, TableFacts,
     constraints::{FixedValues, branches, filter_predicate},
@@ -55,6 +56,25 @@ pub enum SearchRole {
 /// An index finding for one source occurrence.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum IndexFinding {
+    /// Comparative cost for one modeled access path in this conjunction.
+    Access {
+        /// Position among modeled alternatives.
+        rank: usize,
+        /// None for sequential access.
+        index: Option<String>,
+        /// Parameterized nested loop if true, independent access otherwise.
+        parameterized: bool,
+        /// Whether a join is included.
+        joined: bool,
+        /// Estimated access repetitions.
+        scans: u64,
+        /// Leading-column correlation in thousandths, absent for sequential or unknown.
+        correlation: Option<i16>,
+        /// Estimated heap page fetches including revisits.
+        heap_pages: u64,
+        /// Relative modeled cost, rounded to the closest unit.
+        cost: u64,
+    },
     /// Distinct logical fields participating in a single conjunctive branch.
     MultiField(Vec<String>),
     /// An existing index has a usable leading prefix.
@@ -128,11 +148,11 @@ impl Context<'_> {
             match &stage.operation {
                 StageOperation::Source(source) => {
                     for condition in &source.predicates {
-                        self.advice([condition], &mut notes);
+                        self.advice([condition], false, &mut notes);
                     }
                 }
                 StageOperation::Join(kind, Some(p)) if kind != "Inner" => {
-                    self.advice([p], &mut notes)
+                    self.advice([p], false, &mut notes)
                 }
                 op if follows(op, 0) && (endpoints[id] || !continued[id]) => {
                     let mut predicates = Vec::new();
@@ -157,7 +177,7 @@ impl Context<'_> {
                             }
                         }
                     }
-                    self.advice(predicates, &mut notes);
+                    self.advice(predicates, true, &mut notes);
                 }
                 _ => {}
             }
@@ -174,11 +194,12 @@ impl Context<'_> {
     fn advice<'a>(
         &self,
         predicates: impl IntoIterator<Item = &'a StagePredicate>,
+        model: bool,
         notes: &mut BTreeMap<usize, Vec<IndexFinding>>,
     ) {
         for branch in branches(predicates) {
             if let Some(terms) = FixedValues::default().apply(self, &branch) {
-                self.conjunctive_advice(terms, notes);
+                self.conjunctive_advice(terms, model, notes);
             }
         }
     }
@@ -187,11 +208,25 @@ impl Context<'_> {
     fn conjunctive_advice(
         &self,
         terms: Vec<&StagePredicate>,
+        model: bool,
         findings: &mut BTreeMap<usize, Vec<IndexFinding>>,
     ) {
         // Associate each comparison with both participating occurrences.
         let mut groups = BTreeMap::<usize, Vec<SearchTerm>>::new();
+        let mut joins = BTreeMap::<usize, Vec<Option<cost::Probes>>>::new();
         for term in terms {
+            if let StagePredicate::Compare(left, op, StageOperand::Field(right)) = term
+                && left.occurrence != right.occurrence
+            {
+                for (local, other) in [(left, right.as_ref()), (right.as_ref(), left)] {
+                    let probes = if op == "=" && local.direct_key && other.direct_key {
+                        self.probes(local, other)
+                    } else {
+                        None
+                    };
+                    joins.entry(local.occurrence).or_default().push(probes);
+                }
+            }
             if let StagePredicate::IndexRange(field, ..) | StagePredicate::LookupEquality(field) =
                 term
             {
@@ -253,11 +288,20 @@ impl Context<'_> {
         // Keep findings on the stage that owns the physical access.
         for (occurrence, terms) in groups {
             if let Some(&(source, stage)) = self.sources.get(&occurrence) {
-                findings.entry(stage).or_default().extend(source_findings(
-                    source,
-                    self.catalog,
-                    &terms,
-                ));
+                let mut lines = source_findings(source, self.catalog, &terms);
+                if model
+                    && source.direct
+                    && !source.restricted
+                    && let [name] = source.storage.as_slice()
+                    && let Some(table) = self.catalog.get(name)
+                {
+                    match joins.get(&occurrence).map(Vec::as_slice) {
+                        None => cost::rank(table, &mut lines, None),
+                        Some([Some(probes)]) => cost::rank(table, &mut lines, Some(probes)),
+                        _ => {}
+                    }
+                }
+                findings.entry(stage).or_default().extend(lines);
             }
         }
     }

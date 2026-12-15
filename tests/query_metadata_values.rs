@@ -90,3 +90,16 @@ fn lookup_equality_is_searchable_but_compound_discriminator_remains_opaque() {
     check(PostgresBackend);
     check(MsSqlBackend::new(0).unwrap());
 }
+
+#[test]
+fn compound_equality_uses_the_rendered_type_and_identifier() {
+    let snapshot = support::presentation_reference_snapshot(true);
+    let text = "SELECT ProbeAttribute FROM Catalog.OpenSdblMetadataProbe WHERE ProbeAttribute = VALUE(Catalog.OpenSdblMetadataProbe.EmptyRef)";
+    let StagePredicate::CompoundEquality(key, ty, id) = condition(&snapshot, PostgresBackend, text)
+    else {
+        panic!("missing pair")
+    };
+    assert_eq!(key.columns, ["_fld54_rtref", "_fld54_rrref"]);
+    assert_eq!(ty, "0x00000035");
+    assert_eq!(id.as_deref(), Some("0x00000000000000000000000000000000"));
+}

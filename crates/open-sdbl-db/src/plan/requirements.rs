@@ -126,13 +126,19 @@ fn comparisons<'a>(
     conjunctive: bool,
     needs: &mut BTreeMap<&'a str, Needs>,
     fields: &mut Vec<(&'a StageField, bool)>,
+    direct: &BTreeMap<usize, &'a str>,
 ) {
     use StagePredicate::*;
     match p {
         And(a, b) | Or(a, b) => {
             let same = conjunctive && matches!(p, And(..));
-            comparisons(a, same, needs, fields);
-            comparisons(b, same, needs, fields);
+            comparisons(a, same, needs, fields, direct);
+            comparisons(b, same, needs, fields, direct);
+        }
+        CompoundEquality(field, ..) => {
+            if let Some(&table) = direct.get(&field.occurrence) {
+                needs.entry(table).or_default().group(&field.columns);
+            }
         }
         IndexRange(field, ..) | LookupEquality(field) => fields.push((field, false)),
         AggregateZero {
@@ -244,6 +250,10 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
         }
         let mut fields = Vec::new();
         match &stage.operation {
+            StageOperation::MonthlyAggregate(keys, months) => {
+                fields.extend(keys.iter().flatten().map(|f| (f, true)));
+                fields.extend(months.iter().map(|f| (f, false)));
+            }
             StageOperation::Aggregate(keys) => {
                 fields.extend(keys.iter().flatten().map(|f| (f, true)))
             }
@@ -253,7 +263,9 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
             StageOperation::DistinctField(key) => fields.push((key.as_ref(), true)),
             StageOperation::Filter(p)
             | StageOperation::SeparationFilter(p)
-            | StageOperation::Join(_, Some(p)) => comparisons(p, true, &mut needs, &mut fields),
+            | StageOperation::Join(_, Some(p)) => {
+                comparisons(p, true, &mut needs, &mut fields, &direct)
+            }
             _ => continue,
         }
         let mut by_source = BTreeMap::<usize, Vec<&String>>::new();

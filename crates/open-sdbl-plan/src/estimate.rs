@@ -18,6 +18,12 @@ use open_sdbl::query::analysis::*;
 /// Evidence or assumption used to compute a stage cardinality.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum EstimateBasis {
+    /// Joint density of a type and identifier pair.
+    CompoundJoint,
+    /// Separate marginal distributions for type and identifier.
+    CompoundIndependent,
+    /// Calendar buckets bounded by a direct inclusive range.
+    MonthGroups,
     /// Inclusive range using histogram buckets and frequent values.
     Between,
     /// Uniform density assuming the metadata lookup produces an existing key.
@@ -164,15 +170,48 @@ impl Context<'_> {
                 stage.inputs.get(1).and_then(|id| outputs.get(*id)),
                 &filters,
             );
+            if let StageOperation::MonthlyAggregate(keys, months) = &stage.operation
+                && let Some(parent) = left
+                && let Some(input) = outputs.get(parent)
+                && let Some(rows) = input.estimate.rows
+            {
+                let (base, conditions) = filter_chain(graph, parent);
+                let mut terms = Vec::new();
+                for term in conditions {
+                    crate::flatten(term, &mut terms);
+                }
+                let join =
+                    base.and_then(|i| graph.stages.get(i))
+                        .and_then(|s| match &s.operation {
+                            StageOperation::Join(
+                                kind,
+                                Some(StagePredicate::Compare(a, op, StageOperand::Field(b))),
+                            ) if kind == "Inner" && op == "=" => Some((a, b.as_ref())),
+                            _ => None,
+                        });
+                let result = self.month_groups(rows, keys, months, &input.fixed, &terms, join);
+                output.estimate = StageEstimate::new(
+                    result,
+                    if result.is_some() {
+                        EstimateBasis::MonthGroups
+                    } else {
+                        EstimateBasis::Unknown
+                    },
+                );
+            }
             if let StageOperation::Filter(predicate) = &stage.operation {
                 let mut lines = Vec::new();
                 if let [parent] = stage.inputs.as_slice()
                     && let Some(group) = graph.stages.get(*parent)
-                    && let StageOperation::Aggregate(keys) = &group.operation
+                    && let Some(scalar) = match &group.operation {
+                        StageOperation::Aggregate(keys) => Some(keys.is_empty()),
+                        StageOperation::MonthlyAggregate(..) => Some(false),
+                        _ => None,
+                    }
                     && let Some(groups) = outputs.get(*parent)
                     && let Some(estimate) = self.having_estimate(
                         predicate,
-                        keys.is_empty(),
+                        scalar,
                         group
                             .inputs
                             .first()
@@ -331,6 +370,11 @@ impl Context<'_> {
                 fixed.keep_group_keys(&keys);
                 self.group_estimate(rows, &keys, &fixed)
             }
+            MonthlyAggregate(keys, _) => {
+                fixed = input_fixed();
+                fixed.keep_group_keys(keys);
+                (None, EstimateBasis::Unknown)
+            }
             Aggregate(keys) => {
                 fixed = input_fixed();
                 fixed.keep_group_keys(keys);
@@ -405,6 +449,59 @@ impl Context<'_> {
             (None, EstimateBasis::Unknown)
         };
         (estimate, fixed)
+    }
+
+    /// Count calendar groups from mandatory bounds on this exact source occurrence.
+    fn month_groups(
+        &self,
+        rows: f64,
+        keys: &[Option<StageField>],
+        months: &[StageField],
+        fixed: &FixedValues,
+        terms: &[&StagePredicate],
+        join: Option<(&StageField, &StageField)>,
+    ) -> Option<f64> {
+        if rows == 0. {
+            return Some(0.);
+        }
+        let same =
+            |a: &StageField, b: &StageField| a.occurrence == b.occurrence && a.columns == b.columns;
+        let mut groups = 1.;
+        for field in months {
+            if fixed.contains_field(field) {
+                continue;
+            }
+            if !matches!(self.column(field)?.ordering, Some(crate::ValueOrder::Date)) {
+                return None;
+            }
+            let bounds = terms.iter().find_map(|term| match term {
+                StagePredicate::IndexRange(f, _, bounds) if same(field, f) => Some(bounds),
+                _ => None,
+            })?;
+            groups *= crate::selectivity::between::months(bounds)?;
+        }
+        // A matched key cannot cover more values than either side of an inner join.
+        let mut diversity = self.group_estimate(Some(rows), keys, fixed).0?;
+        if let [Some(key)] = keys
+            && let Some((a, b)) = join
+            && a.direct_key
+            && b.direct_key
+        {
+            let other = if same(a, key) {
+                Some(b)
+            } else if same(b, key) {
+                Some(a)
+            } else {
+                None
+            };
+            if let Some(domain) = other
+                .and_then(|f| self.projected_column(f))
+                .and_then(|c| c.distinct)
+            {
+                diversity = diversity.min(domain);
+            }
+        }
+        Some((groups * diversity).min(rows))
     }
 
     /// Estimate the number of groups using only keys that still vary in the input.

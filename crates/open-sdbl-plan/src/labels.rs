@@ -29,7 +29,9 @@ fn predicate(p: &StagePredicate) -> String {
             label.clone()
         }
         StagePredicate::IndexRange(_, label, _) => label.clone(),
-        StagePredicate::LookupEquality(f) => format!("{} = ?", field_path(f)),
+        StagePredicate::CompoundEquality(f, ..) | StagePredicate::LookupEquality(f) => {
+            format!("{} = ?", field_path(f))
+        }
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
         StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),
@@ -63,6 +65,18 @@ pub fn stage_label(op: &StageOperation) -> String {
         StageOperation::Join(k, p) => {
             format!("{k} join {}", p.as_ref().map(predicate).unwrap_or_default())
         }
+        StageOperation::MonthlyAggregate(keys, months) => format!(
+            "Aggregate {}",
+            months
+                .iter()
+                .map(|f| format!("КОНЕЦПЕРИОДА({}, МЕСЯЦ)", field_path(f)))
+                .chain(
+                    keys.iter()
+                        .map(|f| f.as_ref().map_or_else(|| "expression".into(), field_path))
+                )
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         StageOperation::Aggregate(keys) => format!(
             "Aggregate {}",
             keys.iter()
@@ -114,6 +128,9 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
         EstimateBasis::TrimmedUniform => {
             "column distinct count, uniformity assumption after trimming"
         }
+        EstimateBasis::CompoundJoint => "RTRef + RRRef, uniform joint density",
+        EstimateBasis::CompoundIndependent => "RTRef + RRRef, independent marginals",
+        EstimateBasis::MonthGroups => "month bounds, independent group keys",
         EstimateBasis::Between => "inclusive range, column statistics",
         EstimateBasis::LookupDensity => "lookup equality, uniform existing key",
         EstimateBasis::JointGroups => "joint distinct count",
@@ -172,6 +189,37 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
 pub fn finding_line(finding: &IndexFinding) -> String {
     // Keep user-facing labels at the terminal boundary.
     match finding {
+        IndexFinding::Access {
+            rank,
+            index,
+            parameterized,
+            joined,
+            scans,
+            heap_pages,
+            correlation,
+            cost,
+        } => {
+            let access = match index {
+                None => "Seq Scan".into(),
+                Some(name) if *parameterized => format!("Parameterized Index Scan {name}"),
+                Some(name) => format!("Independent Index Scan {name}"),
+            };
+            let join = if *parameterized {
+                " + Nested Loop"
+            } else if *joined {
+                " + Hash Join"
+            } else {
+                ""
+            };
+            let locality = match (index, correlation) {
+                (None, _) => String::new(),
+                (_, Some(c)) => format!(" | correlation {:.3}", f64::from(*c) / 1000.),
+                _ => " | correlation unknown, assuming 0".into(),
+            };
+            format!(
+                "Modeled access #{rank} {access}{join} | scans ~{scans}{locality} | heap page fetches ~{heap_pages} | relative cost ~{cost}"
+            )
+        }
         IndexFinding::MultiField(fields) => format!("Multi-field filter: {}", fields.join(", ")),
         IndexFinding::AmbiguousStorage => {
             "Index recommendation unavailable: ambiguous storage mapping".into()
