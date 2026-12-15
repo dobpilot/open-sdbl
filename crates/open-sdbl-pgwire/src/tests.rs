@@ -60,6 +60,7 @@ type Responder = dyn Fn(&str, usize) -> Result<QueryRows, DbError> + Send + Sync
 #[derive(Default)]
 pub(crate) struct Journal {
     pub(crate) statistics: usize,
+    pub(crate) next_catalog: open_sdbl_plan::Catalog,
     pub(crate) collections: usize,
     pub(crate) plans: Vec<String>,
     pub(crate) native: Option<String>,
@@ -161,7 +162,11 @@ impl EngineSession for FakeSession {
         if let Some(delay) = self.delay {
             tokio::time::sleep(delay).await;
         }
-        Default::default()
+        (
+            std::mem::take(&mut self.journal.lock().unwrap().next_catalog),
+            0,
+            false,
+        )
     }
 
     async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {

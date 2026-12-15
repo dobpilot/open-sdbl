@@ -207,6 +207,7 @@ impl Context<'_> {
                 (format!("{} {op} ?", field_path(f)), "SQL NULL comparison")
             }
             Truth { .. } | False => ("constant".into(), "constant test"),
+            AggregateZero { label, .. } => (label.clone(), "aggregate selectivity unavailable"),
             Unsupported(label) => (label.clone(), "unsupported predicate"),
             _ => ("expression".into(), "unsupported predicate"),
         };

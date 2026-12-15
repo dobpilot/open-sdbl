@@ -341,3 +341,23 @@ fn filter_details_keep_disjunctions_grouped_and_separate_unsupported_paths() {
     assert!(lines[2].contains("OR b = ? (column statistics unavailable))"));
     assert_eq!(plan.estimates[1].rows, None);
 }
+
+#[test]
+fn having_requests_marginals_without_joint_statistics() {
+    let inputs = ["amount", "weight"].map(|name| {
+        let StagePredicate::Compare(field, _, _) = *equality(name) else {
+            unreachable!()
+        };
+        AggregateFactor {
+            field,
+            null_as_zero: true,
+        }
+    });
+    let needs = needed(StagePredicate::AggregateZero {
+        label: "SUM(...) <> ?".into(),
+        test: AggregateTest::Product(inputs.into()),
+        nonzero: true,
+    });
+    assert_eq!(needs.columns, ["amount".into(), "weight".into()].into());
+    assert!(needs.groups.is_empty());
+}

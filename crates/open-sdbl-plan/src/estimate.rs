@@ -1,5 +1,6 @@
 //! Cardinality propagation through the resolved stage graph.
 mod extensions;
+mod having;
 mod join;
 mod movements;
 mod multiplicity;
@@ -17,6 +18,10 @@ use open_sdbl::query::analysis::*;
 /// Evidence or assumption used to compute a stage cardinality.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum EstimateBasis {
+    /// Zero frequencies propagated through an aggregate with uniform group sizes.
+    AggregateZero,
+    /// COUNT(*) comparison determined by group emptiness.
+    CountZero,
     /// Input estimate without further evidence.
     Input,
     /// Summed frequencies of values equal under trailing-space normalization.
@@ -131,7 +136,11 @@ struct StageOutput<'a> {
 
 impl Context<'_> {
     /// Estimate each stage from the already evaluated inputs of the compiler graph.
-    pub(super) fn estimates(&self, graph: &QueryStages) -> Vec<StageEstimate> {
+    pub(super) fn estimates(
+        &self,
+        graph: &QueryStages,
+        details: &mut std::collections::BTreeMap<usize, Vec<String>>,
+    ) -> Vec<StageEstimate> {
         // Keep facts on each output so shared inputs remain available to every branch.
         let mut outputs = Vec::with_capacity(graph.stages.len());
         for (id, stage) in graph.stages.iter().enumerate() {
@@ -141,12 +150,36 @@ impl Context<'_> {
             } else {
                 (stage.inputs.first().copied(), Vec::new())
             };
-            let output = self.stage_output(
+            let mut output = self.stage_output(
                 &stage.operation,
                 left.and_then(|id| outputs.get(id)),
                 stage.inputs.get(1).and_then(|id| outputs.get(*id)),
                 &filters,
             );
+            if let StageOperation::Filter(predicate) = &stage.operation {
+                let mut lines = Vec::new();
+                if let [parent] = stage.inputs.as_slice()
+                    && let Some(group) = graph.stages.get(*parent)
+                    && let StageOperation::Aggregate(keys) = &group.operation
+                    && let Some(groups) = outputs.get(*parent)
+                    && let Some(estimate) = self.having_estimate(
+                        predicate,
+                        keys.is_empty(),
+                        group
+                            .inputs
+                            .first()
+                            .and_then(|i| outputs.get(*i))
+                            .and_then(|o| o.estimate.rows),
+                        groups.estimate.rows,
+                        &mut lines,
+                    )
+                {
+                    output.estimate = estimate;
+                } else {
+                    self.describe_filter(predicate, "Condition", &mut lines);
+                }
+                details.insert(id, lines);
+            }
             outputs.push(output);
         }
         outputs.into_iter().map(|output| output.estimate).collect()

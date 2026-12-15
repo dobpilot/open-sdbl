@@ -25,7 +25,9 @@ fn predicate(p: &StagePredicate) -> String {
             format!("{} = {}", field_path(compound), field_path(fixed))
         }
         StagePredicate::ReferenceFilter { path, op, .. } => format!("{path} {op} ?"),
-        StagePredicate::Unsupported(label) => label.clone(),
+        StagePredicate::AggregateZero { label, .. } | StagePredicate::Unsupported(label) => {
+            label.clone()
+        }
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
         StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),
@@ -108,6 +110,10 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
         EstimateBasis::TrimmedUniform => {
             "column distinct count, uniformity assumption after trimming"
         }
+        EstimateBasis::AggregateZero => {
+            "aggregate zero test, uniform groups, independent inputs, no cancellation"
+        }
+        EstimateBasis::CountZero => "aggregate count emptiness",
         EstimateBasis::ReferenceFilter => "reference lookup, uniform join keys",
         EstimateBasis::UniformJoinKeys => "distinct counts, uniform join keys",
         EstimateBasis::JoinFrequencies => "complete numeric join-key frequencies",

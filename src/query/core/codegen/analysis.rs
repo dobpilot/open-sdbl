@@ -1,6 +1,7 @@
 //! Capture resolved source occurrences while the compiler still owns their scopes.
 mod filter;
 mod flags;
+mod having;
 mod metadata_values;
 use super::context::CompilationContext;
 use super::expression::resolve_named_field;
@@ -588,7 +589,8 @@ impl Builder<'_> {
             root = self.node(StageOperation::Aggregate(keys), vec![root]);
         }
         if let Some(having) = &branch.having {
-            let cond = self.filter(having, &scope);
+            let mut cond = self.filter(having, &scope);
+            self.resolve_having(&mut cond, having, branch, &scope);
             root = self.node(StageOperation::Filter(cond), vec![root]);
         }
         root = self.node(StageOperation::Project, vec![root]);

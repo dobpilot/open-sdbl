@@ -65,22 +65,12 @@ pub fn analyze(graph: &QueryStages, catalog: &Catalog) -> Analysis {
     let ctx = Context { sources, catalog };
 
     // Run the two independent analyses against the same immutable evidence.
+    let mut filter_details = BTreeMap::new();
+    let estimates = ctx.estimates(graph, &mut filter_details);
     Analysis {
-        estimates: ctx.estimates(graph),
+        estimates,
         findings: ctx.findings(graph),
-        filter_details: graph
-            .stages
-            .iter()
-            .enumerate()
-            .filter_map(|(id, stage)| {
-                let StageOperation::Filter(predicate) = &stage.operation else {
-                    return None;
-                };
-                let mut lines = Vec::new();
-                ctx.describe_filter(predicate, "Condition", &mut lines);
-                Some((id, lines))
-            })
-            .collect(),
+        filter_details,
     }
 }
 

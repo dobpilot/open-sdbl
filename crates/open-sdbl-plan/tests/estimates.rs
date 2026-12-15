@@ -541,3 +541,148 @@ fn boolean_contradictions_require_catalog_evidence() {
     );
     assert_eq!(analyze(&graph, &facts).estimates[2].rows, Some(0.));
 }
+
+fn having_graph(test: StagePredicate, scalar: bool) -> QueryStages {
+    let mut g = graph(test);
+    g.stages.insert(
+        1,
+        QueryStage {
+            operation: StageOperation::Aggregate(if scalar {
+                vec![]
+            } else {
+                vec![Some(field("warehouse"))]
+            }),
+            inputs: vec![0],
+        },
+    );
+    g.stages[2].inputs = vec![1];
+    g.stages[3].inputs = vec![2];
+    g.roots[0].1 = 3;
+    g
+}
+
+fn sum_test(names: &[&str], nonzero: bool, coalesce: bool) -> StagePredicate {
+    StagePredicate::AggregateZero {
+        label: "SUM(...) <> ?".into(),
+        nonzero,
+        test: AggregateTest::Product(
+            names
+                .iter()
+                .map(|name| AggregateFactor {
+                    field: field(name),
+                    null_as_zero: coalesce,
+                })
+                .collect(),
+        ),
+    }
+}
+
+fn having_catalog() -> Catalog {
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    t.rows = Some(100.);
+    for name in ["regl", "upr", "weight"] {
+        t.columns.insert(
+            name.into(),
+            ColumnFacts {
+                ordering: Some(ValueOrder::Number),
+                null_fraction: Some(0.),
+                distinct: Some(2.),
+                frequent: vec![("0.00".into(), 0.5)],
+                ..Default::default()
+            },
+        );
+    }
+    c
+}
+
+#[test]
+fn shared_weight_is_counted_once_in_having() {
+    let a = Box::new(sum_test(&["regl", "weight"], true, true));
+    let b = Box::new(sum_test(&["upr", "weight"], true, true));
+    // Per row: P(A or B) = 0.5 * (1 - 0.5^2). Two rows per group.
+    let union = 1. - 0.625_f64.powi(2);
+    let single = 1. - 0.75_f64.powi(2);
+    for (predicate, fraction) in [
+        (StagePredicate::Or(a.clone(), b.clone()), union),
+        (StagePredicate::And(a.clone(), b), 2. * single - union),
+        (StagePredicate::Or(a.clone(), a), single),
+    ] {
+        let plan = analyze(&having_graph(predicate, false), &having_catalog());
+        assert_eq!(plan.estimates[2].basis, EstimateBasis::AggregateZero);
+        assert!((plan.estimates[2].rows.unwrap() - 50. * fraction).abs() < 1e-10);
+        assert_eq!(plan.estimates[3].rows, plan.estimates[2].rows);
+        assert!(
+            plan.filter_details[&2]
+                .last()
+                .unwrap()
+                .contains(&format!("{:.4}%", fraction * 100.))
+        );
+    }
+}
+
+#[test]
+fn aggregate_zero_excludes_all_null_groups_unless_coalesced() {
+    let mut c = having_catalog();
+    let col = c.get_mut("goods").unwrap().columns.get_mut("regl").unwrap();
+    col.null_fraction = Some(0.25);
+    for (nonzero, coalesce, p) in [
+        (true, false, 0.4375),
+        (false, false, 0.5),
+        (false, true, 0.5625),
+    ] {
+        let graph = having_graph(sum_test(&["regl"], nonzero, coalesce), false);
+        assert!((analyze(&graph, &c).estimates[2].rows.unwrap() - 50. * p).abs() < 1e-10);
+    }
+    let col = c.get_mut("goods").unwrap().columns.get_mut("regl").unwrap();
+    col.null_fraction = Some(1.);
+    col.frequent.clear();
+    col.distinct = Some(0.);
+    for (fallback, expected) in [(false, 0.), (true, 50.)] {
+        let graph = having_graph(sum_test(&["regl"], false, fallback), false);
+        assert_eq!(analyze(&graph, &c).estimates[2].rows, Some(expected));
+    }
+}
+
+#[test]
+fn scalar_and_grouped_aggregates_on_empty_input() {
+    let mut c = having_catalog();
+    c.get_mut("goods").unwrap().rows = Some(0.);
+    for scalar in [false, true] {
+        for nonzero in [false, true] {
+            let count = StagePredicate::AggregateZero {
+                label: "COUNT(*) = ?".into(),
+                test: AggregateTest::CountAll,
+                nonzero,
+            };
+            assert_eq!(
+                analyze(&having_graph(count, scalar), &c).estimates[2].rows,
+                Some(f64::from(scalar && !nonzero))
+            );
+            assert_eq!(
+                analyze(
+                    &having_graph(sum_test(&["regl"], nonzero, true), scalar),
+                    &c
+                )
+                .estimates[2]
+                    .rows,
+                Some(0.)
+            );
+        }
+    }
+}
+
+#[test]
+fn missing_aggregate_inputs_do_not_turn_into_estimates() {
+    let mut c = having_catalog();
+    let g = having_graph(sum_test(&["regl"], true, false), false);
+    c.get_mut("goods").unwrap().columns.remove("warehouse");
+    let plan = analyze(&g, &c);
+    assert_eq!(plan.estimates[2].rows, None);
+    assert!(plan.filter_details[&2][0].contains("unknown group size"));
+    let mut c = having_catalog();
+    c.get_mut("goods").unwrap().columns.remove("regl");
+    let plan = analyze(&g, &c);
+    assert_eq!(plan.estimates[2].rows, None);
+    assert!(plan.filter_details[&2][0].contains("insufficient numeric statistics"));
+}

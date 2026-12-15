@@ -430,3 +430,110 @@ async fn having_disjunction_keeps_aggregate_fields_and_hides_values() {
         assert!(!output.contains(secret), "{output}");
     }
 }
+
+#[tokio::test]
+async fn having_estimates_weighted_sums_from_a_distinct_projection() {
+    use open_sdbl_plan::{ColumnFacts, TableFacts, ValueOrder};
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let query = r#"EXPLAIN ВЫБРАТЬ Обороты.Категория, СУММА(Обороты.Количество) КАК Итог
+        ИЗ РегистрНакопления.ЗамерОстатков КАК Обороты
+        ВНУТРЕННЕЕ СОЕДИНЕНИЕ (ВЫБРАТЬ РАЗЛИЧНЫЕ Категория, Количество КАК Коэффициент
+            ИЗ РегистрНакопления.ЗамерОстатков) КАК СтатьиБюджета
+        ПО Обороты.Категория = СтатьиБюджета.Категория
+        СГРУППИРОВАТЬ ПО Обороты.Категория
+        ИМЕЮЩИЕ СУММА(ЕСТЬNULL(Обороты.Количество, 0) * СтатьиБюджета.Коэффициент) <> 0
+          ИЛИ СУММА(ЕСТЬNULL(Обороты.Количество, 0) * СтатьиБюджета.Коэффициент) <> &Порог"#;
+    let facts = || TableFacts {
+        rows: Some(100.),
+        columns: [
+            (
+                "_fld2".into(),
+                ColumnFacts {
+                    distinct: Some(50.),
+                    ..Default::default()
+                },
+            ),
+            (
+                "_fld3".into(),
+                ColumnFacts {
+                    ordering: Some(ValueOrder::Number),
+                    null_fraction: Some(0.),
+                    distinct: Some(2.),
+                    frequent: vec![("0".into(), 0.5)],
+                    ..Default::default()
+                },
+            ),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    harness
+        .journal
+        .lock()
+        .unwrap()
+        .next_catalog
+        .insert("_accumrg1".into(), facts());
+    let rows = client
+        .query_typed(query, &[(&0i32, Type::INT4)])
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        output
+            .matches("row nonzero 25.0000%, unknown group size")
+            .count(),
+        2,
+        "{output}"
+    );
+    assert!(!output.contains("&Порог") && !output.contains("unsupported predicate"));
+    assert!(
+        output.contains("HAVING selectivity >= 25.0000%"),
+        "{output}"
+    );
+    harness
+        .journal
+        .lock()
+        .unwrap()
+        .next_catalog
+        .insert("_accumrg1".into(), facts());
+    let rows=client.query("EXPLAIN SELECT Категория, SUM(Количество) AS total FROM РегистрНакопления.ЗамерОстатков GROUP BY Категория HAVING SUM(Количество) <> 0",&[]).await.unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        output.contains("HAVING selectivity 75.0000%") && output.contains("~37.5 rows"),
+        "{output}"
+    );
+    assert!(harness.journal.lock().unwrap().statements.is_empty());
+}
+
+#[tokio::test]
+async fn having_count_and_average_recognize_zero_only() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    for (condition, status) in [
+        ("0 < COUNT(*)", "HAVING selectivity 100.0000%"),
+        ("COUNT(*) = 0", "HAVING selectivity 0.0000%"),
+        ("0.00 = AVG(Количество)", "insufficient numeric statistics"),
+        ("SUM(Количество) <> 42", "unsupported predicate"),
+        ("COUNT(DISTINCT Количество) <> 0", "unsupported predicate"),
+    ] {
+        let sql = format!(
+            "EXPLAIN SELECT Категория, COUNT(*) AS n FROM РегистрНакопления.ЗамерОстатков GROUP BY Категория HAVING {condition}"
+        );
+        let rows = client.query(&sql, &[]).await.unwrap();
+        let output = rows
+            .iter()
+            .map(|r| r.get::<_, &str>(0))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(output.contains(status), "{condition}: {output}");
+    }
+}

@@ -138,6 +138,24 @@ pub struct ReferenceLookup {
     pub value: String,
 }
 
+/// One numeric input of a SUM or AVG product.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AggregateFactor {
+    /// Resolved base column, including through a direct subquery projection.
+    pub field: StageField,
+    /// Whether a NULL is replaced by numeric zero before multiplication.
+    pub null_as_zero: bool,
+}
+
+/// Aggregate semantics needed for comparisons with zero.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AggregateTest {
+    /// SUM or AVG of a numeric field or product.
+    Product(Vec<AggregateFactor>),
+    /// COUNT(*) over all input rows.
+    CountAll,
+}
+
 /// Conditions preserve their connective and source occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StagePredicate {
@@ -178,6 +196,15 @@ pub enum StagePredicate {
     },
     /// Literal false in a predicate context.
     False,
+    /// HAVING comparison to a proven numeric zero.
+    AggregateZero {
+        /// Redacted SDBL spelling.
+        label: String,
+        /// Operation and resolved inputs.
+        test: AggregateTest,
+        /// True for a nonzero test, false for equality to zero.
+        nonzero: bool,
+    },
     /// Redacted display-only expression without selectivity evidence.
     Unsupported(String),
     /// A valid condition outside the estimator's vocabulary.

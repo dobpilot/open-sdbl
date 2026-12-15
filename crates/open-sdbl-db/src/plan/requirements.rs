@@ -134,6 +134,13 @@ fn comparisons<'a>(
             comparisons(a, same, needs, fields);
             comparisons(b, same, needs, fields);
         }
+        AggregateZero {
+            test: open_sdbl::query::analysis::AggregateTest::Product(factors),
+            ..
+        } => {
+            // Marginals only. A joint distinct count does not describe zero mass.
+            fields.extend(factors.iter().map(|factor| (&factor.field, false)));
+        }
         ReferenceFilter {
             lookup: Some(l), ..
         } => {
