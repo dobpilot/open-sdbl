@@ -2,7 +2,9 @@
 use crate::error::CliError;
 use crate::output::escape_field;
 use crate::terminal::Surface;
-use labels::{access_lines, basis_label, finding_line, physical_line, rows, stage_label};
+#[cfg(test)]
+use labels::basis_label;
+use labels::{access_lines, finding_line, physical_line, rows, stage_label};
 use open_sdbl::query::{CompiledQuery, analysis::*};
 use open_sdbl_db::{DatabaseDialect, DatabaseSession};
 use open_sdbl_plan::labels;
@@ -59,8 +61,13 @@ fn render(
                 id + 1,
                 escape_field(&stage_label(&stage.operation)),
                 rows(e.rows),
-                basis_label(e.basis)
+                labels::stage_basis_label(&stage.operation, e.basis)
             )?;
+            if let Some(lines) = analysis.filter_details.get(&id) {
+                for line in lines {
+                    writeln!(out, "{pad}   {}", escape_field(line))?;
+                }
+            }
             if let StageOperation::Source(source) = &stage.operation {
                 let fields: BTreeSet<_> = source.labels.iter().map(|(_, f)| f.as_str()).collect();
                 if !fields.is_empty() {

@@ -71,6 +71,7 @@ async fn bound_native_portal_is_lazy_and_resumable() {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(output.contains(expected), "{output}");
+        assert!(output.contains("Количество >= ?"), "{output}");
         assert!(!output.contains("private") && !output.contains("321"));
         tx.commit().await.unwrap();
         let j = harness.journal.lock().unwrap();
@@ -139,7 +140,7 @@ async fn authorization_precedes_evidence() {
         ..Options::default()
     });
     let client = connect(&harness).await;
-    let query = format!("EXPLAIN (DB_PLAN) {SELECT}");
+    let query = format!("EXPLAIN (DB_PLAN) {SELECT} ГДЕ Количество >= 123");
     let err = client.query(&query, &[]).await.unwrap_err();
     assert_eq!(err.code(), Some(&SqlState::INSUFFICIENT_PRIVILEGE));
     assert_eq!(harness.journal.lock().unwrap().statistics, 0);
@@ -158,6 +159,7 @@ async fn authorization_precedes_evidence() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(output.contains("withheld") && !output.contains("Разрешено"));
+    assert!(!output.contains("Condition "));
     let rows = client
         .query(
             &format!("EXPLAIN (SQL, COLLECT_STATS, DB_PLAN) {SELECT}"),

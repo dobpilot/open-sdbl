@@ -199,8 +199,15 @@ impl Lines {
                 "#{} {label}{inputs}  {} ({})",
                 id + 1,
                 labels::rows(estimate.rows),
-                labels::basis_label(estimate.basis)
+                labels::stage_basis_label(&stage.operation, estimate.basis)
             ))?;
+            if !request.scoped
+                && let Some(details) = analysis.filter_details.get(&id)
+            {
+                for line in details {
+                    self.push(line)?;
+                }
+            }
             if !request.scoped
                 && let Some(findings) = analysis.findings.get(&id)
             {
