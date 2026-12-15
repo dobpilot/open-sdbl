@@ -1119,6 +1119,32 @@ impl Builder<'_> {
     }
 
     fn predicate(&self, expr: &Expression<'_, '_>, scope: &[usize]) -> StagePredicate {
+        // SQL compares the storage column itself to the two compiled bounds.
+        // This proves a search range even when no histogram estimate is available.
+        if let Expression::Between {
+            value,
+            low,
+            high,
+            negated: false,
+            ..
+        } = expr
+            && let Some(field) = self.field(value, scope)
+            && field.direct_key
+            && self
+                .sources
+                .get(&field.occurrence)
+                .is_some_and(|s| s.source.direct)
+            && [low, high].iter().all(|bound| {
+                matches!(
+                    self.operand(bound, scope),
+                    Some(StageOperand::Value { value: Some(_), .. })
+                )
+            })
+        {
+            let mut label = String::new();
+            filter::render(expr, &mut label, false);
+            return StagePredicate::IndexRange(field, label);
+        }
         // Resolve standard flags before falling back to ordinary storage comparisons.
         if let Some(test) = self.flag_test(expr, scope) {
             return test;

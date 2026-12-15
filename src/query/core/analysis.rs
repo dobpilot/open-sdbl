@@ -165,6 +165,10 @@ pub enum StagePredicate {
     Or(Box<Self>, Box<Self>),
     /// A comparison over a direct field.
     Compare(StageField, String, StageOperand),
+    /// Direct BETWEEN with constant bounds, usable for index search only.
+    IndexRange(StageField, String),
+    /// Fixed reference compared to a scalar metadata lookup with unknown identifier.
+    LookupEquality(StageField),
     /// Reference path comparison, including paths without usable storage provenance.
     ReferenceFilter {
         /// Logical field path without the compared value.

@@ -1,7 +1,7 @@
 //! Matching and recommending ordered index prefixes for conjunctive branches.
 use crate::{
     Catalog, Context, IndexFacts, TableFacts,
-    constraints::{FixedValues, branches, filter_chain, filter_predicate},
+    constraints::{FixedValues, branches, filter_predicate},
 };
 use open_sdbl::query::analysis::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,6 +39,19 @@ pub struct KeyColumn {
     pub kind: KeyKind,
 }
 
+/// Why a leading index column participates in this access path.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum SearchRole {
+    /// Comparison to a value.
+    Equality,
+    /// Parameterized comparison to a different source.
+    JoinEquality,
+    /// Comparison to the result of a metadata lookup.
+    LookupEquality,
+    /// Range comparison, ending the prefix.
+    Range,
+}
+
 /// An index finding for one source occurrence.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum IndexFinding {
@@ -50,9 +63,15 @@ pub enum IndexFinding {
         name: String,
         /// Matching storage columns in physical order.
         prefix: Vec<String>,
+        /// Logical fields and search roles aligned with the physical prefix.
+        matched: Vec<(String, SearchRole)>,
+        /// Required storage columns outside the index and their unambiguous logical names.
+        missing: Vec<(String, Option<String>)>,
         /// Availability of required output columns.
         coverage: CandidateCoverage,
     },
+    /// Range fields not reached by any visible usable search prefix.
+    UnmatchedRanges(Vec<KeyColumn>),
     /// A useful composite prefix is missing from the catalog.
     Suggested {
         /// Logical 1C source.
@@ -73,7 +92,13 @@ pub enum IndexFinding {
 impl Context<'_> {
     /// Collect findings independently of the cardinality pass.
     pub(super) fn findings(&self, graph: &QueryStages) -> BTreeMap<usize, Vec<IndexFinding>> {
-        // A chain of consecutive filters describes one read. Keep intermediate endpoints
+        // An inner join and its surrounding filters constrain the same accesses.
+        // For filters, inputs beyond the first are independent subqueries.
+        let follows = |op: &StageOperation, position: usize| {
+            (position == 0 && filter_predicate(op).is_some())
+                || matches!(op, StageOperation::Join(kind,_) if kind=="Inner")
+        };
+        // Keep intermediate endpoints
         // only if another consumer or named result also observes them independently.
         let mut endpoints = vec![false; graph.stages.len()];
         let mut continued = vec![false; graph.stages.len()];
@@ -84,7 +109,7 @@ impl Context<'_> {
         }
         for stage in &graph.stages {
             for (position, &input) in stage.inputs.iter().enumerate() {
-                let flags = if position == 0 && filter_predicate(&stage.operation).is_some() {
+                let flags = if follows(&stage.operation, position) {
                     &mut continued
                 } else {
                     &mut endpoints
@@ -104,10 +129,33 @@ impl Context<'_> {
                         self.advice([condition], &mut notes);
                     }
                 }
-                StageOperation::Join(_, Some(p)) => self.advice([p], &mut notes),
-                op if filter_predicate(op).is_some() && (endpoints[id] || !continued[id]) => {
-                    let (_, filters) = filter_chain(graph, id);
-                    self.advice(filters, &mut notes);
+                StageOperation::Join(kind, Some(p)) if kind != "Inner" => {
+                    self.advice([p], &mut notes)
+                }
+                op if follows(op, 0) && (endpoints[id] || !continued[id]) => {
+                    let mut predicates = Vec::new();
+                    let mut pending = vec![id];
+                    let mut visited = BTreeSet::new();
+                    while let Some(node) = pending.pop() {
+                        if !visited.insert(node) {
+                            continue;
+                        }
+                        let stage = &graph.stages[node];
+                        if !follows(&stage.operation, 0) {
+                            continue;
+                        }
+                        if let StageOperation::Join(_, Some(p)) = &stage.operation {
+                            predicates.push(p);
+                        } else if let Some(p) = filter_predicate(&stage.operation) {
+                            predicates.push(p);
+                        }
+                        for (position, &input) in stage.inputs.iter().enumerate() {
+                            if input < node && follows(&stage.operation, position) {
+                                pending.push(input);
+                            }
+                        }
+                    }
+                    self.advice(predicates, &mut notes);
                 }
                 _ => {}
             }
@@ -142,12 +190,30 @@ impl Context<'_> {
         // Associate each comparison with both participating occurrences.
         let mut groups = BTreeMap::<usize, Vec<SearchTerm>>::new();
         for term in terms {
+            if let StagePredicate::IndexRange(field, _) | StagePredicate::LookupEquality(field) =
+                term
+            {
+                let role = if matches!(term, StagePredicate::IndexRange(..)) {
+                    SearchRole::Range
+                } else {
+                    SearchRole::LookupEquality
+                };
+                groups
+                    .entry(field.occurrence)
+                    .or_default()
+                    .push(SearchTerm {
+                        field,
+                        role: field.direct_key.then_some(role),
+                    });
+                continue;
+            }
             let StagePredicate::Compare(left, op, right) = term else {
                 continue;
             };
-            let kind = match op.as_str() {
-                "=" => Some(KeyKind::Equality),
-                "<" | ">" | "<=" | ">=" => Some(KeyKind::Range),
+            let role = match op.as_str() {
+                "=" if matches!(right, StageOperand::Field(_)) => Some(SearchRole::JoinEquality),
+                "=" => Some(SearchRole::Equality),
+                "<" | ">" | "<=" | ">=" => Some(SearchRole::Range),
                 _ => None,
             };
             let searchable = match right {
@@ -158,7 +224,7 @@ impl Context<'_> {
             };
             groups.entry(left.occurrence).or_default().push(SearchTerm {
                 field: left,
-                kind: kind.filter(|_| searchable && left.direct_key),
+                role: role.filter(|_| searchable && left.direct_key),
             });
             if let StageOperand::Field(other) = right {
                 groups
@@ -166,7 +232,7 @@ impl Context<'_> {
                     .or_default()
                     .push(SearchTerm {
                         field: other,
-                        kind: kind.filter(|_| searchable && left.direct_key),
+                        role: role.filter(|_| searchable && left.direct_key),
                     });
             }
         }
@@ -187,17 +253,18 @@ impl Context<'_> {
 /// A mentioned field and its proven role in an ordered index search.
 struct SearchTerm<'a> {
     field: &'a StageField,
-    kind: Option<KeyKind>,
+    role: Option<SearchRole>,
 }
 
 /// A usable physical key with catalog ordering and width evidence.
 struct SearchKey {
     key: KeyColumn,
+    role: SearchRole,
     ordinal: usize,
     bytes: Option<usize>,
 }
 
-/// Order distinct equality keys first, then select the first usable range.
+/// Retain all ranges for matching existing indexes independently of suggested order.
 fn ordered_keys(terms: &[SearchTerm], table: &TableFacts) -> Vec<SearchKey> {
     // Resolve physical columns and retain width evidence for the final legality check.
     let mut keys: Vec<_> = terms
@@ -211,8 +278,13 @@ fn ordered_keys(terms: &[SearchTerm], table: &TableFacts) -> Vec<SearchKey> {
                 key: KeyColumn {
                     column: column.clone(),
                     field: term.field.name.clone(),
-                    kind: term.kind?,
+                    kind: if term.role? == SearchRole::Range {
+                        KeyKind::Range
+                    } else {
+                        KeyKind::Equality
+                    },
                 },
+                role: term.role?,
                 ordinal: facts.ordinal,
                 bytes: facts.key_bytes.or(term.field.fixed_bytes),
             })
@@ -224,51 +296,33 @@ fn ordered_keys(terms: &[SearchTerm], table: &TableFacts) -> Vec<SearchKey> {
 
     // Each storage column can occupy only one position in a usable search prefix.
     let mut seen = BTreeSet::new();
-    let mut has_range = false;
-    keys.retain(|candidate| {
-        if has_range || !seen.insert(candidate.key.column.clone()) {
-            return false;
-        }
-        has_range = candidate.key.kind == KeyKind::Range;
-        true
-    });
+    keys.retain(|candidate| seen.insert(candidate.key.column.clone()));
     keys
 }
 
-/// Count the usable leading keys, allowing permutations within the equality prefix.
-fn matching_prefix(index: &IndexFacts, keys: &[SearchKey]) -> usize {
-    let mut equalities: BTreeSet<_> = keys
-        .iter()
-        .filter(|k| k.key.kind == KeyKind::Equality)
-        .map(|k| k.key.column.as_str())
-        .collect();
-    let range = keys.last().filter(|k| k.key.kind == KeyKind::Range);
-    for (position, column) in index.keys.iter().enumerate() {
-        // Consume equalities once each, then allow one final range key.
-        if equalities.remove(column.as_str()) {
-            continue;
+/// A range ends the search prefix regardless of equalities on unrelated columns.
+fn matching_prefix<'a>(index: &IndexFacts, keys: &'a [SearchKey]) -> Vec<&'a SearchKey> {
+    let mut matched = Vec::new();
+    for column in &index.keys {
+        let Some(key) = keys.iter().find(|k| k.key.column == *column) else {
+            break;
+        };
+        matched.push(key);
+        if key.key.kind == KeyKind::Range {
+            break;
         }
-        let matches_range = equalities.is_empty() && range.is_some_and(|k| k.key.column == *column);
-        return position + usize::from(matches_range);
     }
-    index.keys.len()
+    matched
 }
 
-/// Determine the potential coverage of an existing catalog index.
-fn candidate_coverage(index: &IndexFacts, source: &StageSource) -> CandidateCoverage {
-    if index.clustered {
-        CandidateCoverage::Clustered
-    } else if source.columns.is_empty() {
-        CandidateCoverage::Unknown
-    } else if source
-        .columns
+fn logical_name(source: &StageSource, column: &str) -> Option<String> {
+    let mut names = source
+        .labels
         .iter()
-        .all(|c| index.keys.contains(c) || index.included.contains(c))
-    {
-        CandidateCoverage::Possible
-    } else {
-        CandidateCoverage::MissingColumns
-    }
+        .filter(|(c, _)| c == column)
+        .map(|(_, n)| n);
+    let name = names.next()?;
+    names.all(|n| n == name).then(|| name.clone())
 }
 
 /// Compare one conjunctive branch against indexes on one relation occurrence.
@@ -304,27 +358,70 @@ fn source_findings(
 
     // Report every matching candidate, including a usable shorter prefix.
     let keys = ordered_keys(terms, table);
-    if multifield && keys.len() < 2 {
-        result.push(IndexFinding::TooFewSearchFields);
-    }
+    let mut matched_ranges = BTreeSet::new();
     let mut equivalent = false;
+    let desired = keys
+        .iter()
+        .take_while(|k| k.key.kind == KeyKind::Equality)
+        .count();
+    let width = (desired + 1).min(keys.len());
     for index in table
         .indexes
         .iter()
         .filter(|index| index.usable && !index.conditional)
     {
-        let prefix = matching_prefix(index, &keys);
-        if prefix == 0 {
+        let matched = matching_prefix(index, &keys);
+        if matched.is_empty() {
             continue;
         }
-        equivalent |= prefix == keys.len();
+        if let Some(last) = matched.last().filter(|k| k.key.kind == KeyKind::Range) {
+            matched_ranges.insert(last.key.column.clone());
+        }
+        equivalent |= matched.len() == width
+            && matched.iter().all(|k| {
+                keys[..width]
+                    .iter()
+                    .any(|wanted| wanted.key.column == k.key.column)
+            });
+        let missing: Vec<_> = source
+            .columns
+            .iter()
+            .filter(|c| !index.clustered && !index.keys.contains(c) && !index.included.contains(c))
+            .map(|c| (c.clone(), logical_name(source, c)))
+            .collect();
+        let coverage = if index.clustered {
+            CandidateCoverage::Clustered
+        } else if source.columns.is_empty() {
+            CandidateCoverage::Unknown
+        } else if missing.is_empty() {
+            CandidateCoverage::Possible
+        } else {
+            CandidateCoverage::MissingColumns
+        };
         result.push(IndexFinding::Candidate {
             name: index.name.clone(),
-            prefix: index.keys[..prefix].to_vec(),
-            coverage: candidate_coverage(index, source),
+            prefix: index.keys[..matched.len()].to_vec(),
+            matched: matched
+                .into_iter()
+                .map(|k| (k.key.field.clone(), k.role))
+                .collect(),
+            missing,
+            coverage,
         });
     }
-
+    let unmatched: Vec<_> = keys[desired..]
+        .iter()
+        .filter(|k| !matched_ranges.contains(&k.key.column))
+        .map(|k| k.key.clone())
+        .collect();
+    if !unmatched.is_empty() {
+        result.push(IndexFinding::UnmatchedRanges(unmatched));
+    }
+    let mut keys = keys;
+    keys.truncate(width);
+    if multifield && keys.len() < 2 {
+        result.push(IndexFinding::TooFewSearchFields);
+    }
     // Propose a missing composite prefix only when the catalog establishes eligibility.
     if keys.len() >= 2 && !equivalent {
         let bytes = keys

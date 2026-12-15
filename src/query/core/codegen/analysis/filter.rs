@@ -29,7 +29,7 @@ fn annotate(predicate: &mut StagePredicate, expr: &Expression<'_, '_>) {
 }
 
 /// Only emit parsed identifiers, function names and operators. Never copy a source span.
-fn render(expr: &Expression<'_, '_>, out: &mut String, nested: bool) {
+pub(super) fn render(expr: &Expression<'_, '_>, out: &mut String, nested: bool) {
     use Expression::*;
     match expr {
         Field(path) => {

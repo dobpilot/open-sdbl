@@ -227,3 +227,129 @@ fn separation_and_where_share_a_key_only_on_the_same_filter_path() {
             .any(|f| matches!(f, IndexFinding::Suggested { .. }))
     );
 }
+
+fn join_filter(kind: &str) -> QueryStages {
+    let mut g = graph(both());
+    let StageOperation::Source(src) = &mut g.stages[0].operation else {
+        unreachable!()
+    };
+    src.columns
+        .extend(["amount".into(), "active".into(), "scenario".into()]);
+    src.labels = vec![
+        ("amount".into(), "Сумма".into()),
+        ("period".into(), "Период".into()),
+    ];
+    let mut other = src.clone();
+    other.occurrence = 42;
+    other.alias = "R".into();
+    other.storage = vec!["other".into()];
+    let mut right = field("warehouse");
+    right.occurrence = 42;
+    g.stages[1] = QueryStage {
+        operation: StageOperation::Source(other),
+        inputs: vec![],
+    };
+    g.stages[2] = QueryStage {
+        operation: StageOperation::Join(
+            kind.into(),
+            Some(StagePredicate::Compare(
+                field("warehouse"),
+                "=".into(),
+                StageOperand::Field(Box::new(right)),
+            )),
+        ),
+        inputs: vec![0, 1],
+    };
+    g.stages.push(QueryStage {
+        operation: StageOperation::Filter(StagePredicate::And(
+            Box::new(StagePredicate::IndexRange(
+                field("period"),
+                "period BETWEEN ? AND ?".into(),
+            )),
+            Box::new(StagePredicate::And(
+                Box::new(compare("active", "=", "true")),
+                Box::new(StagePredicate::LookupEquality(field("scenario"))),
+            )),
+        )),
+        inputs: vec![2],
+    });
+    g.roots[0].1 = 3;
+    g
+}
+
+#[test]
+fn inner_join_and_where_share_search_keys_without_crossing_outer_joins() {
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    for name in ["active", "scenario"] {
+        t.columns.insert(
+            name.into(),
+            ColumnFacts {
+                key_bytes: Some(8),
+                ..Default::default()
+            },
+        );
+    }
+    t.indexes.push(IndexFacts {
+        name: "compound".into(),
+        keys: ["warehouse", "scenario", "active", "period"]
+            .map(String::from)
+            .into(),
+        usable: true,
+        ..Default::default()
+    });
+    t.indexes.push(IndexFacts {
+        name: "dates".into(),
+        keys: vec!["period".into(), "warehouse".into()],
+        included: vec!["amount".into()],
+        usable: true,
+        ..Default::default()
+    });
+    let plan = analyze(&join_filter("Inner"), &c);
+    let notes = &plan.findings[&0];
+    assert!(notes.iter().any(|f|matches!(f,IndexFinding::Candidate{name,matched,missing,..}
+        if name=="compound" && matched.iter().map(|(_,r)|*r).collect::<Vec<_>>()==[SearchRole::JoinEquality,SearchRole::LookupEquality,SearchRole::Equality,SearchRole::Range]
+        && missing==&[("amount".into(),Some("Сумма".into()))])));
+    assert!(notes.iter().any(|f|matches!(f,IndexFinding::Candidate{name,prefix,missing,..}
+        if name=="dates" && prefix==&["period"] && missing.iter().all(|(c,_)|c!="amount" && c!="warehouse"))));
+    assert!(!notes.iter().any(|f| matches!(
+        f,
+        IndexFinding::Suggested { .. } | IndexFinding::UnmatchedRanges(_)
+    )));
+    assert_eq!(plan.estimates[3].rows, None);
+    for outer in ["Left", "Right", "Full"] {
+        let plan = analyze(&join_filter(outer), &c);
+        assert!(plan.findings[&0].iter().all(|f|!matches!(f,IndexFinding::Candidate{name,prefix,..} if name=="compound" && prefix.len()>1)));
+    }
+}
+
+#[test]
+fn independent_ranges_match_existing_prefixes_but_never_skip_leading_keys() {
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    for keys in [vec!["unbound", "warehouse"], vec!["period", "warehouse"]] {
+        t.indexes.push(IndexFacts {
+            name: keys[0].into(),
+            keys: keys.into_iter().map(String::from).collect(),
+            usable: true,
+            ..Default::default()
+        });
+    }
+    let g = graph(StagePredicate::And(
+        Box::new(compare("warehouse", ">", "12")),
+        Box::new(compare("period", "<", "5")),
+    ));
+    let plan = analyze(&g, &c);
+    let notes = &plan.findings[&0];
+    assert!(
+        notes
+            .iter()
+            .any(|f| matches!(f,IndexFinding::Candidate{prefix,..} if prefix==&["period"]))
+    );
+    assert!(notes.iter().any(|f|matches!(f,IndexFinding::UnmatchedRanges(fields) if fields.len()==1 && fields[0].column=="warehouse")));
+    assert!(
+        !notes
+            .iter()
+            .any(|f| matches!(f,IndexFinding::Candidate{name,..} if name=="unbound"))
+    );
+}

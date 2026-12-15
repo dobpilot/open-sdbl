@@ -537,3 +537,67 @@ async fn having_count_and_average_recognize_zero_only() {
         assert!(output.contains(status), "{condition}: {output}");
     }
 }
+
+#[tokio::test]
+async fn register_period_index_is_a_candidate_alongside_activity() {
+    use open_sdbl_plan::{ColumnFacts, IndexFacts, TableFacts};
+    let harness = Harness::new(Options {
+        unrestricted_access: true,
+        ..Default::default()
+    });
+    let client = connect(&harness).await;
+    harness.journal.lock().unwrap().next_catalog.insert(
+        "_accumrg1".into(),
+        TableFacts {
+            columns: ["_period", "_active", "_fld2", "_fld3"]
+                .into_iter()
+                .map(|name| {
+                    (
+                        name.into(),
+                        ColumnFacts {
+                            key_bytes: Some(8),
+                            ..Default::default()
+                        },
+                    )
+                })
+                .collect(),
+            indexes_known: true,
+            indexes: vec![IndexFacts {
+                name: "period_idx".into(),
+                keys: vec!["_period".into()],
+                included: vec!["_active".into()],
+                usable: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let rows = client
+        .query(
+            r#"EXPLAIN ВЫБРАТЬ Обороты.Количество ИЗ РегистрНакопления.ЗамерОстатков КАК Обороты
+        ГДЕ Обороты.Период МЕЖДУ "20260101" И "20260131" И Обороты.Активность"#,
+            &[],
+        )
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let candidate = output
+        .lines()
+        .find(|line| line.contains("Candidate index period_idx"))
+        .unwrap_or_else(|| panic!("{output}"));
+    assert!(
+        candidate.contains("Период (range)") && candidate.contains("Количество (_fld3)"),
+        "{output}"
+    );
+    assert!(!candidate.contains("_active") && !output.contains("202601"));
+    assert!(
+        output.contains("Обороты.Период МЕЖДУ ? И ? (index range, selectivity unavailable)"),
+        "{output}"
+    );
+    let journal = harness.journal.lock().unwrap();
+    assert!(journal.plans.is_empty() && journal.statements.is_empty());
+}

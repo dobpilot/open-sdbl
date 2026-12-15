@@ -66,28 +66,27 @@ fn literal_references_are_storage_keys() {
     check(MsSqlBackend::new(0).unwrap());
 }
 
-/// A predefined ID lookup and a composite discriminator cannot use scalar frequencies.
+/// A lookup remains searchable without treating its predefined ID as a stored key.
 #[test]
-fn rejects_nonliteral_or_composite_comparisons() {
-    for (snapshot, text, label) in [
-        (
-            support::catalog_value_snapshot(),
-            "SELECT Code FROM Catalog.OpenSdblMetadataProbe WHERE ID = VALUE(Catalog.OpenSdblMetadataProbe.Утвержден)",
-            "ID = ?",
-        ),
-        (
-            support::mixed_composite_snapshot(),
-            "ВЫБРАТЬ Ссылка ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ Т.ProbeAttribute = ЗНАЧЕНИЕ(Справочник.OpenSdblMetadataProbe.ПустаяСсылка)",
-            "Т.ProbeAttribute = ?",
-        ),
-    ] {
+fn lookup_equality_is_searchable_but_compound_discriminator_remains_opaque() {
+    fn check(backend: impl Backend) {
+        let snapshot = support::catalog_value_snapshot();
+        let text = "SELECT Code FROM Catalog.OpenSdblMetadataProbe WHERE ID = VALUE(Catalog.OpenSdblMetadataProbe.Утвержден)";
+        let StagePredicate::LookupEquality(field) = condition(&snapshot, backend, text) else {
+            panic!("missing lookup key")
+        };
+        assert_eq!(field.columns, ["_idrref"]);
         assert_eq!(
-            condition(&snapshot, PostgresBackend, text),
-            StagePredicate::Unsupported(label.into())
+            condition(&snapshot, backend, &text.replace(" = ", " <> ")),
+            StagePredicate::Unsupported("ID <> ?".into())
         );
+        let snapshot = support::mixed_composite_snapshot();
+        let text = "ВЫБРАТЬ Ссылка ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ Т.ProbeAttribute = ЗНАЧЕНИЕ(Справочник.OpenSdblMetadataProbe.ПустаяСсылка)";
         assert_eq!(
-            condition(&snapshot, MsSqlBackend::new(0).unwrap(), text),
-            StagePredicate::Unsupported(label.into())
+            condition(&snapshot, backend, text),
+            StagePredicate::Unsupported("Т.ProbeAttribute = ?".into())
         );
     }
+    check(PostgresBackend);
+    check(MsSqlBackend::new(0).unwrap());
 }

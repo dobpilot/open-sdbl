@@ -42,10 +42,11 @@ impl Builder<'_> {
         else {
             return None;
         };
-        let MetadataValue::Literal(bytes) =
-            resolve_metadata_value(kind, object, value, self.snapshot).ok()?
-        else {
-            return None;
+        let bytes = match resolve_metadata_value(kind, object, value, self.snapshot).ok()? {
+            MetadataValue::Literal(bytes) => bytes,
+            MetadataValue::Lookup(..) => {
+                return (op == "=").then_some(StagePredicate::LookupEquality(field));
+            }
         };
         let label = format!(
             "{}({}.{}.{})",

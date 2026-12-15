@@ -208,6 +208,11 @@ impl Context<'_> {
             }
             Truth { .. } | False => ("constant".into(), "constant test"),
             AggregateZero { label, .. } => (label.clone(), "aggregate selectivity unavailable"),
+            IndexRange(_, label) => (label.clone(), "index range, selectivity unavailable"),
+            LookupEquality(f) => (
+                format!("{} = ?", field_path(f)),
+                "lookup equality, selectivity unavailable",
+            ),
             Unsupported(label) => (label.clone(), "unsupported predicate"),
             _ => ("expression".into(), "unsupported predicate"),
         };

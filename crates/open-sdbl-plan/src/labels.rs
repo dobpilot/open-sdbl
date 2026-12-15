@@ -1,6 +1,6 @@
 //! Shared labels for typed logical and provider evidence.
 use crate::{
-    CandidateCoverage, Catalog, EstimateBasis, IndexFinding, KeyKind,
+    CandidateCoverage, Catalog, EstimateBasis, IndexFinding, KeyKind, SearchRole,
     physical::{self, Operator},
 };
 use open_sdbl::query::analysis::*;
@@ -28,6 +28,8 @@ fn predicate(p: &StagePredicate) -> String {
         StagePredicate::AggregateZero { label, .. } | StagePredicate::Unsupported(label) => {
             label.clone()
         }
+        StagePredicate::IndexRange(_, label) => label.clone(),
+        StagePredicate::LookupEquality(f) => format!("{} = ?", field_path(f)),
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
         StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),
@@ -175,18 +177,53 @@ pub fn finding_line(finding: &IndexFinding) -> String {
             "Index recommendation unavailable: incomplete catalog or uncertain key suitability"
                 .into()
         }
+        IndexFinding::UnmatchedRanges(keys) => format!(
+            "No matching visible index prefix for range: {}",
+            keys.iter()
+                .map(|k| format!("{} ({})", k.field, k.column))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         IndexFinding::Candidate {
             name,
             prefix,
+            matched,
+            missing,
             coverage,
         } => {
+            let search = matched
+                .iter()
+                .map(|(field, role)| {
+                    let operation = match role {
+                        SearchRole::Equality => "equality",
+                        SearchRole::LookupEquality => "lookup equality",
+                        SearchRole::JoinEquality => "join equality",
+                        SearchRole::Range => "range",
+                    };
+                    format!("{field} ({operation})")
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             let coverage = match coverage {
-                CandidateCoverage::Clustered => "clustered base storage",
-                CandidateCoverage::Possible => "potentially covering",
-                CandidateCoverage::MissingColumns => "required columns outside index",
-                CandidateCoverage::Unknown => "coverage unknown",
+                CandidateCoverage::Clustered => "clustered base storage".to_owned(),
+                CandidateCoverage::Possible => "potentially covering".to_owned(),
+                CandidateCoverage::MissingColumns => {
+                    let columns = missing
+                        .iter()
+                        .map(|(column, logical)| match logical {
+                            Some(field) => format!("{field} ({column})"),
+                            None => column.clone(),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("required columns outside index: {columns}")
+                }
+                CandidateCoverage::Unknown => "coverage unknown".to_owned(),
             };
-            format!("Candidate index {name} ({}); {coverage}", prefix.join(", "))
+            format!(
+                "Candidate index {name} ({}) | search: {search} | {coverage}",
+                prefix.join(", ")
+            )
         }
         IndexFinding::Suggested {
             source,
