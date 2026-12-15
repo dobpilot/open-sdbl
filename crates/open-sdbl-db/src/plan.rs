@@ -45,6 +45,10 @@ impl DatabaseSession {
                 }
             }
         }
+        // An implicit reference join has no standalone logical source stage.
+        for table in needs.keys() {
+            requested.entry(table).or_default();
+        }
         let mut catalog = Catalog::new();
         let mut notices = Vec::new();
         let mut warnings = Vec::new();

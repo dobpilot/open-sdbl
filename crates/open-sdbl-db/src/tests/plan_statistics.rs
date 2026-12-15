@@ -254,3 +254,90 @@ fn movement_maintenance_rechecks_width_and_reuses_measured_subsets() {
     target.groups.insert(keys.clone());
     assert_eq!(target.missing_for(&facts, true).groups, [keys].into());
 }
+
+#[test]
+fn lookup_statistics_and_redacted_filter_evidence() {
+    use open_sdbl_plan::{Catalog, TableFacts, analyze};
+    let StagePredicate::Compare(key, _, _) = *equality("owner") else {
+        unreachable!()
+    };
+    let lookup = StagePredicate::ReferenceFilter {
+        path: "T.Owner.Code".into(),
+        op: "=".into(),
+        lookup: Some(Box::new(ReferenceLookup {
+            key,
+            table: "owners".into(),
+            identifier: "id".into(),
+            column: "code".into(),
+            value: "secret".into(),
+        })),
+    };
+    let graph = fixture(StagePredicate::And(Box::new(lookup), equality("flag")));
+    let needs = requirements(&graph);
+    assert_eq!(needs["owners"].columns, ["id".into(), "code".into()].into());
+    assert_eq!(needs["t"].columns, ["owner".into(), "flag".into()].into());
+    let stats = |n| ColumnFacts {
+        distinct: Some(n),
+        null_fraction: Some(0.),
+        ..Default::default()
+    };
+    let mut catalog = Catalog::from([
+        (
+            "t".into(),
+            TableFacts {
+                rows: Some(1000.),
+                columns: [("owner".into(), stats(10.)), ("flag".into(), stats(2.))].into(),
+                ..Default::default()
+            },
+        ),
+        (
+            "owners".into(),
+            TableFacts {
+                rows: Some(10.),
+                columns: [("id".into(), stats(10.))].into(),
+                ..Default::default()
+            },
+        ),
+    ]);
+    let plan = analyze(&graph, &catalog);
+    assert_eq!(plan.estimates[1].rows, None);
+    assert!(
+        plan.filter_details[&1][0]
+            .contains("T.Owner.Code = ? (insufficient target field statistics)")
+    );
+    catalog.get_mut("owners").unwrap().columns.insert(
+        "code".into(),
+        ColumnFacts {
+            frequent: vec![("secret   ".into(), 0.2)],
+            ..stats(5.)
+        },
+    );
+    let plan = analyze(&graph, &catalog);
+    assert_eq!(plan.estimates[1].rows, Some(100.));
+    let lines = plan.filter_details[&1].join("\n");
+    assert!(
+        lines.contains("uniform join keys")
+            && lines.contains("AND flag = ?")
+            && !lines.contains("secret"),
+        "{lines}"
+    );
+}
+
+#[test]
+fn filter_details_keep_disjunctions_grouped_and_separate_unsupported_paths() {
+    let path = StagePredicate::ReferenceFilter {
+        path: "T.Owner.Parent.Code".into(),
+        op: "=".into(),
+        lookup: None,
+    };
+    let graph = fixture(StagePredicate::And(
+        Box::new(path),
+        Box::new(StagePredicate::Or(equality("a"), equality("b"))),
+    ));
+    let plan = open_sdbl_plan::analyze(&graph, &Default::default());
+    let lines = &plan.filter_details[&1];
+    assert!(lines[0].contains("unsupported reference comparison"));
+    assert!(lines[1].contains("AND ( a = ? (column statistics unavailable)"));
+    assert!(lines[2].contains("OR b = ? (column statistics unavailable))"));
+    assert_eq!(plan.estimates[1].rows, None);
+}

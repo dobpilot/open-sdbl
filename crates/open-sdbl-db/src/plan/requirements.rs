@@ -124,14 +124,25 @@ impl Needs {
 fn comparisons<'a>(
     p: &'a StagePredicate,
     conjunctive: bool,
+    needs: &mut BTreeMap<&'a str, Needs>,
     fields: &mut Vec<(&'a StageField, bool)>,
 ) {
     use StagePredicate::*;
     match p {
         And(a, b) | Or(a, b) => {
             let same = conjunctive && matches!(p, And(..));
-            comparisons(a, same, fields);
-            comparisons(b, same, fields);
+            comparisons(a, same, needs, fields);
+            comparisons(b, same, needs, fields);
+        }
+        ReferenceFilter {
+            lookup: Some(l), ..
+        } => {
+            fields.push((&l.key, false));
+            needs
+                .entry(&l.table)
+                .or_default()
+                .columns
+                .extend([l.identifier.clone(), l.column.clone()]);
         }
         ReferenceJoin {
             compound, fixed, ..
@@ -227,7 +238,7 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
             StageOperation::DistinctField(key) => fields.push((key.as_ref(), true)),
             StageOperation::Filter(p)
             | StageOperation::SeparationFilter(p)
-            | StageOperation::Join(_, Some(p)) => comparisons(p, true, &mut fields),
+            | StageOperation::Join(_, Some(p)) => comparisons(p, true, &mut needs, &mut fields),
             _ => continue,
         }
         let mut by_source = BTreeMap::<usize, Vec<&String>>::new();

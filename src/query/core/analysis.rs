@@ -123,6 +123,21 @@ pub enum StageOperand {
     },
 }
 
+/// Resolved physical inputs of a single-hop PostgreSQL string equality.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferenceLookup {
+    /// Source reference key.
+    pub key: StageField,
+    /// Direct lookup relation.
+    pub table: String,
+    /// Target identifier joined to the key.
+    pub identifier: String,
+    /// Target string column.
+    pub column: String,
+    /// Bound string before trailing-space normalization.
+    pub value: String,
+}
+
 /// Conditions preserve their connective and source occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StagePredicate {
@@ -132,6 +147,15 @@ pub enum StagePredicate {
     Or(Box<Self>, Box<Self>),
     /// A comparison over a direct field.
     Compare(StageField, String, StageOperand),
+    /// Reference path comparison, including paths without usable storage provenance.
+    ReferenceFilter {
+        /// Logical field path without the compared value.
+        path: String,
+        /// Comparison operator.
+        op: String,
+        /// Proven single-hop lookup, when supported.
+        lookup: Option<Box<ReferenceLookup>>,
+    },
     /// Join equality between a runtime-typed reference and a fixed reference.
     ReferenceJoin {
         /// Logical field storing the compound reference.

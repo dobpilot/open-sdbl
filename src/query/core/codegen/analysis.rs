@@ -17,11 +17,18 @@ use std::sync::Arc;
 pub(super) struct Captured {
     /// A scalar resource sum wraps this particular virtual source.
     scalar_rollup: bool,
+    lookups: Vec<LookupTarget>,
     source: StageSource,
     separation: Option<StagePredicate>,
     fields: Arc<[QueryableField]>,
     qualifier: String,
     sections: Vec<(usize, String, StageSource)>,
+}
+struct LookupTarget {
+    source: String,
+    table: String,
+    identifier: String,
+    fields: Arc<[QueryableField]>,
 }
 pub(super) type Sources = BTreeMap<usize, Captured>;
 
@@ -332,6 +339,33 @@ pub(super) fn capture(
         captured.insert(
             occurrence,
             Captured {
+                lookups: scope
+                    .reference_joins
+                    .iter()
+                    .filter_map(|join| {
+                        // Only a plain compiler-emitted join can use global target statistics.
+                        if !direct
+                            || join.source_alias != scope.sql_alias
+                            || join.database_type.is_some()
+                            || join.source_type_column.is_some()
+                            || join.source_value_sql.is_some()
+                            || !join.target_predicates.is_empty()
+                        {
+                            return None;
+                        }
+                        let relation = sql_words(&join.target_relation);
+                        let [SqlWord::Identifier(table)] = relation.as_slice() else {
+                            return None;
+                        };
+                        let object = context.snapshot.object_by_id(join.target_object)?;
+                        Some(LookupTarget {
+                            source: join.source_column.clone(),
+                            table: context.snapshot.live_table(table)?.name.clone(),
+                            identifier: join.target_id_column.clone(),
+                            fields: context.catalog.fields(object, None).ok()?,
+                        })
+                    })
+                    .collect(),
                 scalar_rollup: scope.aggregate.as_ref().is_some_and(|a| a.scalar_rollup),
                 separation,
                 source: StageSource {
@@ -1016,6 +1050,71 @@ impl Builder<'_> {
     }
 
     /// Retain the boolean structure so a rejected alternative never eliminates its siblings.
+    fn lookup(
+        &self,
+        path: &FieldReference<'_, '_>,
+        other: &Expression<'_, '_>,
+        scope: &[usize],
+    ) -> Option<Box<ReferenceLookup>> {
+        use crate::query::ColumnKind;
+        if self.dialect != SqlDialect::Postgres {
+            return None;
+        }
+        match other {
+            Expression::Literal(t) if t.kind == TokenKind::String => {}
+            Expression::Parameter(t)
+                if matches!(
+                    self.parameters
+                        .lookup(t)
+                        .ok()
+                        .flatten()
+                        .map(super::params::parameter_kind),
+                    Some(ColumnKind::String { .. })
+                ) => {}
+            _ => return None,
+        }
+        let (name, prefix) = path.segments.split_last()?;
+        let (key, binding) = self.path_binding(
+            &FieldReference {
+                segments: prefix.to_vec(),
+            },
+            scope,
+        )?;
+        let [column] = binding.columns.as_slice() else {
+            return None;
+        };
+        let mut targets = self
+            .sources
+            .get(&key.occurrence)?
+            .lookups
+            .iter()
+            .filter(|l| l.source == column.physical_name);
+        let target = targets.next()?;
+        if targets.next().is_some() {
+            return None;
+        }
+        let (_, field) = resolve_named_field(&target.fields, name).ok()?;
+        let [column] = field.columns.as_slice() else {
+            return None;
+        };
+        if !matches!(column.kind, ColumnKind::String { .. }) {
+            return None;
+        }
+        let StageOperand::Value {
+            value: Some(value), ..
+        } = self.operand(other, scope)?
+        else {
+            return None;
+        };
+        Some(Box::new(ReferenceLookup {
+            key,
+            table: target.table.clone(),
+            identifier: target.identifier.clone(),
+            column: column.physical_name.clone(),
+            value,
+        }))
+    }
+
     fn predicate(&self, expr: &Expression<'_, '_>, scope: &[usize]) -> StagePredicate {
         // Resolve standard flags before falling back to ordinary storage comparisons.
         if let Some(test) = self.flag_test(expr, scope) {
@@ -1056,19 +1155,42 @@ impl Builder<'_> {
                         .unwrap_or(StagePredicate::Other);
                 }
                 // Normalize reversed inequalities before recording the resolved operand.
+                let reversed = match operator.lexeme {
+                    "<" => ">",
+                    ">" => "<",
+                    "<=" => ">=",
+                    ">=" => "<=",
+                    op => op,
+                };
                 let (mut field, op, other) = if let Some(field) = self.field(left, scope) {
                     (field, operator.lexeme, right)
                 } else if let Some(field) = self.field(right, scope) {
-                    let reversed = match operator.lexeme {
-                        "<" => ">",
-                        ">" => "<",
-                        "<=" => ">=",
-                        ">=" => "<=",
-                        op => op,
-                    };
                     (field, reversed, left)
                 } else {
-                    return StagePredicate::Other;
+                    let (path, op, other) = match (left.as_ref(), right.as_ref()) {
+                        (Expression::Field(path), other) => (path, operator.lexeme, other),
+                        (other, Expression::Field(path)) => (path, reversed, other),
+                        _ => return StagePredicate::Other,
+                    };
+                    if path.segments.len() < 2
+                        || !matches!(other, Expression::Literal(_) | Expression::Parameter(_))
+                    {
+                        return StagePredicate::Other;
+                    }
+                    return StagePredicate::ReferenceFilter {
+                        path: path
+                            .segments
+                            .iter()
+                            .map(|t| t.lexeme)
+                            .collect::<Vec<_>>()
+                            .join("."),
+                        op: op.into(),
+                        lookup: if op == "=" {
+                            self.lookup(path, other, scope)
+                        } else {
+                            None
+                        },
+                    };
                 };
                 if let Some(predicate) = self.null_comparison(&field, op, other) {
                     return predicate;

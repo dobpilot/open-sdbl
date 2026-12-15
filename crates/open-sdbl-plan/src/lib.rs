@@ -26,6 +26,8 @@ use std::collections::BTreeMap;
 pub struct Analysis {
     /// Output estimate at each logical stage.
     pub estimates: Vec<StageEstimate>,
+    /// Value-free explanations of individual filter terms by stage.
+    pub filter_details: BTreeMap<usize, Vec<String>>,
     /// Structured index findings grouped by source stage.
     pub findings: BTreeMap<usize, Vec<IndexFinding>>,
 }
@@ -66,6 +68,19 @@ pub fn analyze(graph: &QueryStages, catalog: &Catalog) -> Analysis {
     Analysis {
         estimates: ctx.estimates(graph),
         findings: ctx.findings(graph),
+        filter_details: graph
+            .stages
+            .iter()
+            .enumerate()
+            .filter_map(|(id, stage)| {
+                let StageOperation::Filter(predicate) = &stage.operation else {
+                    return None;
+                };
+                let mut lines = Vec::new();
+                ctx.describe_filter(predicate, "Condition", &mut lines);
+                Some((id, lines))
+            })
+            .collect(),
     }
 }
 

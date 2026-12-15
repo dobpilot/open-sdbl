@@ -614,3 +614,67 @@ fn section_owner_selection_preserves_order_and_limit_together() {
         "TOP (1)",
     );
 }
+
+#[test]
+fn lookup_filter_follows_compiled_reference_join() {
+    let snapshot = support::chained_reference_snapshot();
+    let compiler = QueryCompiler::new(&snapshot, PostgresBackend);
+    for (path, supported) in [
+        ("Т.Организация.Код", true),
+        ("Т.Организация.Организация.Код", false),
+    ] {
+        let query = format!(
+            r#"ВЫБРАТЬ Т.Код ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ {path} = "secret""#
+        );
+        let (sql, graph) = compiler
+            .prepare(&query)
+            .unwrap()
+            .explain_batch(&snapshot, &CompileOptions::new(), &TempTablesManager::new())
+            .unwrap();
+        assert_eq!(sql.unwrap(), compiler.compile(&query).unwrap());
+        let StageOperation::Filter(StagePredicate::ReferenceFilter {
+            path: label,
+            lookup,
+            ..
+        }) = &graph.stages[1].operation
+        else {
+            panic!("{graph:?}")
+        };
+        assert_eq!(label, path);
+        assert_eq!(lookup.is_some(), supported);
+        if let Some(l) = lookup {
+            assert_eq!(l.key.columns, ["_fld54"]);
+            assert_eq!(l.table, "_reference57");
+            assert_eq!(l.identifier, "_idrref");
+            assert_eq!(l.column, "_code");
+        }
+    }
+}
+
+#[test]
+fn bound_reference_code_in_a_conjunction() {
+    use open_sdbl::query::{ParameterValue, QueryParameter};
+    let snapshot = support::chained_reference_snapshot();
+    let compiler = QueryCompiler::new(&snapshot, PostgresBackend);
+    let params = [QueryParameter::new(
+        "Code",
+        ParameterValue::String("ABC".into()),
+    )];
+    let options = CompileOptions::new().parameters(&params);
+    let query = r#"ВЫБРАТЬ Т.Код ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ &Code = Т.Организация.Код И Т.Код = "001""#;
+    let (sql, graph) = compiler
+        .prepare(query)
+        .unwrap()
+        .explain_batch(&snapshot, &options, &TempTablesManager::new())
+        .unwrap();
+    assert_eq!(
+        sql.unwrap(),
+        compiler.compile_with(query, &options).unwrap()
+    );
+    let StageOperation::Filter(StagePredicate::And(left, _)) = &graph.stages[1].operation else {
+        panic!("{graph:?}")
+    };
+    assert!(
+        matches!(left.as_ref(),StagePredicate::ReferenceFilter{lookup:Some(l),..} if l.value=="ABC")
+    );
+}

@@ -113,8 +113,116 @@ fn range_fraction(col: &ColumnFacts, op: &str, value: &str) -> Option<(f64, Esti
 }
 
 impl Context<'_> {
+    /// Scale target matches by the same uniform-key assumption as an inner join.
+    fn lookup_fraction(
+        &self,
+        lookup: &open_sdbl::query::analysis::ReferenceLookup,
+    ) -> Result<f64, &'static str> {
+        fn key_stats(col: Option<&ColumnFacts>) -> Option<(f64, f64)> {
+            let col = col?;
+            let distinct = col.distinct?;
+            let nulls = col.null_fraction.or(col.not_null.then_some(0.))?;
+            (distinct.is_finite() && distinct > 0. && (0. ..=1.).contains(&nulls))
+                .then_some((distinct, 1. - nulls))
+        }
+        let (source_ndv, source_mass) = key_stats(self.column(&lookup.key))
+            .ok_or("insufficient source reference statistics")?;
+        let table = self
+            .catalog
+            .get(&lookup.table)
+            .ok_or("missing target table statistics")?;
+        let rows = table
+            .rows
+            .filter(|n| n.is_finite() && *n >= 0.)
+            .ok_or("missing target row count")?;
+        if rows == 0. {
+            return Ok(0.);
+        }
+        let (id_ndv, id_mass) = key_stats(table.columns.get(&lookup.identifier))
+            .ok_or("insufficient target identifier statistics")?;
+        let (fraction, _) = table
+            .columns
+            .get(&lookup.column)
+            .and_then(|col| trimmed_fraction(col, &lookup.value))
+            .ok_or("insufficient target field statistics")?;
+        Ok((rows * fraction * id_mass / source_ndv.max(id_ndv)).clamp(0., 1.) * source_mass)
+    }
+
+    /// Show marginal evidence without exposing operand labels, values or physical identifiers.
+    pub(super) fn describe_filter(
+        &self,
+        predicate: &StagePredicate,
+        connective: &str,
+        out: &mut Vec<String>,
+    ) {
+        use crate::labels::{basis_label, field_path};
+        use StagePredicate::*;
+        let (name, status) = match predicate {
+            And(a, b) | Or(a, b) => {
+                // Preserve parentheses for disjunctions nested in a conjunction.
+                let conjunction = matches!(predicate, And(..));
+                let op = if conjunction { "AND" } else { "OR" };
+                for (term, prefix) in [(a, connective), (b, op)] {
+                    let grouped = conjunction && matches!(term.as_ref(), Or(..));
+                    if grouped {
+                        self.describe_filter(term, &format!("{prefix} ("), out);
+                        if let Some(last) = out.last_mut() {
+                            last.push(')');
+                        }
+                    } else {
+                        self.describe_filter(term, prefix, out);
+                    }
+                }
+                return;
+            }
+            ReferenceFilter { path, op, lookup } => (
+                format!("{path} {op} ?"),
+                match lookup {
+                    None => "unsupported reference comparison",
+                    Some(l) => self.lookup_fraction(l).map_or_else(
+                        |reason| reason,
+                        |_| basis_label(EstimateBasis::ReferenceFilter),
+                    ),
+                },
+            ),
+            Compare(field, op, rhs) => {
+                let right = match rhs {
+                    StageOperand::Field(f) => field_path(f),
+                    _ => "?".into(),
+                };
+                let status = if let Some((_, basis)) = self.selectivity(predicate) {
+                    basis_label(basis)
+                } else if !(field.direct_key || field.trimmed_text_equality)
+                    || matches!(rhs, StageOperand::Value { value: None, .. })
+                {
+                    "unsupported comparison"
+                } else if self.column(field).is_none() {
+                    "column statistics unavailable"
+                } else {
+                    "insufficient column statistics"
+                };
+                (format!("{} {op} {right}", field_path(field)), status)
+            }
+            NullComparison(f, op, _) => {
+                (format!("{} {op} ?", field_path(f)), "SQL NULL comparison")
+            }
+            Truth { .. } | False => ("constant".into(), "constant test"),
+            _ => ("expression".into(), "unsupported predicate"),
+        };
+        out.push(format!("  {connective} {name} ({status})"));
+    }
+
     /// Select the evidence appropriate to a single resolved comparison.
     fn selectivity(&self, predicate: &StagePredicate) -> Option<(f64, EstimateBasis)> {
+        if let StagePredicate::ReferenceFilter {
+            lookup: Some(l), ..
+        } = predicate
+        {
+            return Some((
+                self.lookup_fraction(l).ok()?,
+                EstimateBasis::ReferenceFilter,
+            ));
+        }
         let StagePredicate::Compare(field, op, operand) = predicate else {
             return None;
         };
@@ -224,8 +332,12 @@ impl Context<'_> {
         let mut seen = BTreeSet::new();
         let mut marginals = Vec::new();
         for term in terms {
-            let StagePredicate::Compare(f, _, _) = term else {
-                return None;
+            let f = match term {
+                StagePredicate::Compare(f, _, _) => f,
+                StagePredicate::ReferenceFilter {
+                    lookup: Some(l), ..
+                } => &l.key,
+                _ => return None,
             };
             if !seen.insert((f.occurrence, &f.columns)) {
                 return None;

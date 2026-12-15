@@ -25,6 +25,8 @@ pub enum EstimateBasis {
     TrimmedUniform,
     /// Uniform join keys with the smaller distinct domain assumed to occur in the larger.
     UniformJoinKeys,
+    /// Normalized target value frequency with uniformly distributed reference keys.
+    ReferenceFilter,
     /// Matching pairs and participating rows derived from complete numeric key frequencies.
     JoinFrequencies,
     /// A fixed numeric join key and the participating input rows for that value.

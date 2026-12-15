@@ -6,7 +6,7 @@ use crate::{
 use open_sdbl::query::analysis::*;
 
 /// Format a resolved field with its optional SDBL qualifier.
-fn field_path(f: &StageField) -> String {
+pub(super) fn field_path(f: &StageField) -> String {
     f.qualifier
         .as_ref()
         .map_or_else(|| f.name.clone(), |q| format!("{q}.{}", f.name))
@@ -24,6 +24,7 @@ fn predicate(p: &StagePredicate) -> String {
         } => {
             format!("{} = {}", field_path(compound), field_path(fixed))
         }
+        StagePredicate::ReferenceFilter { path, op, .. } => format!("{path} {op} ?"),
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
         StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),
@@ -89,6 +90,15 @@ pub fn rows(n: Option<f64>) -> String {
         Some(n) => format!("~{n} rows"),
     }
 }
+/// Unknown filter output may reflect unsupported conditions or unknown input size.
+pub fn stage_basis_label(operation: &StageOperation, basis: EstimateBasis) -> &'static str {
+    if matches!(operation, StageOperation::Filter(_)) && basis == EstimateBasis::Unknown {
+        "filter estimate unavailable"
+    } else {
+        basis_label(basis)
+    }
+}
+
 /// Label the statistical origin of a stage estimate for the console.
 pub fn basis_label(basis: EstimateBasis) -> &'static str {
     match basis {
@@ -97,6 +107,7 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
         EstimateBasis::TrimmedUniform => {
             "column distinct count, uniformity assumption after trimming"
         }
+        EstimateBasis::ReferenceFilter => "reference lookup, uniform join keys",
         EstimateBasis::UniformJoinKeys => "distinct counts, uniform join keys",
         EstimateBasis::JoinFrequencies => "complete numeric join-key frequencies",
         EstimateBasis::FixedJoinKey => "fixed numeric join key",
