@@ -285,12 +285,15 @@ impl ConsoleHelper {
         if let Some(args) = line[..pos].trim_start().strip_prefix("\\explain")
             && args.starts_with(char::is_whitespace)
         {
-            let prefix = args.trim_start();
-            let values = "--db-plan"
+            let (flag, prefix) = match args.trim_start().strip_prefix("--db-plan") {
+                Some(tail) if tail.starts_with(char::is_whitespace) => ("--sql", tail.trim_start()),
+                _ => ("--db-plan", args.trim_start()),
+            };
+            let values = flag
                 .starts_with(prefix)
                 .then(|| Pair {
-                    display: "--db-plan".into(),
-                    replacement: "--db-plan".into(),
+                    display: flag.into(),
+                    replacement: flag.into(),
                 })
                 .into_iter()
                 .collect();

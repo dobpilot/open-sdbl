@@ -193,6 +193,31 @@ pub fn finding_line(finding: &IndexFinding) -> String {
 /// Render native evidence and its coverage in the current catalog.
 pub fn physical_header(op: &Operator, catalog: &Catalog) -> String {
     let mut parts = vec![op.operation.clone(), rows(op.rows)];
+    if let Some(pg) = &op.postgres {
+        // Only known enum labels are suitable for the value-free wire header.
+        if let Some(
+            kind @ ("Inner" | "Left" | "Right" | "Full" | "Semi" | "Anti" | "Right Anti"
+            | "Right Semi"),
+        ) = pg.join_type.as_deref()
+        {
+            parts.push(format!("Join Type: {kind}"));
+        }
+        if let Some(strategy @ ("Plain" | "Sorted" | "Hashed" | "Mixed")) = pg.strategy.as_deref() {
+            parts.push(format!("Strategy: {strategy}"));
+        }
+        if let Some(cost) = pg.startup_cost {
+            parts.push(format!("Startup Cost: {cost:.2}"));
+        }
+        if let Some(cost) = pg.total_cost {
+            parts.push(format!("Total Cost: {cost:.2}"));
+        }
+        if let Some(width) = pg.width {
+            parts.push(format!("Plan Width: {width} B"));
+        }
+        if let Some(workers) = pg.workers {
+            parts.push(format!("Workers Planned: {workers}"));
+        }
+    }
     parts.extend(op.label.iter().cloned());
     parts.extend(
         op.schema
@@ -237,6 +262,11 @@ pub fn physical_header(op: &Operator, catalog: &Catalog) -> String {
 /// Render a provider-tree node with its original predicates.
 pub fn physical_line(op: &Operator, catalog: &Catalog) -> String {
     let mut parts = vec![physical_header(op, catalog)];
+    if let Some(pg) = &op.postgres
+        && !pg.group_keys.is_empty()
+    {
+        parts.push(format!("Group Key: {}", pg.group_keys.join(", ")));
+    }
     parts.extend(
         op.predicates
             .iter()

@@ -323,3 +323,23 @@ fn labelled_attachment_precision_and_recall() {
         "true positives, false positives, false negatives"
     );
 }
+
+#[test]
+fn postgres_plan_details_are_optional_and_branch_local() {
+    let ops = postgres(r#"[{"Plan":{"Node Type":"Aggregate","Strategy":"Sorted",
+      "Group Key":["r.id","date_trunc('month', r.d)"],"Startup Cost":-1,"Plan Width":32,
+      "Plans":[{"Node Type":"Hash Join","Join Type":"Inner","Total Cost":13.75,"Workers Planned":0}]}}]"#).unwrap();
+    let op = &ops[0];
+    let pg = op.postgres.as_ref().unwrap();
+    assert_eq!(pg.startup_cost, None);
+    assert_eq!(pg.total_cost, None);
+    assert_eq!(pg.group_column(0).unwrap().column, "id");
+    assert_eq!(pg.group_column(1), None);
+    let catalog = Catalog::default();
+    let local = labels::physical_line(op, &catalog);
+    assert!(local.contains("Group Key: r.id, date_trunc('month', r.d)"));
+    assert!(!labels::physical_header(op, &catalog).contains("month"));
+    let child = labels::physical_header(&op.inputs[0], &catalog);
+    assert!(child.contains("Total Cost: 13.75") && child.contains("Workers Planned: 0"));
+    assert!(!child.contains("Strategy") && !child.contains("Width"));
+}

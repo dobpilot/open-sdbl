@@ -397,3 +397,18 @@ fn native_capture_lines_preserve_predicate_and_coverage_roles() {
     assert!(lines[2].contains("└─ RID Lookup  ~1 rows"));
     assert!(lines[2].contains("base row lookup"));
 }
+
+#[test]
+fn generated_statement_text_is_local_opt_in_and_escaped() {
+    let mut out = vec![];
+    for mode in [Mode::Logical, Mode::Native] {
+        print_sql(mode, "Main", "SELECT 'private'", &mut out).unwrap();
+    }
+    assert!(out.is_empty());
+    print_sql(Mode::NativeWithSql, "Main", "SELECT\n1", &mut out).unwrap();
+    print_sql(Mode::NativeWithSql, "Items", "SELECT 2", &mut out).unwrap();
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "Main SQL: SELECT\\n1\nItems SQL: SELECT 2\n"
+    );
+}

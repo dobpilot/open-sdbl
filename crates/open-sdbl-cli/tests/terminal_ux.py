@@ -182,8 +182,12 @@ def check_paste(command, environment, destination, scenario):
 def check_explain(command, environment):
     script = (b"\\set N 3\n\\explain --db-plan\nSELECT &N AS X;\n"
               b"\\explain\nSELECT 1;\n\\explain\nSELECT FROM;\nSELECT 2 AS X;\n\\q\n")
+    with_sql = subprocess.run(command, input=b"\\explain --db-plan --sql\nSELECT 7 AS X;\n\\q\n",
+                              capture_output=True, env=environment, timeout=30, check=True)
+    assert b"Main SQL: SELECT" in with_sql.stdout
     batch = subprocess.run(command, input=script, capture_output=True, env=environment,
                            timeout=30, check=True)
+    assert b"Main SQL:" not in batch.stdout
     assert batch.stdout.count(b"Statement 1") == 2
     assert batch.stdout.count(b"\xe2\x80\x94 database plan") == 1
     assert b"1 row" in batch.stdout and b"error:" in batch.stderr
@@ -199,7 +203,7 @@ def check_explain(command, environment):
             os.write(master, b"\x03")
             read_until(master, b"open-sdbl=>", read_until(master, b"^C"))
             os.write(master, b"\\explain --invalid\r")
-            read_until(master, b"usage: \\explain [--db-plan]")
+            read_until(master, b"usage: \\explain [--db-plan [--sql]]")
             os.write(master, b"\\explain\r")
             read_until(master, b"explain open-sdbl=>")
             os.write(master, b"SELECT 1 AS X;\r")

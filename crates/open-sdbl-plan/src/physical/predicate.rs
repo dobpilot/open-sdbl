@@ -145,3 +145,15 @@ pub(super) fn references(expr: &str) -> Vec<ColumnRef> {
         }
     }
 }
+
+/// Recognize a single column without functions, casts or literal operands.
+pub(super) fn direct_column(expr: &str) -> Option<ColumnRef> {
+    let tokens = tokens(expr)?;
+    let mut rest = tokens.as_slice();
+    let mut columns = Vec::new();
+    operand(&mut rest, &mut columns)?;
+    if !rest.is_empty() {
+        return None;
+    }
+    columns.pop()
+}

@@ -108,7 +108,24 @@ fn pg(v: &Value, depth: usize, count: &mut usize) -> Result<Operator, String> {
             .map(|c| pg(c, depth + 1, count))
             .collect::<Result<_, _>>()?,
     };
+    let cost = |key: &str| v[key].as_f64().filter(|n| n.is_finite() && *n >= 0.);
     let mut op = Operator {
+        postgres: Some(Box::new(super::PostgresDetails {
+            startup_cost: cost("Startup Cost"),
+            total_cost: cost("Total Cost"),
+            width: v["Plan Width"].as_u64(),
+            workers: v["Workers Planned"].as_u64(),
+            join_type: string("Join Type"),
+            strategy: string("Strategy"),
+            group_keys: v["Group Key"]
+                .as_array()
+                .and_then(|keys| {
+                    keys.iter()
+                        .map(|k| k.as_str().map(str::to_owned))
+                        .collect::<Option<Vec<_>>>()
+                })
+                .unwrap_or_default(),
+        })),
         operation,
         label: string("Subplan Name"),
         access,

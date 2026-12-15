@@ -1,7 +1,9 @@
 //! Read-only estimates for the simple and extended query protocols.
 use super::*;
+use open_sdbl::query::analysis::StageSource;
 use open_sdbl::query::analysis::{QueryStages, StageOperation};
 use open_sdbl_plan::{analyze, labels, physical};
+use std::collections::BTreeMap;
 
 /// Native evidence is opt-in and never uses ANALYZE.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,6 +78,59 @@ struct Lines {
     rows: VecDeque<Vec<u8>>,
 }
 
+type StorageField<'a> = (Option<&'a str>, &'a str);
+type LogicalField<'a> = (&'a str, &'a str);
+
+/// Resolve only names from this statement's logical sources. Native text can
+/// contain bound values even inside an apparently simple grouping expression.
+#[derive(Default)]
+struct PlanNames<'a> {
+    scans: BTreeMap<*const physical::Operator, (usize, &'a StageSource)>,
+    columns: BTreeMap<StorageField<'a>, Option<LogicalField<'a>>>,
+}
+
+impl<'a> PlanNames<'a> {
+    fn new(graph: &'a QueryStages, root: usize, ops: &'a [physical::Operator]) -> Self {
+        let mut names = Self::default();
+        for (stage, evidence) in physical::refine(graph, root, ops, false) {
+            let StageOperation::Source(source) = &graph.stages[stage].operation else {
+                continue;
+            };
+            for access in evidence.accesses {
+                let op = access.operator;
+                names.scans.insert(std::ptr::from_ref(op), (stage, source));
+                let alias = op.alias.as_deref().or(op.table.as_deref());
+                for (column, field) in &source.labels {
+                    let mapped = (source.alias.as_str(), field.as_str());
+                    for qualifier in [alias, None] {
+                        let entry = names
+                            .columns
+                            .entry((qualifier, column))
+                            .or_insert(Some(mapped));
+                        if *entry != Some(mapped) {
+                            *entry = None;
+                        }
+                    }
+                }
+            }
+        }
+        names
+    }
+
+    fn field(&self, column: &physical::ColumnRef, op: &physical::Operator) -> Option<String> {
+        let qualifier = column
+            .qualifier
+            .as_deref()
+            .or(op.alias.as_deref())
+            .or(op.table.as_deref());
+        let (alias, field) = self
+            .columns
+            .get(&(qualifier, column.column.as_str()))?
+            .as_ref()?;
+        Some(format!("{alias}.{field}"))
+    }
+}
+
 impl Lines {
     /// Keep a single display line per text field in either wire format.
     fn push(&mut self, line: &str) -> Result<(), ErrorFields> {
@@ -146,6 +201,8 @@ impl Lines {
         &mut self,
         ops: &[physical::Operator],
         catalog: &open_sdbl_plan::Catalog,
+        names: &PlanNames<'_>,
+        snapshot: &MetadataSnapshot,
     ) -> Result<(), ErrorFields> {
         let mut stack: Vec<_> = ops.iter().rev().map(|op| (op, 0usize)).collect();
         while let Some((op, depth)) = stack.pop() {
@@ -154,6 +211,48 @@ impl Lines {
                 "  ".repeat(depth.min(64)),
                 labels::physical_header(op, catalog)
             ))?;
+            if let Some(pg) = &op.postgres {
+                let indent = "  ".repeat((depth + 1).min(64));
+                if let Some((id, source)) = names.scans.get(&std::ptr::from_ref(op)) {
+                    let name = source.name.split('(').next().unwrap_or_default();
+                    self.push(&format!(
+                        "{indent}1C #{} {name} AS {}",
+                        id + 1,
+                        source.alias
+                    ))?;
+                } else if op.schema.as_deref() == Some("public")
+                    && let Some(table) = &op.table
+                    && let Ok(id) = snapshot.object_id_by_physical_table(table)
+                    && let Some(object) = snapshot.object_by_id(id)
+                    && let Some(name) = open_sdbl::query::object_query_name(snapshot, object)
+                {
+                    // A dereference can add a physical table without a source stage.
+                    self.push(&format!("{indent}1C {name}"))?;
+                }
+                for predicate in &op.predicates {
+                    let fields = predicate
+                        .columns
+                        .iter()
+                        .filter_map(|c| names.field(c, op))
+                        .collect::<Vec<_>>();
+                    let fields = if fields.is_empty() {
+                        "expression".to_owned()
+                    } else {
+                        fields.join(", ")
+                    };
+                    self.push(&format!("{indent}{} (fields): {fields}", predicate.role))?;
+                }
+                if !pg.group_keys.is_empty() {
+                    let fields = (0..pg.group_keys.len())
+                        .map(|i| {
+                            pg.group_column(i)
+                                .and_then(|c| names.field(&c, op))
+                                .unwrap_or_else(|| "expression".into())
+                        })
+                        .collect::<Vec<_>>();
+                    self.push(&format!("{indent}Group Key: {}", fields.join(", ")))?;
+                }
+            }
             stack.extend(op.inputs.iter().rev().map(|child| (child, depth + 1)));
         }
         Ok(())
@@ -163,10 +262,11 @@ impl Lines {
 /// Gather optional evidence through the read-only engine interface.
 async fn acquire(
     db: &mut impl EngineSession,
-    dialect: DatabaseDialect,
+    state: &GatewayState,
     request: &Request,
     query: &CompiledQuery,
 ) -> Result<Lines, ErrorFields> {
+    let dialect = state.dialect();
     let (catalog, warnings) = db.plan_statistics(&request.graph).await;
     let mut lines = Lines::default();
     lines.logical(request, &catalog)?;
@@ -192,7 +292,19 @@ async fn acquire(
                     })
             };
             match ops {
-                Some(ops) if !ops.is_empty() => lines.operators(&ops, &catalog)?,
+                Some(ops) if !ops.is_empty() => {
+                    let graph = &request.graph;
+                    let root = if i == 0 {
+                        graph.roots.last()
+                    } else {
+                        graph.nested.get(i - 1)
+                    };
+                    let names = root
+                        .filter(|_| dialect == DatabaseDialect::Postgres)
+                        .map(|(_, root)| PlanNames::new(graph, *root, &ops))
+                        .unwrap_or_default();
+                    lines.operators(&ops, &catalog, &names, state.snapshot())?;
+                }
                 _ => lines.push("Database plan unavailable")?,
             }
         }
@@ -272,7 +384,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         let mut signal = self.key.signal.clone();
         signal.mark_unchanged();
         tokio::select! {
-            result = acquire(db, self.state.dialect(), &request, query) => {
+            result = acquire(db, &self.state, &request, query) => {
                 // A failed provider operation can roll back an explicit transaction.
                 if self.transaction == TransactionStatus::Block && !db.transaction_active().await.unwrap_or(false) {
                     return Err(ErrorFields::error("08006","EXPLAIN lost its database transaction"));

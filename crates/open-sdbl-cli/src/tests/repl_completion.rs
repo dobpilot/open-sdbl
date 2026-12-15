@@ -241,15 +241,29 @@ fn highlights_lexer_tokens_without_changing_display_text() {
 
 #[test]
 fn completes_explain_option_and_rejects_trailing_arguments() {
+    use super::super::explain::{Mode, command};
     let helper = ConsoleHelper::for_test(vec!["\\explain".into()], vec![], HashSet::new());
     let line = "\\explain --db";
     let (start, candidates) = helper.complete_values(line, line.len());
     assert_eq!(&line[start..], "--db");
     assert_eq!(candidates[0].replacement, "--db-plan");
-    assert_eq!(super::super::explain::command("\\explain"), Some(Ok(false)));
+    let line = r"\explain --db-plan --s";
+    let (start, candidates) = helper.complete_values(line, line.len());
+    assert_eq!(&line[start..], "--s");
+    assert_eq!(candidates[0].replacement, "--sql");
+    assert_eq!(
+        command(r"\explain --db-plan --sql"),
+        Some(Ok(Mode::NativeWithSql))
+    );
+    assert_eq!(command(r"\explain --sql"), Some(Err(())));
+    assert_eq!(command(r"\explain --db-plan --sql extra"), Some(Err(())));
+    assert_eq!(
+        super::super::explain::command("\\explain"),
+        Some(Ok(Mode::Logical))
+    );
     assert_eq!(
         super::super::explain::command("\\explain --db-plan"),
-        Some(Ok(true))
+        Some(Ok(Mode::Native))
     );
     assert_eq!(
         super::super::explain::command("\\explain --db-plan again"),

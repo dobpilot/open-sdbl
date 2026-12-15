@@ -51,9 +51,37 @@ pub struct Predicate {
 pub const MAX_PLAN_BYTES: usize = 8 * 1024 * 1024;
 const MAX_OPERATORS: usize = 16_384;
 const MAX_DEPTH: usize = 128;
+/// Optional PostgreSQL estimates for a single operation. Costs use planner units.
+#[derive(Debug, Default)]
+pub struct PostgresDetails {
+    /// Estimated cost before the first row.
+    pub startup_cost: Option<f64>,
+    /// Estimated cumulative cost to produce all rows.
+    pub total_cost: Option<f64>,
+    /// Estimated average output width in bytes.
+    pub width: Option<u64>,
+    /// Parallel workers requested by the planner.
+    pub workers: Option<u64>,
+    /// Native join semantics, such as Left or Inner.
+    pub join_type: Option<String>,
+    /// Native aggregate strategy, such as Hashed or Sorted.
+    pub strategy: Option<String>,
+    /// Native grouping expressions in provider order. May contain literals.
+    pub group_keys: Vec<String>,
+}
+
+impl PostgresDetails {
+    /// An exact identifier path for a simple grouping key, excluding computed values.
+    pub fn group_column(&self, index: usize) -> Option<ColumnRef> {
+        predicate::direct_column(self.group_keys.get(index)?)
+    }
+}
+
 /// Native evidence for one physical operator, independent of any catalog snapshot.
 #[derive(Debug, Default)]
 pub struct Operator {
+    /// Additional estimates when this is a PostgreSQL operator.
+    pub postgres: Option<Box<PostgresDetails>>,
     /// Native name, including decoded Showplan lookup variants.
     pub operation: String,
     /// A named PostgreSQL subplan or SQL Server statement.

@@ -50,8 +50,9 @@ mod tests;
 
 pub(super) const CONSOLE_HELP: &str = "Commands:
   \\dt                 list resolved metadata tables
-  \\explain [--db-plan]  explain next SDBL batch and automatically persist missing database statistics
+  \\explain [--db-plan [--sql]]  explain next SDBL batch and automatically persist missing database statistics
                        --db-plan also requests the database plan
+                       --sql prints generated SQL including bound values
   \\di                 list declared and live indexes
   \\d <metadata-name>  describe attributes and indexes
   \\refresh            reload DBNames, Config, SchemaStorage, and catalogs
@@ -496,7 +497,7 @@ pub(super) async fn run(
             if let Some(mode) = explain::command(line) {
                 explain_mode = mode.ok();
                 if explain_mode.is_none() {
-                    eprintln!("usage: \\explain [--db-plan]");
+                    eprintln!("usage: \\explain [--db-plan [--sql]]");
                 }
                 continue;
             }
@@ -664,7 +665,7 @@ pub(super) async fn run(
             Ok(prepare::BatchResult::Explain(compiled, stages)) => {
                 let cancellation = session.cancellation();
                 tokio::select! {
-                    result = explain::display(session, compiled.as_ref(), &stages, explain == Some(true), output) => result?,
+                    result = explain::display(session, compiled.as_ref(), &stages, explain.expect("explain batch requires an active mode"), output) => result?,
                     signal = tokio::signal::ctrl_c(), if interactive => {
                         signal.map_err(|e|CliError::Io("cannot listen for Ctrl-C".into(),e))?;
                         session.cancel_query(cancellation).await?;

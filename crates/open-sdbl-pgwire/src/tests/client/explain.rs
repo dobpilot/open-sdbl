@@ -234,3 +234,42 @@ async fn command_tag_and_offline_fallback() {
     assert!(!output.contains("fixture"));
     client.simple_query(SELECT).await.unwrap();
 }
+
+#[tokio::test]
+async fn native_plan_maps_columns_without_returning_values() {
+    let harness = Harness::new(Options::default());
+    harness.journal.lock().unwrap().native = Some(r#"[{"Plan":{
+        "Node Type":"Aggregate","Strategy":"Hashed","Plan Width":24,
+        "Startup Cost":10.25,"Total Cost":12.5,"Workers Planned":2,
+        "Group Key":["r._fld2","date_trunc('private', r._period)"],
+        "Plans":[{"Node Type":"Hash Join","Join Type":"Left","Hash Cond":"(r._fld2 = x.secret)",
+          "Plans":[{"Node Type":"Index Scan","Schema":"public","Relation Name":"_accumrg1","Alias":"r",
+          "Index Cond":"(r._fld2 = 'private')","Filter":"(r._fld3 > 987654)"}]}]
+    }}]"#.into());
+    let client = connect(&harness).await;
+    let rows = client.query("EXPLAIN (DB_PLAN) ВЫБРАТЬ r.Категория, r.Количество ИЗ РегистрНакопления.ЗамерОстатков КАК r", &[]).await.unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for expected in [
+        "Strategy: Hashed",
+        "Startup Cost: 10.25",
+        "Total Cost: 12.50",
+        "Plan Width: 24 B",
+        "Workers Planned: 2",
+        "Join Type: Left",
+        "1C #1 РегистрНакопления.ЗамерОстатков AS r",
+        "Index Cond (fields): r.",
+        "Filter (fields): r.",
+        "Group Key: r.",
+        ", expression",
+        "Hash Cond (fields): r.",
+    ] {
+        assert!(output.contains(expected), "{expected} in {output}");
+    }
+    for hidden in ["private", "987654", "secret", "date_trunc"] {
+        assert!(!output.contains(hidden), "{output}");
+    }
+}

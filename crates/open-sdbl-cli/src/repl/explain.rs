@@ -13,15 +13,23 @@ use open_sdbl_plan::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Logical,
+    Native,
+    NativeWithSql,
+}
+
 /// Parse the one-shot explain command at an empty console prompt.
-pub(super) fn command(line: &str) -> Option<Result<bool, ()>> {
+pub(super) fn command(line: &str) -> Option<Result<Mode, ()>> {
     let mut words = line.split_whitespace();
     if words.next() != Some("\\explain") {
         return None;
     }
-    Some(match (words.next(), words.next()) {
-        (None, None) => Ok(false),
-        (Some("--db-plan"), None) => Ok(true),
+    Some(match (words.next(), words.next(), words.next()) {
+        (None, None, None) => Ok(Mode::Logical),
+        (Some("--db-plan"), None, None) => Ok(Mode::Native),
+        (Some("--db-plan"), Some("--sql"), None) => Ok(Mode::NativeWithSql),
         _ => Err(()),
     })
 }
@@ -117,12 +125,20 @@ fn print_ops(
     }
     Ok(())
 }
+/// Only the explicit local option may print the generated statement text.
+fn print_sql(mode: Mode, label: &str, sql: &str, output: &mut impl Write) -> io::Result<()> {
+    if mode == Mode::NativeWithSql {
+        writeln!(output, "{label} SQL: {}", escape_field(sql))?;
+    }
+    Ok(())
+}
+
 /// Acquire optional evidence, analyze the batch, and render its results.
 pub(super) async fn display(
     session: &mut DatabaseSession,
     compiled: Option<&CompiledQuery>,
     graph: &QueryStages,
-    refine: bool,
+    mode: Mode,
     output: &mut impl Write,
 ) -> Result<(), CliError> {
     // Maintenance precedes both analysis and SHOWPLAN. No-SQL batches remain read-only.
@@ -145,9 +161,9 @@ pub(super) async fn display(
                 .map(|n| (n.label.as_str(), n.sql.as_str())),
         );
         for (i, (label, sql)) in statements.enumerate() {
-            if !refine {
+            if mode == Mode::Logical {
                 if i > 0 && graph.nested.get(i - 1).is_none() {
-                    documents.push((label, Ok(vec![])));
+                    documents.push((label, sql, Ok(vec![])));
                 }
                 continue;
             }
@@ -195,7 +211,7 @@ pub(super) async fn display(
                     }
                 }
             }
-            documents.push((label, result));
+            documents.push((label, sql, result));
         }
     }
     let print = || -> io::Result<()> {
@@ -209,8 +225,9 @@ pub(super) async fn display(
         if compiled.is_none() {
             writeln!(output, "No SQL to plan.")?;
         }
-        for (label, result) in documents {
+        for (label, sql, result) in documents {
             let label = escape_field(label);
+            print_sql(mode, &label, sql, output)?;
             match result {
                 Ok(ops) if !ops.is_empty() => {
                     writeln!(output, "{label} — database plan")?;
