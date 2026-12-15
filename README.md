@@ -10,10 +10,10 @@
 
 Для примера нужна база 1С на PostgreSQL 13 или новее, доступ к её метаданным и данным под учётной записью СУБД и сертификат сервера, которому доверяет клиент. Подставьте свои `host`, `database` и `user`. Для лексического разбора командой `lex` достаточно текста запроса.
 
-1. Распакуйте CLI для Linux или Windows x86-64 из [релиза 0.11.2](https://github.com/dobpilot/open-sdbl/releases/tag/v0.11.2) в каталог из `PATH`. Для сборки из исходников нужны Git и актуальная стабильная версия Rust. В Linux также нужны компилятор C, pkg-config и заголовки OpenSSL для TLS-драйвера.
+1. Распакуйте CLI для Linux или Windows x86-64 из [релиза 0.11.3](https://github.com/dobpilot/open-sdbl/releases/tag/v0.11.3) в каталог из `PATH`. Для сборки из исходников нужны Git и актуальная стабильная версия Rust. В Linux также нужны компилятор C, pkg-config и заголовки OpenSSL для TLS-драйвера.
 
    ```sh
-   git clone --branch v0.11.2 https://github.com/dobpilot/open-sdbl.git
+   git clone --branch v0.11.3 https://github.com/dobpilot/open-sdbl.git
    cd open-sdbl
    cargo build --release --locked
    export PATH="$PWD/target/release:$PATH"
@@ -533,8 +533,8 @@ WinSW по умолчанию использует LocalSystem. Учётную �
 
 ```toml
 [dependencies]
-open-sdbl = { git = "https://github.com/dobpilot/open-sdbl.git", tag = "v0.11.2" }
-open-sdbl-db = { git = "https://github.com/dobpilot/open-sdbl.git", tag = "v0.11.2" }
+open-sdbl = { git = "https://github.com/dobpilot/open-sdbl.git", tag = "v0.11.3" }
+open-sdbl-db = { git = "https://github.com/dobpilot/open-sdbl.git", tag = "v0.11.3" }
 ```
 
 Приложение передаёт параметры подключения и учётные данные в `DatabaseSession::connect`. Метод `metadata(&mut NoProgress)` возвращает снимок и отчёт разрешения имён. Для синхронного вызова доступен `BlockingDatabaseSession`. [Пример открытия сеанса](crates/open-sdbl-db/src/lib.rs)
