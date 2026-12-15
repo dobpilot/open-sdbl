@@ -1,4 +1,5 @@
 //! Selectivity of bound comparisons and conjunctive predicates.
+mod between;
 use crate::frequency::NumericFrequencies;
 use crate::{ColumnFacts, Context, EstimateBasis, ValueOrder, decimal};
 use open_sdbl::query::analysis::{StageOperand, StagePredicate};
@@ -208,11 +209,19 @@ impl Context<'_> {
             }
             Truth { .. } | False => ("constant".into(), "constant test"),
             AggregateZero { label, .. } => (label.clone(), "aggregate selectivity unavailable"),
-            IndexRange(_, label) => (label.clone(), "index range, selectivity unavailable"),
-            LookupEquality(f) => (
-                format!("{} = ?", field_path(f)),
-                "lookup equality, selectivity unavailable",
-            ),
+            IndexRange(..) | LookupEquality(_) => {
+                let (name, kind) = match predicate {
+                    IndexRange(_, label, _) => (label.clone(), "index range"),
+                    LookupEquality(f) => (format!("{} = ?", field_path(f)), "lookup equality"),
+                    _ => unreachable!(),
+                };
+                let status = self.selectivity(predicate).map_or_else(
+                    || format!("{kind}, selectivity unavailable"),
+                    |(p, b)| format!("{}, selectivity {:.6}%", basis_label(b), 100. * p),
+                );
+                out.push(format!("  {connective} {name} ({status})"));
+                return;
+            }
             Unsupported(label) => (label.clone(), "unsupported predicate"),
             _ => ("expression".into(), "unsupported predicate"),
         };
@@ -220,7 +229,20 @@ impl Context<'_> {
     }
 
     /// Select the evidence appropriate to a single resolved comparison.
-    fn selectivity(&self, predicate: &StagePredicate) -> Option<(f64, EstimateBasis)> {
+    pub(super) fn selectivity(&self, predicate: &StagePredicate) -> Option<(f64, EstimateBasis)> {
+        if let StagePredicate::IndexRange(field, _, bounds) = predicate {
+            return Some((
+                between::fraction(self.column(field)?, bounds)?,
+                EstimateBasis::Between,
+            ));
+        }
+        if let StagePredicate::LookupEquality(field) = predicate {
+            let col = self.column(field)?;
+            let n = col.distinct?;
+            let mass = 1. - col.null_fraction.or(col.not_null.then_some(0.))?;
+            return (n.is_finite() && n >= 1. && (0. ..=1.).contains(&mass))
+                .then_some((mass / n, EstimateBasis::LookupDensity));
+        }
         if let StagePredicate::ReferenceFilter {
             lookup: Some(l), ..
         } = predicate
@@ -340,7 +362,9 @@ impl Context<'_> {
         let mut marginals = Vec::new();
         for term in terms {
             let f = match term {
-                StagePredicate::Compare(f, _, _) => f,
+                StagePredicate::Compare(f, _, _)
+                | StagePredicate::IndexRange(f, ..)
+                | StagePredicate::LookupEquality(f) => f,
                 StagePredicate::ReferenceFilter {
                     lookup: Some(l), ..
                 } => &l.key,

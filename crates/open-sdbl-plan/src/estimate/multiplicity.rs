@@ -29,7 +29,7 @@ impl Multiplicity {
             Source(source) if source.slice_key.is_some() => Self::Slice(source.occurrence),
             Source(_) if matches!(prior, Self::Singleton) => prior,
             Project | Sort | Filter(_) | SeparationFilter(_) | Limit(_) | Distinct
-            | DistinctField(_) => prior,
+            | DistinctField(_) | DistinctFields(_) => prior,
             _ => Self::Unknown,
         }
     }

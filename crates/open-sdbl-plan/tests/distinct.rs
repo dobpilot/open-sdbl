@@ -99,3 +99,32 @@ fn aggregate_matches_joint_keys_in_catalog_order() {
     facts.get_mut("goods").unwrap().joint_distinct.clear();
     assert_eq!(analyze(&graph, &facts).estimates[1].rows, Some(500.));
 }
+
+#[test]
+fn tuple_uses_only_varying_keys_and_caps_independent_domains() {
+    let mut g = graph(both());
+    g.stages[2].operation =
+        StageOperation::DistinctFields(vec![field("warehouse"), field("period"), field("item")]);
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    t.columns.insert(
+        "item".into(),
+        ColumnFacts {
+            distinct: Some(4.),
+            null_fraction: Some(0.1),
+            ..Default::default()
+        },
+    );
+    t.columns.get_mut("period").unwrap().distinct = Some(10.);
+    t.joint_distinct
+        .insert(vec!["item".into(), "period".into()], 23.);
+    let result = analyze(&g, &c);
+    assert_eq!(result.estimates[2].rows, Some(23.));
+    assert_eq!(result.estimates[2].basis, EstimateBasis::JointGroups);
+    c.get_mut("goods").unwrap().joint_distinct.clear();
+    assert_eq!(analyze(&g, &c).estimates[2].rows, Some(50.));
+    c.get_mut("goods").unwrap().rows = Some(1000.);
+    assert_eq!(analyze(&g, &c).estimates[2].rows, Some(10.));
+    c.get_mut("goods").unwrap().columns.remove("item");
+    assert_eq!(analyze(&g, &c).estimates[2].rows, None);
+}

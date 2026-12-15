@@ -371,6 +371,7 @@ pub(super) fn capture(
                 scalar_rollup: scope.aggregate.as_ref().is_some_and(|a| a.scalar_rollup),
                 separation,
                 source: StageSource {
+                    projected: vec![],
                     occurrence,
                     name: String::new(),
                     object: context
@@ -422,6 +423,7 @@ pub(super) fn capture(
                             s.position,
                             s.label.clone(),
                             StageSource {
+                                projected: vec![],
                                 occurrence: s.occurrence,
                                 name: format!("{owner_name}.{}", s.section_name),
                                 object: Some(scope.object),
@@ -448,6 +450,15 @@ pub(super) fn capture(
                     .clone(),
             },
         );
+    }
+}
+
+fn projection_path<'a, 't, 's>(
+    item: &'a ProjectionItem<'t, 's>,
+) -> Option<&'a FieldReference<'t, 's>> {
+    match &item.expression {
+        Projection::Field(path) | Projection::Scalar(Expression::Field(path)) => Some(path),
+        _ => None,
     }
 }
 
@@ -595,21 +606,25 @@ impl Builder<'_> {
         }
         root = self.node(StageOperation::Project, vec![root]);
         if branch.distinct {
-            // Preserve a single projected key only when the input is a plain read.
-            let key = match branch.projection.as_slice() {
-                [item] if branch.joins.is_empty() && branch.group.is_empty() => {
-                    match &item.expression {
-                        Projection::Field(path) | Projection::Scalar(Expression::Field(path)) => {
-                            self.path_field(path, &scope)
-                        }
-                        _ => None,
+            let fields = branch
+                .projection
+                .iter()
+                .map(|item| self.path_field(projection_path(item)?, &scope))
+                .collect::<Option<Vec<_>>>();
+            let operation = match fields {
+                Some(mut keys)
+                    if branch.joins.is_empty() && branch.group.is_empty() && !keys.is_empty() =>
+                {
+                    let mut seen = BTreeSet::new();
+                    keys.retain(|key| seen.insert((key.occurrence, key.columns.clone())));
+                    if keys.len() == 1 {
+                        StageOperation::DistinctField(Box::new(keys.remove(0)))
+                    } else {
+                        StageOperation::DistinctFields(keys)
                     }
                 }
-                _ => None,
+                _ => StageOperation::Distinct,
             };
-            let operation = key.map_or(StageOperation::Distinct, |field| {
-                StageOperation::DistinctField(Box::new(field))
-            });
             root = self.node(operation, vec![root]);
         }
         if let Some(limit) = branch.top {
@@ -670,6 +685,7 @@ impl Builder<'_> {
             .get(&id)
             .map(|c| c.source.clone())
             .unwrap_or_else(|| StageSource {
+                projected: vec![],
                 occurrence: id,
                 name: String::new(),
                 object: None,
@@ -685,6 +701,36 @@ impl Builder<'_> {
                 predicates: vec![],
                 restricted: false,
             });
+        // Preserve lineage separately from index provenance: the derived source
+        // itself has no physical access path or unfiltered value frequencies.
+        if let Some(q) = &source.nested
+            && let [branch] = q.branches.as_slice()
+            && let Some(base) = &branch.source
+            && branch.joins.is_empty()
+            && branch.group.is_empty()
+            && branch.having.is_none()
+            && branch.top.is_none()
+            && q.totals.is_none()
+            && let Some(outer) = self.sources.get(&id)
+            && self
+                .sources
+                .get(&base.kind.span.start)
+                .is_some_and(|s| s.source.direct)
+        {
+            for item in &branch.projection {
+                let Some(path) = projection_path(item) else {
+                    continue;
+                };
+                let alias = item.alias.unwrap_or(path.last());
+                if let Ok((_, field)) = resolve_named_field(&outer.fields, alias)
+                    && let [col] = field.columns.as_slice()
+                    && let Some(inner) = self.path_field(path, &[base.kind.span.start])
+                    && inner.direct_key
+                {
+                    info.projected.push((col.physical_name.clone(), inner));
+                }
+            }
+        }
         let args = source
             .slice
             .iter()
@@ -1118,6 +1164,48 @@ impl Builder<'_> {
         }))
     }
 
+    /// Keep range constants in the storage domain used by the compiled comparison.
+    fn range_bound(
+        &self,
+        expr: &Expression<'_, '_>,
+        scope: &[usize],
+        data_type: &str,
+    ) -> Option<String> {
+        if let Expression::Unary { operator, value } = expr
+            && matches!(operator.lexeme, "+" | "-")
+            && let Expression::Literal(t) = value.as_ref()
+            && t.kind == TokenKind::Number
+        {
+            return Some(format!("{}{}", operator.lexeme, t.lexeme));
+        }
+        let StageOperand::Value { value: Some(v), .. } = self.operand(expr, scope)? else {
+            return None;
+        };
+        // Typed dates and bound date parameters already include the year offset.
+        if let Expression::Literal(t) = expr
+            && t.kind == TokenKind::String
+            && let SqlDialect::MsSql { year_offset, .. } = self.dialect
+            && year_offset != 0
+            && matches!(
+                data_type
+                    .split('(')
+                    .next()?
+                    .trim()
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "date" | "datetime" | "datetime2" | "smalldatetime"
+            )
+        {
+            let year = v.get(..4)?.parse::<u16>().ok()?;
+            return Some(format!(
+                "{:04}{}",
+                i64::from(year) + i64::from(year_offset),
+                &v[4..]
+            ));
+        }
+        Some(v)
+    }
+
     fn predicate(&self, expr: &Expression<'_, '_>, scope: &[usize]) -> StagePredicate {
         // SQL compares the storage column itself to the two compiled bounds.
         // This proves a search range even when no histogram estimate is available.
@@ -1128,22 +1216,20 @@ impl Builder<'_> {
             negated: false,
             ..
         } = expr
-            && let Some(field) = self.field(value, scope)
+            && let Expression::Field(path) = value.as_ref()
+            && let Some((field, binding)) = self.path_binding(path, scope)
             && field.direct_key
             && self
                 .sources
                 .get(&field.occurrence)
                 .is_some_and(|s| s.source.direct)
-            && [low, high].iter().all(|bound| {
-                matches!(
-                    self.operand(bound, scope),
-                    Some(StageOperand::Value { value: Some(_), .. })
-                )
-            })
+            && let [column] = binding.columns.as_slice()
+            && let Some(lo) = self.range_bound(low, scope, &column.data_type)
+            && let Some(hi) = self.range_bound(high, scope, &column.data_type)
         {
             let mut label = String::new();
             filter::render(expr, &mut label, false);
-            return StagePredicate::IndexRange(field, label);
+            return StagePredicate::IndexRange(field, label, Box::new([lo, hi]));
         }
         // Resolve standard flags before falling back to ordinary storage comparisons.
         if let Some(test) = self.flag_test(expr, scope) {

@@ -18,6 +18,14 @@ use open_sdbl::query::analysis::*;
 /// Evidence or assumption used to compute a stage cardinality.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum EstimateBasis {
+    /// Inclusive range using histogram buckets and frequent values.
+    Between,
+    /// Uniform density assuming the metadata lookup produces an existing key.
+    LookupDensity,
+    /// Joint tuple count capped by the number of input rows.
+    JointGroups,
+    /// Uniform key overlap with projected subquery keys.
+    ProjectedJoin,
     /// Zero frequencies propagated through an aggregate with uniform group sizes.
     AggregateZero,
     /// COUNT(*) comparison determined by group emptiness.
@@ -130,14 +138,14 @@ struct StageOutput<'a> {
     estimate: StageEstimate,
     fixed: FixedValues<'a>,
     multiplicity: Multiplicity,
-    /// Source occurrence whose complete base population survives at this stage.
+    /// Source occurrence whose complete source population survives at this stage.
     base_occurrence: Option<usize>,
 }
 
 impl Context<'_> {
     /// Estimate each stage from the already evaluated inputs of the compiler graph.
     pub(super) fn estimates(
-        &self,
+        &mut self,
         graph: &QueryStages,
         details: &mut std::collections::BTreeMap<usize, Vec<String>>,
     ) -> Vec<StageEstimate> {
@@ -179,6 +187,38 @@ impl Context<'_> {
                     self.describe_filter(predicate, "Condition", &mut lines);
                 }
                 details.insert(id, lines);
+            }
+            if let StageOperation::Source(source) = &stage.operation
+                && !source.projected.is_empty()
+                && !source.direct
+                && !source.restricted
+                && let [parent] = stage.inputs.as_slice()
+                && let Some(rows) = output.estimate.rows
+            {
+                let unique = matches!(
+                    graph.stages[*parent].operation,
+                    StageOperation::DistinctField(_)
+                );
+                self.record_projection(source, rows, &outputs[*parent].fixed, unique);
+                output.base_occurrence = Some(source.occurrence);
+            }
+            if output.estimate.basis == EstimateBasis::ProjectedJoin
+                && let StageOperation::Join(kind, _) = &stage.operation
+                && kind == "Inner"
+                && let [a, b] = stage.inputs.as_slice()
+                && let (Some(pairs), Some(x), Some(y)) = (
+                    output.estimate.rows,
+                    outputs[*a].estimate.rows,
+                    outputs[*b].estimate.rows,
+                )
+            {
+                details.insert(
+                    id,
+                    vec![format!(
+                        "Join pair selectivity {:.8}%",
+                        pairs / x / y * 100.
+                    )],
+                );
             }
             outputs.push(output);
         }
@@ -274,6 +314,16 @@ impl Context<'_> {
 
             // Scalar aggregates emit a row on empty input; keyed groups require input rows.
             Aggregate(keys) if keys.is_empty() => (Some(1.), EstimateBasis::ScalarAggregate),
+            DistinctFields(fields) => {
+                fixed = input_fixed();
+                let keys = fields.iter().cloned().map(Some).collect::<Vec<_>>();
+                fixed.keep_group_keys(&keys);
+                if let Some(groups) = self.joint_groups(&keys, &fixed) {
+                    (rows.map(|n| n.min(groups)), EstimateBasis::JointGroups)
+                } else {
+                    self.group_estimate(rows, &keys, &fixed)
+                }
+            }
             DistinctField(field) => {
                 // Equality constraints on the projected key survive deduplication.
                 fixed = input_fixed();

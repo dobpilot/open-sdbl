@@ -79,6 +79,8 @@ pub struct StageSource {
     pub movement_groups: Option<Box<MovementGroups>>,
     /// All columns required for this direct access.
     pub columns: Vec<String>,
+    /// Derived storage aliases mapped to simple base fields for join estimates.
+    pub projected: Vec<(String, StageField)>,
     /// Physical columns and their known 1C field names.
     pub labels: Vec<(String, String)>,
     /// Conditions passed to a virtual table before aggregation.
@@ -165,8 +167,8 @@ pub enum StagePredicate {
     Or(Box<Self>, Box<Self>),
     /// A comparison over a direct field.
     Compare(StageField, String, StageOperand),
-    /// Direct BETWEEN with constant bounds, usable for index search only.
-    IndexRange(StageField, String),
+    /// Direct BETWEEN with a redacted label and storage-domain bounds.
+    IndexRange(StageField, String, Box<[String; 2]>),
     /// Fixed reference compared to a scalar metadata lookup with unknown identifier.
     LookupEquality(StageField),
     /// Reference path comparison, including paths without usable storage provenance.
@@ -238,6 +240,8 @@ pub enum StageOperation {
     Distinct,
     /// Duplicate elimination on a single resolved projection key.
     DistinctField(Box<StageField>),
+    /// Duplicate elimination on several resolved projected fields.
+    DistinctFields(Vec<StageField>),
     /// Maximum output rows.
     Limit(u32),
     /// Union, retaining duplicates when true.

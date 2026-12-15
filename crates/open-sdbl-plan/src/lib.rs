@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 pub struct Analysis {
     /// Output estimate at each logical stage.
     pub estimates: Vec<StageEstimate>,
-    /// Value-free explanations of individual filter terms by stage.
+    /// Value-free explanations of filter terms and join selectivity by stage.
     pub filter_details: BTreeMap<usize, Vec<String>>,
     /// Structured index findings grouped by source stage.
     pub findings: BTreeMap<usize, Vec<IndexFinding>>,
@@ -62,9 +62,13 @@ pub fn analyze(graph: &QueryStages, catalog: &Catalog) -> Analysis {
             _ => None,
         })
         .collect();
-    let ctx = Context { sources, catalog };
+    let mut ctx = Context {
+        sources,
+        catalog,
+        projected: BTreeMap::new(),
+    };
 
-    // Run the two independent analyses against the same immutable evidence.
+    // Estimate projected domains before comparing index prefixes.
     let mut filter_details = BTreeMap::new();
     let estimates = ctx.estimates(graph, &mut filter_details);
     Analysis {
@@ -74,12 +78,26 @@ pub fn analyze(graph: &QueryStages, catalog: &Catalog) -> Analysis {
     }
 }
 
+/// Only marginal diversity and null rates survive a simple derived projection.
+struct ProjectedDomain {
+    rows: f64,
+    columns: BTreeMap<String, ColumnFacts>,
+}
+
 /// Resolve storage facts within this graph and catalog snapshot.
 struct Context<'a> {
+    projected: BTreeMap<usize, ProjectedDomain>,
     sources: BTreeMap<usize, (&'a StageSource, usize)>,
     catalog: &'a Catalog,
 }
 impl Context<'_> {
+    fn projected_column(&self, f: &StageField) -> Option<&ColumnFacts> {
+        let [column] = f.columns.as_slice() else {
+            return None;
+        };
+        self.projected.get(&f.occurrence)?.columns.get(column)
+    }
+
     /// Locate statistics for a direct, single-column field.
     fn column(&self, f: &StageField) -> Option<&ColumnFacts> {
         let (s, _) = self.sources.get(&f.occurrence)?;

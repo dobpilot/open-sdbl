@@ -32,6 +32,7 @@ pub fn graph(predicate: StagePredicate) -> QueryStages {
         stages: vec![
             QueryStage {
                 operation: StageOperation::Source(StageSource {
+                    projected: vec![],
                     occurrence: 12,
                     name: "Catalog.Goods".into(),
                     object: None,

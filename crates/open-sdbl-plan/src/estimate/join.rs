@@ -84,6 +84,9 @@ fn uniform_matches(
     left_rows: f64,
     right_rows: f64,
 ) -> Option<Matches> {
+    if left.null_fraction == Some(1.) || right.null_fraction == Some(1.) {
+        return Some(Matches::default());
+    }
     // Null keys never participate, and each observed distinct key needs a non-null row.
     let population = |column: &ColumnFacts, rows: f64| {
         let nulls = column.null_fraction.unwrap_or(0.);
@@ -103,9 +106,80 @@ fn uniform_matches(
 }
 
 impl Context<'_> {
+    pub(super) fn record_projection(
+        &mut self,
+        source: &open_sdbl::query::analysis::StageSource,
+        rows: f64,
+        fixed: &FixedValues,
+        unique: bool,
+    ) {
+        // A filtered projection retains lineage, but not the original frequencies.
+        let mut domains = std::collections::BTreeMap::new();
+        for (alias, key) in &source.projected {
+            let Some(base) = self.column(key) else {
+                continue;
+            };
+            let fixed = fixed.contains_field(key);
+            let mut nulls = if fixed {
+                0.
+            } else {
+                base.null_fraction.unwrap_or(0.)
+            };
+            if !(0. ..=1.).contains(&nulls) {
+                continue;
+            }
+            if unique && nulls > 0. && rows > 0. {
+                nulls = (1. / rows).min(1.);
+            }
+            let eligible = rows * (1. - nulls);
+            let distinct = if fixed {
+                Some(1.)
+            } else if unique {
+                Some(eligible)
+            } else {
+                base.distinct
+            };
+            domains.insert(
+                alias.clone(),
+                crate::ColumnFacts {
+                    distinct: distinct
+                        .filter(|n| n.is_finite() && *n > 0.)
+                        .map(|n| n.min(eligible)),
+                    null_fraction: Some(nulls),
+                    ..Default::default()
+                },
+            );
+        }
+        self.projected.insert(
+            source.occurrence,
+            crate::ProjectedDomain {
+                rows,
+                columns: domains,
+            },
+        );
+    }
+    /// Fraction of local rows with a partner, independent of partner multiplicity.
+    pub(crate) fn participation(&self, local: &StageField, other: &StageField) -> Option<f64> {
+        let (source, _) = self.sources.get(&local.occurrence)?;
+        let rows = self.catalog.get(source.storage.first()?)?.rows?;
+        let right = self.projected.get(&other.occurrence)?.rows;
+        if rows == 0. || right == 0. {
+            return Some(0.);
+        }
+        let matched = uniform_matches(
+            self.column(local)?,
+            self.projected_column(other)?,
+            rows,
+            right,
+        )?;
+        Some(matched.left.min(matched.pairs) / rows)
+    }
+
     /// Identify evidence that belongs to this input and still describes the requested key.
     fn join_key(&self, input: &StageOutput, field: &StageField) -> Option<JoinKey<'_>> {
-        let column = self.column(field)?;
+        let column = self
+            .column(field)
+            .or_else(|| self.projected_column(field))?;
         if input.base_occurrence == Some(field.occurrence) {
             return Some(JoinKey::Base(column));
         }
@@ -149,9 +223,16 @@ impl Context<'_> {
                 basis,
             )
         };
+        let projected = self.projected_column(a).is_some() || self.projected_column(b).is_some();
         let (fraction, fixed_left) = match (&left_key, &right_key) {
             // Complete distributions or distinct counts can describe two unrestricted inputs.
             (JoinKey::Base(a), JoinKey::Base(b)) => {
+                if projected {
+                    return Some(estimate(
+                        uniform_matches(a, b, left_rows, right_rows)?,
+                        EstimateBasis::ProjectedJoin,
+                    ));
+                }
                 if let Some(matches) = frequency_matches(a, b, left_rows, right_rows) {
                     return Some(estimate(matches, EstimateBasis::JoinFrequencies));
                 }

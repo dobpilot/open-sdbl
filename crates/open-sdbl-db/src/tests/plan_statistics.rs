@@ -29,6 +29,7 @@ fn equality(column: &str) -> Box<StagePredicate> {
 /// Resolve a predicate over a table with an unrelated projected column.
 fn fixture(predicate: StagePredicate) -> QueryStages {
     let source = StageSource {
+        projected: vec![],
         occurrence: 1,
         name: "Table".into(),
         object: None,
@@ -360,4 +361,29 @@ fn having_requests_marginals_without_joint_statistics() {
     });
     assert_eq!(needs.columns, ["amount".into(), "weight".into()].into());
     assert!(needs.groups.is_empty());
+}
+
+#[test]
+fn period_and_distinct_tuple_request_separate_domains() {
+    let field = |name: &str| {
+        let StagePredicate::Compare(f, ..) = *equality(name) else {
+            unreachable!()
+        };
+        f
+    };
+    let mut graph = fixture(StagePredicate::IndexRange(
+        field("period"),
+        "range".into(),
+        Box::new(["1".into(), "9".into()]),
+    ));
+    graph.stages.push(QueryStage {
+        operation: StageOperation::DistinctFields(vec![field("b"), field("a")]),
+        inputs: vec![1],
+    });
+    let target = requirements(&graph).remove("t").unwrap();
+    assert_eq!(
+        target.columns,
+        ["a", "b", "period"].map(String::from).into()
+    );
+    assert_eq!(target.groups, [vec!["a".into(), "b".into()]].into());
 }

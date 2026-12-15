@@ -265,6 +265,7 @@ fn join_filter(kind: &str) -> QueryStages {
             Box::new(StagePredicate::IndexRange(
                 field("period"),
                 "period BETWEEN ? AND ?".into(),
+                Box::new(["1".into(), "9".into()]),
             )),
             Box::new(StagePredicate::And(
                 Box::new(compare("active", "=", "true")),

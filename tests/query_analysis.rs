@@ -301,9 +301,9 @@ fn postgres_null_predicates_preserve_binding_and_comparison_kind() {
     assert_eq!(condition("FALSE", false), StagePredicate::False);
 }
 
-/// A single reference key survives projection while unrelated output columns stay opaque.
+/// DISTINCT preserves every resolved projected field.
 #[test]
-fn distinct_projection_keeps_only_a_single_key() {
+fn distinct_projection_keeps_scalar_and_tuple_keys() {
     // Use identical input scopes for both shapes.
     let snapshot = support::snapshot();
     let compiler = QueryCompiler::new(&snapshot, PostgresBackend);
@@ -318,7 +318,7 @@ fn distinct_projection_keeps_only_a_single_key() {
         assert_eq!(sql.unwrap(), compiler.compile(&text).unwrap());
         match &graph.stages[graph.roots[0].1].operation {
             StageOperation::DistinctField(key) if single => assert_eq!(key.columns, ["_idrref"]),
-            StageOperation::Distinct if !single => {}
+            StageOperation::DistinctFields(keys) if !single => assert_eq!(keys.len(), 2),
             other => panic!("unexpected projection {other:?}"),
         }
     }

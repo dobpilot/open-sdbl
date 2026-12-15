@@ -59,6 +59,8 @@ pub enum IndexFinding {
     MultiField(Vec<String>),
     /// An existing index has a usable leading prefix.
     Candidate {
+        /// Estimated participating source rows for this prefix.
+        estimated_rows: Option<u64>,
         /// Catalog index name.
         name: String,
         /// Matching storage columns in physical order.
@@ -90,7 +92,7 @@ pub enum IndexFinding {
 }
 
 impl Context<'_> {
-    /// Collect findings independently of the cardinality pass.
+    /// Collect findings using the estimated domains of projected keys.
     pub(super) fn findings(&self, graph: &QueryStages) -> BTreeMap<usize, Vec<IndexFinding>> {
         // An inner join and its surrounding filters constrain the same accesses.
         // For filters, inputs beyond the first are independent subqueries.
@@ -190,7 +192,7 @@ impl Context<'_> {
         // Associate each comparison with both participating occurrences.
         let mut groups = BTreeMap::<usize, Vec<SearchTerm>>::new();
         for term in terms {
-            if let StagePredicate::IndexRange(field, _) | StagePredicate::LookupEquality(field) =
+            if let StagePredicate::IndexRange(field, ..) | StagePredicate::LookupEquality(field) =
                 term
             {
                 let role = if matches!(term, StagePredicate::IndexRange(..)) {
@@ -203,6 +205,7 @@ impl Context<'_> {
                     .or_default()
                     .push(SearchTerm {
                         field,
+                        fraction: self.selectivity(term).map(|v| v.0),
                         role: field.direct_key.then_some(role),
                     });
                 continue;
@@ -224,6 +227,11 @@ impl Context<'_> {
             };
             groups.entry(left.occurrence).or_default().push(SearchTerm {
                 field: left,
+                fraction: match right {
+                    StageOperand::Field(other) if op == "=" => self.participation(left, other),
+                    StageOperand::Field(_) => None,
+                    _ => self.selectivity(term).map(|v| v.0),
+                },
                 role: role.filter(|_| searchable && left.direct_key),
             });
             if let StageOperand::Field(other) = right {
@@ -232,6 +240,11 @@ impl Context<'_> {
                     .or_default()
                     .push(SearchTerm {
                         field: other,
+                        fraction: if op == "=" {
+                            self.participation(other, left)
+                        } else {
+                            None
+                        },
                         role: role.filter(|_| searchable && left.direct_key),
                     });
             }
@@ -252,12 +265,14 @@ impl Context<'_> {
 
 /// A mentioned field and its proven role in an ordered index search.
 struct SearchTerm<'a> {
+    fraction: Option<f64>,
     field: &'a StageField,
     role: Option<SearchRole>,
 }
 
 /// A usable physical key with catalog ordering and width evidence.
 struct SearchKey {
+    fraction: Option<f64>,
     key: KeyColumn,
     role: SearchRole,
     ordinal: usize,
@@ -275,6 +290,7 @@ fn ordered_keys(terms: &[SearchTerm], table: &TableFacts) -> Vec<SearchKey> {
             };
             let facts = table.columns.get(column)?;
             Some(SearchKey {
+                fraction: term.fraction,
                 key: KeyColumn {
                     column: column.clone(),
                     field: term.field.name.clone(),
@@ -365,6 +381,7 @@ fn source_findings(
         .take_while(|k| k.key.kind == KeyKind::Equality)
         .count();
     let width = (desired + 1).min(keys.len());
+    let start = result.len();
     for index in table
         .indexes
         .iter()
@@ -399,6 +416,11 @@ fn source_findings(
             CandidateCoverage::MissingColumns
         };
         result.push(IndexFinding::Candidate {
+            estimated_rows: table
+                .rows
+                .and_then(|rows| matched.iter().try_fold(rows, |n, k| Some(n * k.fraction?)))
+                .filter(|n| n.is_finite() && *n >= 0.)
+                .map(|n| n.round() as u64),
             name: index.name.clone(),
             prefix: index.keys[..matched.len()].to_vec(),
             matched: matched
@@ -409,6 +431,12 @@ fn source_findings(
             coverage,
         });
     }
+    result[start..].sort_by_key(|item| match item {
+        IndexFinding::Candidate { estimated_rows, .. } => {
+            (estimated_rows.is_none(), *estimated_rows)
+        }
+        _ => unreachable!(),
+    });
     let unmatched: Vec<_> = keys[desired..]
         .iter()
         .filter(|k| !matched_ranges.contains(&k.key.column))

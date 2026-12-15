@@ -601,3 +601,79 @@ async fn register_period_index_is_a_candidate_alongside_activity() {
     let journal = harness.journal.lock().unwrap();
     assert!(journal.plans.is_empty() && journal.statements.is_empty());
 }
+
+#[tokio::test]
+async fn compare_period_and_projected_join_keys() {
+    use open_sdbl_plan::{ColumnFacts, IndexFacts, TableFacts, ValueOrder};
+    let harness = Harness::new(Options {
+        unrestricted_access: true,
+        ..Default::default()
+    });
+    let client = connect(&harness).await;
+    for (joint, pairs, participating) in [(200., 2000, 1000), (50., 500, 500)] {
+        harness.journal.lock().unwrap().next_catalog.insert(
+            "_accumrg1".into(),
+            TableFacts {
+                rows: Some(1000.),
+                columns: [
+                    (
+                        "_period".into(),
+                        ColumnFacts {
+                            ordering: Some(ValueOrder::Date),
+                            distinct: Some(365.),
+                            histogram: vec![("2026-01-01".into(), 0.), ("2026-04-11".into(), 1.)],
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "_fld3".into(),
+                        ColumnFacts {
+                            ordering: Some(ValueOrder::Number),
+                            distinct: Some(100.),
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "_active".into(),
+                        ColumnFacts {
+                            ordering: Some(ValueOrder::Boolean),
+                            distinct: Some(2.),
+                            ..Default::default()
+                        },
+                    ),
+                ]
+                .into(),
+                joint_distinct: [(vec!["_fld3".into(), "_period".into()], joint)].into(),
+                indexes: [("amount_idx", "_fld3"), ("period_idx", "_period")]
+                    .map(|(name, key)| IndexFacts {
+                        name: name.into(),
+                        keys: vec![key.into()],
+                        usable: true,
+                        ..Default::default()
+                    })
+                    .into(),
+                ..Default::default()
+            },
+        );
+        let rows=client.query(r#"EXPLAIN SELECT r.Количество FROM РегистрНакопления.ЗамерОстатков AS r
+        INNER JOIN (SELECT DISTINCT t.Количество AS keyname, t.Период AS coef FROM РегистрНакопления.ЗамерОстатков AS t WHERE t.Активность) AS d ON d.keyname=r.Количество
+        WHERE r.Период BETWEEN "20260101" AND "20260131""#,&[]).await.unwrap();
+        let output = rows
+            .iter()
+            .map(|r| r.get::<_, &str>(0))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for expected in [
+            format!("~{joint} rows (joint distinct count)"),
+            format!("~{pairs} rows (subquery join"),
+            format!("matching rows ~{participating}"),
+            "matching rows ~300".into(),
+            "selectivity 30.000000%".into(),
+            "Join pair selectivity 1.00000000%".into(),
+        ] {
+            assert!(output.contains(&expected), "{expected}\n{output}");
+        }
+        assert!(output.find("period_idx").unwrap() < output.find("amount_idx").unwrap());
+        assert!(!output.contains("202601"));
+    }
+}

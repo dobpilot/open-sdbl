@@ -134,6 +134,7 @@ fn comparisons<'a>(
             comparisons(a, same, needs, fields);
             comparisons(b, same, needs, fields);
         }
+        IndexRange(field, ..) | LookupEquality(field) => fields.push((field, false)),
         AggregateZero {
             test: open_sdbl::query::analysis::AggregateTest::Product(factors),
             ..
@@ -176,6 +177,7 @@ fn comparisons<'a>(
 /// Resolve estimator inputs by occurrence. Projection-only columns need no histogram.
 pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
     let mut needs = BTreeMap::<&str, Needs>::new();
+    let mut projected = BTreeMap::new();
     let mut direct = BTreeMap::new();
     for stage in &graph.stages {
         // Sources expanded into several tables do not establish direct column provenance.
@@ -189,6 +191,9 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
                 .or_default()
                 .columns
                 .extend(branch.equalities.iter().map(|(key, _)| key.clone()));
+        }
+        for (alias, key) in &source.projected {
+            projected.insert((source.occurrence, alias), key);
         }
         let [table] = source.storage.as_slice() else {
             continue;
@@ -242,6 +247,9 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
             StageOperation::Aggregate(keys) => {
                 fields.extend(keys.iter().flatten().map(|f| (f, true)))
             }
+            StageOperation::DistinctFields(keys) => {
+                fields.extend(keys.iter().map(|key| (key, true)))
+            }
             StageOperation::DistinctField(key) => fields.push((key.as_ref(), true)),
             StageOperation::Filter(p)
             | StageOperation::SeparationFilter(p)
@@ -250,6 +258,13 @@ pub(super) fn requirements(graph: &QueryStages) -> BTreeMap<&str, Needs> {
         }
         let mut by_source = BTreeMap::<usize, Vec<&String>>::new();
         for (field, joint) in fields {
+            let (field, joint) = if let [alias] = field.columns.as_slice()
+                && let Some(&key) = projected.get(&(field.occurrence, alias))
+            {
+                (key, false)
+            } else {
+                (field, joint)
+            };
             let Some(&table) = direct.get(&field.occurrence) else {
                 continue;
             };

@@ -28,7 +28,7 @@ fn predicate(p: &StagePredicate) -> String {
         StagePredicate::AggregateZero { label, .. } | StagePredicate::Unsupported(label) => {
             label.clone()
         }
-        StagePredicate::IndexRange(_, label) => label.clone(),
+        StagePredicate::IndexRange(_, label, _) => label.clone(),
         StagePredicate::LookupEquality(f) => format!("{} = ?", field_path(f)),
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
@@ -74,7 +74,9 @@ pub fn stage_label(op: &StageOperation) -> String {
         StageOperation::Union(true) => "Union all".into(),
         StageOperation::Union(false) => "Union".into(),
         StageOperation::Sort => "Sort".into(),
-        StageOperation::Distinct | StageOperation::DistinctField(_) => "Distinct".into(),
+        StageOperation::Distinct
+        | StageOperation::DistinctField(_)
+        | StageOperation::DistinctFields(_) => "Distinct".into(),
         StageOperation::Project => "Project".into(),
         StageOperation::Section => "Tabular section of selected owners".into(),
         StageOperation::Totals => "Totals".into(),
@@ -112,6 +114,10 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
         EstimateBasis::TrimmedUniform => {
             "column distinct count, uniformity assumption after trimming"
         }
+        EstimateBasis::Between => "inclusive range, column statistics",
+        EstimateBasis::LookupDensity => "lookup equality, uniform existing key",
+        EstimateBasis::JointGroups => "joint distinct count",
+        EstimateBasis::ProjectedJoin => "subquery join, uniform keys and domain containment",
         EstimateBasis::AggregateZero => {
             "aggregate zero test, uniform groups, independent inputs, no cancellation"
         }
@@ -185,6 +191,7 @@ pub fn finding_line(finding: &IndexFinding) -> String {
                 .join(", ")
         ),
         IndexFinding::Candidate {
+            estimated_rows,
             name,
             prefix,
             matched,
@@ -221,8 +228,9 @@ pub fn finding_line(finding: &IndexFinding) -> String {
                 CandidateCoverage::Unknown => "coverage unknown".to_owned(),
             };
             format!(
-                "Candidate index {name} ({}) | search: {search} | {coverage}",
-                prefix.join(", ")
+                "Candidate index {name} ({}) | search: {search} | {coverage} | matching rows {}",
+                prefix.join(", "),
+                estimated_rows.map_or_else(|| "unknown".into(), |n| format!("~{n}"))
             )
         }
         IndexFinding::Suggested {
