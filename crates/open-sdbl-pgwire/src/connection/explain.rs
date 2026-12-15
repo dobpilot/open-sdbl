@@ -1,15 +1,16 @@
-//! Read-only estimates for the simple and extended query protocols.
+//! Estimated plans for the simple and extended query protocols.
 use super::*;
 use open_sdbl::query::analysis::StageSource;
 use open_sdbl::query::analysis::{QueryStages, StageOperation};
 use open_sdbl_plan::{analyze, labels, physical};
 use std::collections::BTreeMap;
 
-/// Native evidence is opt-in and never uses ANALYZE.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    Logical,
-    Native,
+/// Independent, opt-in operations for one estimated batch.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Mode {
+    native: bool,
+    collect: bool,
+    sql: bool,
 }
 
 /// Recognize a complete command token and retain diagnostic positions in the batch.
@@ -23,21 +24,39 @@ pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> 
     else {
         return Ok(None);
     };
-    let unsupported = || ErrorFields::error("0A000", "EXPLAIN supports only the DB_PLAN option");
+    let unsupported =
+        || ErrorFields::error("0A000", "EXPLAIN supports DB_PLAN, COLLECT_STATS and SQL");
+    let invalid = || ErrorFields::error("42601", "invalid or duplicate EXPLAIN option");
     let missing = || ErrorFields::error("42601", "EXPLAIN requires an SDBL query");
+    let mut mode = Mode::default();
     let next = tokens.next().ok_or_else(missing)?;
-    // Only the parenthesized DB_PLAN option can enable provider requests.
-    let (mode, start) = if next.lexeme == "(" {
-        if !tokens
-            .next()
-            .is_some_and(|t| t.lexeme.eq_ignore_ascii_case("DB_PLAN"))
-            || !tokens.next().is_some_and(|t| t.lexeme == ")")
-        {
-            return Err(unsupported());
+    let start = if next.lexeme == "(" {
+        loop {
+            let option = tokens.next().ok_or_else(invalid)?.lexeme;
+            let flag = if option.eq_ignore_ascii_case("DB_PLAN") {
+                &mut mode.native
+            } else if option.eq_ignore_ascii_case("COLLECT_STATS") {
+                &mut mode.collect
+            } else if option.eq_ignore_ascii_case("SQL") {
+                &mut mode.sql
+            } else if matches!(option, ")" | ",") {
+                return Err(invalid());
+            } else {
+                return Err(unsupported());
+            };
+            if *flag {
+                return Err(invalid());
+            }
+            *flag = true;
+            match tokens.next().ok_or_else(invalid)?.lexeme {
+                ")" => break,
+                "," => continue,
+                _ => return Err(invalid()),
+            }
         }
-        (Mode::Native, tokens.next().ok_or_else(missing)?)
+        tokens.next().ok_or_else(missing)?
     } else {
-        (Mode::Logical, next)
+        next
     };
     if start.lexeme.eq_ignore_ascii_case("ANALYZE")
         || start.lexeme.eq_ignore_ascii_case("ANALYSE")
@@ -196,6 +215,17 @@ impl Lines {
         Ok(())
     }
 
+    /// Keep the main and nested reads in the same order as native plans.
+    fn generated_sql(&mut self, query: &CompiledQuery) -> Result<(), ErrorFields> {
+        for (i, sql) in reads(query).enumerate() {
+            self.push(&format!("SQL #{}", i + 1))?;
+            for line in sql.lines() {
+                self.push(line)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Traverse in provider order without returning expressions or plan documents.
     fn operators(
         &mut self,
@@ -259,7 +289,11 @@ impl Lines {
     }
 }
 
-/// Gather optional evidence through the read-only engine interface.
+fn reads(query: &CompiledQuery) -> impl Iterator<Item = &str> {
+    std::iter::once(query.sql.as_str()).chain(query.nested.iter().map(|n| n.sql.as_str()))
+}
+
+/// Collect missing evidence only after authorization, before requesting native plans.
 async fn acquire(
     db: &mut impl EngineSession,
     state: &GatewayState,
@@ -267,18 +301,25 @@ async fn acquire(
     query: &CompiledQuery,
 ) -> Result<Lines, ErrorFields> {
     let dialect = state.dialect();
-    let (catalog, warnings) = db.plan_statistics(&request.graph).await;
+    let (catalog, actions, warnings) = db
+        .plan_statistics(&request.graph, request.mode.collect)
+        .await;
     let mut lines = Lines::default();
     lines.logical(request, &catalog)?;
-    if !warnings.is_empty() {
+    if request.mode.collect {
+        lines.push(&format!(
+            "Statistics maintenance: {} commands completed",
+            actions
+        ))?;
+    }
+    if warnings {
         lines.push("Some statistics unavailable")?;
     }
-    if request.mode == Mode::Native {
-        // A projected section has a separate generated read.
-        for (i, sql) in std::iter::once(&query.sql)
-            .chain(query.nested.iter().map(|n| &n.sql))
-            .enumerate()
-        {
+    if request.mode.sql {
+        lines.generated_sql(query)?;
+    }
+    if request.mode.native {
+        for (i, sql) in reads(query).enumerate() {
             lines.push(&format!("Database plan #{}", i + 1))?;
             let ops = if db.is_dead() {
                 None
@@ -363,9 +404,33 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
             lines.logical(&request, &Default::default())?;
             if request.scoped {
                 lines.push("Statistics and database plan withheld for restricted inputs")?;
+                if request.mode.sql {
+                    lines.push("SQL withheld for restricted inputs")?;
+                }
+            } else if request.mode.sql || request.mode.collect {
+                lines.push("No SQL to plan")?;
             }
             return Ok(lines);
         };
+        // Maintenance uses the gateway's shared database login.
+        if request.mode.collect {
+            if !self
+                .access
+                .current_user()
+                .is_some_and(|user| user.administrative)
+            {
+                return Err(ErrorFields::error(
+                    "42501",
+                    "COLLECT_STATS requires an administrative user",
+                ));
+            }
+            if self.transaction != TransactionStatus::Idle {
+                return Err(ErrorFields::error(
+                    "25001",
+                    "COLLECT_STATS requires autocommit",
+                ));
+            }
+        }
         // A failed connection may still yield a local estimate outside a transaction.
         if self.session().await.is_err() {
             if self.transaction != TransactionStatus::Idle {
@@ -377,6 +442,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
             let mut lines = Lines::default();
             lines.logical(&request, &Default::default())?;
             lines.push("Statistics and database plan unavailable")?;
+            if request.mode.sql {
+                lines.generated_sql(query)?;
+            }
             return Ok(lines);
         }
         let db = self.db.as_mut().expect("the session is open");

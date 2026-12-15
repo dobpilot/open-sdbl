@@ -60,6 +60,7 @@ type Responder = dyn Fn(&str, usize) -> Result<QueryRows, DbError> + Send + Sync
 #[derive(Default)]
 pub(crate) struct Journal {
     pub(crate) statistics: usize,
+    pub(crate) collections: usize,
     pub(crate) plans: Vec<String>,
     pub(crate) native: Option<String>,
     pub(crate) dead: bool,
@@ -150,8 +151,13 @@ impl EngineSession for FakeSession {
     async fn plan_statistics(
         &mut self,
         _stages: &open_sdbl::query::analysis::QueryStages,
-    ) -> (open_sdbl_plan::Catalog, Vec<String>) {
-        self.journal.lock().unwrap().statistics += 1;
+        collect: bool,
+    ) -> (open_sdbl_plan::Catalog, usize, bool) {
+        {
+            let mut journal = self.journal.lock().unwrap();
+            journal.statistics += 1;
+            journal.collections += usize::from(collect);
+        }
         if let Some(delay) = self.delay {
             tokio::time::sleep(delay).await;
         }

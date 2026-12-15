@@ -158,6 +158,23 @@ async fn authorization_precedes_evidence() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(output.contains("withheld") && !output.contains("Разрешено"));
+    let rows = client
+        .query(
+            &format!("EXPLAIN (SQL, COLLECT_STATS, DB_PLAN) {SELECT}"),
+            &[],
+        )
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        output.contains("SQL withheld")
+            && !output.contains("SQL #")
+            && !output.contains("Разрешено")
+    );
     let j = harness.journal.lock().unwrap();
     assert!(j.plans.is_empty() && j.statistics == 0);
 }
@@ -219,7 +236,7 @@ async fn command_tag_and_offline_fallback() {
     let client = connect(&harness).await;
     harness.journal.lock().unwrap().fail_open_once = true;
     let rows = client
-        .query(&format!("EXPLAIN (DB_PLAN) {SELECT}"), &[])
+        .query(&format!("EXPLAIN (DB_PLAN, SQL) {SELECT}"), &[])
         .await
         .unwrap();
     let output = rows
@@ -231,7 +248,7 @@ async fn command_tag_and_offline_fallback() {
         output.contains("ЗамерОстатков") && output.contains("unavailable"),
         "{output}"
     );
-    assert!(!output.contains("fixture"));
+    assert!(output.contains("SQL #1") && !output.contains("fixture"));
     client.simple_query(SELECT).await.unwrap();
 }
 
@@ -272,4 +289,106 @@ async fn native_plan_maps_columns_without_returning_values() {
     for hidden in ["private", "987654", "secret", "date_trunc"] {
         assert!(!output.contains(hidden), "{output}");
     }
+}
+
+#[tokio::test]
+async fn explicit_options_are_independent_and_use_bound_sql() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let messages = client
+        .simple_query(&format!("EXPLAIN (sQl) {SELECT}"))
+        .await
+        .unwrap();
+    let text = messages
+        .iter()
+        .filter_map(|m| match m {
+            SimpleQueryMessage::Row(row) => row.get(0),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("SQL #1\nSELECT") && text.contains("_accumrg1"),
+        "{text}"
+    );
+    assert!(!text.contains("Database plan") && !text.contains("maintenance"));
+
+    let rows = client
+        .query(&format!("EXPLAIN (COLLECT_STATS) {SELECT}"), &[])
+        .await
+        .unwrap();
+    assert!(
+        rows.iter()
+            .any(|r| r.get::<_, &str>(0).contains("Statistics maintenance"))
+    );
+    assert!(!rows.iter().any(|r| r.get::<_, &str>(0).contains("SQL #")));
+    {
+        let journal = harness.journal.lock().unwrap();
+        assert_eq!(journal.collections, 1);
+        assert!(journal.plans.is_empty());
+    }
+    let stmt = client.prepare_typed(
+        &format!("EXPLAIN (SQL, // options\n collect_stats, DB_PLAN) {SELECT} ГДЕ Количество >= &Порог"),
+        &[Type::INT4],
+    ).await.unwrap();
+    assert_eq!(harness.journal.lock().unwrap().collections, 1);
+    let rows = client.query(&stmt, &[&456i32]).await.unwrap();
+    let text = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let j = harness.journal.lock().unwrap();
+    assert_eq!(j.collections, 2);
+    assert_eq!(j.plans.len(), 1);
+    assert!(text.contains(&j.plans[0]) && text.contains("456"), "{text}");
+    assert!(text.contains("Database plan unavailable") && !text.contains("private failure"));
+    assert!(j.statements.is_empty());
+}
+
+#[tokio::test]
+async fn collection_respects_admin_and_read_only_transactions() {
+    let harness = Harness::new(Options {
+        access: Some(fixture::store_with(&fixture::snapshot(), true, |user| {
+            user.administrative = false
+        })),
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let query = format!("EXPLAIN (DB_PLAN, COLLECT_STATS, SQL) {SELECT}");
+    let err = client.simple_query(&query).await.unwrap_err();
+    assert_eq!(err.code(), Some(&SqlState::INSUFFICIENT_PRIVILEGE));
+    assert_eq!(harness.journal.lock().unwrap().statistics, 0);
+
+    let harness = Harness::new(Options::default());
+    let mut client = connect(&harness).await;
+    let tx = client.transaction().await.unwrap();
+    let err = tx.query(&query, &[]).await.unwrap_err();
+    assert_eq!(err.code().unwrap().code(), "25001");
+    tx.rollback().await.unwrap();
+    let j = harness.journal.lock().unwrap();
+    assert_eq!(j.statistics, 0);
+    assert!(j.plans.is_empty());
+}
+
+#[tokio::test]
+async fn duplicate_and_malformed_options_do_not_acquire_statistics() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    for options in [
+        "()",
+        "(SQL, sql)",
+        "(collect_stats,)",
+        "(SQL DB_PLAN)",
+        "(,SQL)",
+        "(DB_PLAN, DB_PLAN)",
+        "(COLLECT_STATS, collect_stats)",
+    ] {
+        let err = client
+            .simple_query(&format!("EXPLAIN {options} {SELECT}"))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), Some(&SqlState::SYNTAX_ERROR), "{options}");
+    }
+    assert_eq!(harness.journal.lock().unwrap().statistics, 0);
 }

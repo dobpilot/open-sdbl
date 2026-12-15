@@ -60,13 +60,14 @@ pub(crate) trait Engine: Send + Sync + 'static {
     ) -> impl Future<Output = DerivedSession> + Send;
 }
 
-/// One read-only database session.
+/// One database session for reads and explicit statistics maintenance.
 pub(crate) trait EngineSession: Send + 'static {
-    /// Read existing statistics without requesting catalog maintenance.
+    /// Return catalog, completed maintenance command count and sanitized warning status.
     fn plan_statistics(
         &mut self,
         stages: &open_sdbl::query::analysis::QueryStages,
-    ) -> impl Future<Output = (open_sdbl_plan::Catalog, Vec<String>)> + Send;
+        collect: bool,
+    ) -> impl Future<Output = (open_sdbl_plan::Catalog, usize, bool)> + Send;
 
     /// Request an estimated provider plan without executing the read.
     fn estimated_plan(&mut self, sql: &str)
@@ -220,8 +221,15 @@ impl EngineSession for DatabaseSession {
     async fn plan_statistics(
         &mut self,
         stages: &open_sdbl::query::analysis::QueryStages,
-    ) -> (open_sdbl_plan::Catalog, Vec<String>) {
-        DatabaseSession::plan_statistics(self, stages).await
+        collect: bool,
+    ) -> (open_sdbl_plan::Catalog, usize, bool) {
+        if collect {
+            let (catalog, actions, warnings) = self.collect_plan_statistics(stages).await;
+            (catalog, actions.len(), !warnings.is_empty())
+        } else {
+            let (catalog, warnings) = DatabaseSession::plan_statistics(self, stages).await;
+            (catalog, 0, !warnings.is_empty())
+        }
     }
 
     async fn estimated_plan(&mut self, sql: &str) -> Result<String, DbError> {

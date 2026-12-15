@@ -775,7 +775,7 @@ async fn idle_and_shutdown_end_connections() {
 }
 
 /// Parse, Bind and Execute of the unnamed statement with a row limit.
-async fn extended(raw: &mut Raw, text: &str, max_rows: i32) -> Vec<Frame> {
+async fn send_extended(raw: &mut Raw, text: &str, max_rows: i32) {
     let mut parse = vec![0];
     parse.extend_from_slice(text.as_bytes());
     parse.extend_from_slice(&[0, 0, 0]);
@@ -784,6 +784,10 @@ async fn extended(raw: &mut Raw, text: &str, max_rows: i32) -> Vec<Frame> {
     let mut execute = vec![0];
     execute.extend_from_slice(&max_rows.to_be_bytes());
     raw.send(b'E', &execute).await;
+}
+
+async fn extended(raw: &mut Raw, text: &str, max_rows: i32) -> Vec<Frame> {
+    send_extended(raw, text, max_rows).await;
     raw.send(b'S', &[]).await;
     raw.until_ready().await
 }
@@ -998,4 +1002,27 @@ async fn unrestricted_access_does_not_apply_role_row_restrictions() {
     let sql = harness.statements().join("\n");
     assert!(!sql.contains("Разрешено"), "{sql}");
     harness.stop();
+}
+
+#[tokio::test]
+async fn explain_collects_only_once_across_portal_fetches() {
+    let harness = Harness::new(Options::default());
+    let mut raw = logged_in(&harness).await;
+    send_extended(
+        &mut raw,
+        &format!("EXPLAIN (DB_PLAN, COLLECT_STATS, SQL) {SELECT}"),
+        1,
+    )
+    .await;
+    // In autocommit, Sync closes the portal. Resume before sending it.
+    raw.send(b'E', &[0, 0, 0, 0, 0]).await;
+    raw.send(b'S', &[]).await;
+    let frames = raw.until_ready().await;
+    assert!(codes(&frames).starts_with("12DsD"), "{}", codes(&frames));
+    assert_eq!(tags(&frames), ["EXPLAIN"]);
+    let j = harness.journal.lock().unwrap();
+    assert_eq!(j.collections, 1);
+    assert_eq!(j.statistics, 1);
+    assert_eq!(j.plans.len(), 1);
+    assert!(j.statements.is_empty());
 }
