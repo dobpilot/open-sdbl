@@ -178,6 +178,8 @@ pub enum StagePredicate {
     },
     /// Literal false in a predicate context.
     False,
+    /// Redacted display-only expression without selectivity evidence.
+    Unsupported(String),
     /// A valid condition outside the estimator's vocabulary.
     Other,
 }

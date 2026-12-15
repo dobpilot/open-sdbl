@@ -1,4 +1,5 @@
 //! Capture resolved source occurrences while the compiler still owns their scopes.
+mod filter;
 mod flags;
 mod metadata_values;
 use super::context::CompilationContext;
@@ -568,7 +569,7 @@ impl Builder<'_> {
             );
         }
         if let Some(filter) = &branch.filter {
-            let condition = self.predicate(filter, &scope);
+            let condition = self.filter(filter, &scope);
             let mut inputs = vec![root];
             self.subqueries(filter, &mut inputs);
             root = self.node(StageOperation::Filter(condition), inputs);
@@ -587,7 +588,7 @@ impl Builder<'_> {
             root = self.node(StageOperation::Aggregate(keys), vec![root]);
         }
         if let Some(having) = &branch.having {
-            let cond = self.predicate(having, &scope);
+            let cond = self.filter(having, &scope);
             root = self.node(StageOperation::Filter(cond), vec![root]);
         }
         root = self.node(StageOperation::Project, vec![root]);

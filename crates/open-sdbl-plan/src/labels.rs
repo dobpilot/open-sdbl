@@ -25,6 +25,7 @@ fn predicate(p: &StagePredicate) -> String {
             format!("{} = {}", field_path(compound), field_path(fixed))
         }
         StagePredicate::ReferenceFilter { path, op, .. } => format!("{path} {op} ?"),
+        StagePredicate::Unsupported(label) => label.clone(),
         StagePredicate::Other => "expression".into(),
         StagePredicate::And(a, b) => format!("({} AND {})", predicate(a), predicate(b)),
         StagePredicate::Or(a, b) => format!("({} OR {})", predicate(a), predicate(b)),

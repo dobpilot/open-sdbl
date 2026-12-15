@@ -207,6 +207,7 @@ impl Context<'_> {
                 (format!("{} {op} ?", field_path(f)), "SQL NULL comparison")
             }
             Truth { .. } | False => ("constant".into(), "constant test"),
+            Unsupported(label) => (label.clone(), "unsupported predicate"),
             _ => ("expression".into(), "unsupported predicate"),
         };
         out.push(format!("  {connective} {name} ({status})"));

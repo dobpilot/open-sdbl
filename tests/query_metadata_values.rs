@@ -69,23 +69,25 @@ fn literal_references_are_storage_keys() {
 /// A predefined ID lookup and a composite discriminator cannot use scalar frequencies.
 #[test]
 fn rejects_nonliteral_or_composite_comparisons() {
-    for (snapshot, text) in [
+    for (snapshot, text, label) in [
         (
             support::catalog_value_snapshot(),
             "SELECT Code FROM Catalog.OpenSdblMetadataProbe WHERE ID = VALUE(Catalog.OpenSdblMetadataProbe.Утвержден)",
+            "ID = ?",
         ),
         (
             support::mixed_composite_snapshot(),
             "ВЫБРАТЬ Ссылка ИЗ Справочник.OpenSdblMetadataProbe КАК Т ГДЕ Т.ProbeAttribute = ЗНАЧЕНИЕ(Справочник.OpenSdblMetadataProbe.ПустаяСсылка)",
+            "Т.ProbeAttribute = ?",
         ),
     ] {
         assert_eq!(
             condition(&snapshot, PostgresBackend, text),
-            StagePredicate::Other
+            StagePredicate::Unsupported(label.into())
         );
         assert_eq!(
             condition(&snapshot, MsSqlBackend::new(0).unwrap(), text),
-            StagePredicate::Other
+            StagePredicate::Unsupported(label.into())
         );
     }
 }

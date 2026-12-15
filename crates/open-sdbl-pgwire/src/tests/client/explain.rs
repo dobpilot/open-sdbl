@@ -394,3 +394,39 @@ async fn duplicate_and_malformed_options_do_not_acquire_statistics() {
     }
     assert_eq!(harness.journal.lock().unwrap().statistics, 0);
 }
+
+#[tokio::test]
+async fn having_disjunction_keeps_aggregate_fields_and_hides_values() {
+    let harness = Harness::new(Options::default());
+    let client = connect(&harness).await;
+    let query = r#"EXPLAIN ВЫБРАТЬ Обороты.Категория, СУММА(Обороты.СуммаРегл) КАК Итог
+        ИЗ (ВЫБРАТЬ Категория, Количество КАК СуммаРегл, Количество КАК СуммаУпр
+            ИЗ РегистрНакопления.ЗамерОстатков) КАК Обороты
+        ВНУТРЕННЕЕ СОЕДИНЕНИЕ (ВЫБРАТЬ Категория, Количество КАК Коэффициент
+            ИЗ РегистрНакопления.ЗамерОстатков) КАК СтатьиБюджета
+        ПО Обороты.Категория = СтатьиБюджета.Категория
+        ГДЕ Обороты.СуммаРегл МЕЖДУ 4321 И 7654
+        СГРУППИРОВАТЬ ПО Обороты.Категория
+        ИМЕЮЩИЕ СУММА(ЕСТЬNULL(Обороты.СуммаРегл, 1234) * СтатьиБюджета.Коэффициент) <> 9876
+          ИЛИ СУММА(ЕСТЬNULL(Обороты.СуммаУпр, 5678) * СтатьиБюджета.Коэффициент) <> &Порог"#;
+    let rows = client
+        .query_typed(query, &[(&9999i32, Type::INT4)])
+        .await
+        .unwrap();
+    let output = rows
+        .iter()
+        .map(|r| r.get::<_, &str>(0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for expected in [
+        "Condition Обороты.СуммаРегл МЕЖДУ ? И ? (unsupported predicate)",
+        "Condition СУММА(ЕСТЬNULL(Обороты.СуммаРегл, ?) * СтатьиБюджета.Коэффициент) <> ? (unsupported predicate)",
+        "OR СУММА(ЕСТЬNULL(Обороты.СуммаУпр, ?) * СтатьиБюджета.Коэффициент) <> ? (unsupported predicate)",
+        "rows unknown (filter estimate unavailable)",
+    ] {
+        assert!(output.contains(expected), "{output}");
+    }
+    for secret in ["4321", "7654", "1234", "9876", "5678", "&Порог", "9999"] {
+        assert!(!output.contains(secret), "{output}");
+    }
+}
