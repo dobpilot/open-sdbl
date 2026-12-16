@@ -222,3 +222,16 @@ fn disable_rls_check_is_an_explicit_opt_in() {
         );
     }
 }
+
+#[test]
+fn gateway_comparison_requires_explicit_opt_in() {
+    let (defaults, _) = split_serve_options(strings(&["mssql"])).unwrap();
+    assert!(!defaults.allow_compare);
+    let (options, rest) = split_serve_options(strings(&["mssql", "--allow-compare"])).unwrap();
+    assert_eq!(rest, strings(&["mssql"]));
+    assert!(options.allow_compare && !options.unrestricted_access);
+    let args =
+        crate::config::config_arguments("provider='mssql'\nallow_compare=true", true).unwrap();
+    assert!(split_serve_options(args).unwrap().0.allow_compare);
+    assert!(split_serve_options(strings(&["mssql", "--allow-compare=true"])).is_err());
+}

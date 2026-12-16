@@ -1,5 +1,6 @@
 //! Estimated plans for the simple and extended query protocols.
 use super::*;
+mod structured;
 use open_sdbl::query::analysis::StageSource;
 use open_sdbl::query::analysis::{QueryStages, StageOperation};
 use open_sdbl_plan::{analyze, labels, physical};
@@ -8,6 +9,7 @@ use std::collections::BTreeMap;
 /// Independent, opt-in operations for one estimated batch.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Mode {
+    json: bool,
     native: bool,
     collect: bool,
     sql: bool,
@@ -24,8 +26,12 @@ pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> 
     else {
         return Ok(None);
     };
-    let unsupported =
-        || ErrorFields::error("0A000", "EXPLAIN supports DB_PLAN, COLLECT_STATS and SQL");
+    let unsupported = || {
+        ErrorFields::error(
+            "0A000",
+            "EXPLAIN supports DB_PLAN, COLLECT_STATS, SQL and FORMAT JSON",
+        )
+    };
     let invalid = || ErrorFields::error("42601", "invalid or duplicate EXPLAIN option");
     let missing = || ErrorFields::error("42601", "EXPLAIN requires an SDBL query");
     let mut mode = Mode::default();
@@ -39,6 +45,12 @@ pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> 
                 &mut mode.collect
             } else if option.eq_ignore_ascii_case("SQL") {
                 &mut mode.sql
+            } else if option.eq_ignore_ascii_case("FORMAT")
+                && tokens
+                    .next()
+                    .is_some_and(|t| t.lexeme.eq_ignore_ascii_case("JSON"))
+            {
+                &mut mode.json
             } else if matches!(option, ")" | ",") {
                 return Err(invalid());
             } else {
@@ -58,6 +70,9 @@ pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> 
     } else {
         next
     };
+    if mode.json && (mode.sql || mode.collect) {
+        return Err(unsupported());
+    }
     if start.lexeme.eq_ignore_ascii_case("ANALYZE")
         || start.lexeme.eq_ignore_ascii_case("ANALYSE")
         || start.lexeme == "-"
@@ -80,6 +95,7 @@ struct Request {
     graph: QueryStages,
     mode: Mode,
     scoped: bool,
+    hide_storage: bool,
 }
 
 /// A suspended portal retains encoded lines and never requests a second estimate.
@@ -300,6 +316,21 @@ fn reads(query: &CompiledQuery) -> impl Iterator<Item = &str> {
     std::iter::once(query.sql.as_str()).chain(query.nested.iter().map(|n| n.sql.as_str()))
 }
 
+async fn estimated_operators(
+    db: &mut impl EngineSession,
+    dialect: DatabaseDialect,
+    sql: &str,
+) -> Option<Vec<physical::Operator>> {
+    if db.is_dead() {
+        return None;
+    }
+    let document = db.estimated_plan(sql).await.ok()?;
+    match dialect {
+        DatabaseDialect::Postgres => physical::postgres(&document).ok(),
+        DatabaseDialect::MsSql { .. } => physical::mssql(&document).ok(),
+    }
+}
+
 /// Collect missing evidence only after authorization, before requesting native plans.
 async fn acquire(
     db: &mut impl EngineSession,
@@ -328,17 +359,7 @@ async fn acquire(
     if request.mode.native {
         for (i, sql) in reads(query).enumerate() {
             lines.push(&format!("Database plan #{}", i + 1))?;
-            let ops = if db.is_dead() {
-                None
-            } else {
-                db.estimated_plan(sql)
-                    .await
-                    .ok()
-                    .and_then(|doc| match dialect {
-                        DatabaseDialect::Postgres => physical::postgres(&doc).ok(),
-                        DatabaseDialect::MsSql { .. } => physical::mssql(&doc).ok(),
-                    })
-            };
+            let ops = estimated_operators(db, dialect, sql).await;
             match ops {
                 Some(ops) if !ops.is_empty() => {
                     let graph = &request.graph;
@@ -408,16 +429,40 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 StageOperation::SeparationFilter(_) => true,
                 _ => false,
             });
+        // An index can mention fields the SELECT itself does not use.
+        // Only expose structured storage details for fully visible sources.
+        let hide_storage = scoped
+            || (mode.json && !self.shared.unrestricted_access && {
+                let catalog = self.catalog();
+                decisions.iter().any(|decision| {
+                    let AccessDecision::Unrestricted(target) = decision else {
+                        return true;
+                    };
+                    !catalog.candidates.iter().any(|candidate| {
+                        !candidate.view
+                            && catalog.access.get(&candidate.oid).is_some_and(|access| {
+                                access.request.targets.as_slice() == std::slice::from_ref(target)
+                                    && access.columns.len() == candidate.columns.len()
+                            })
+                    })
+                })
+            });
         Ok(Request {
             query,
             graph,
             mode,
             scoped,
+            hide_storage,
         })
     }
 
     /// Skip the session entirely for local and row-scoped batches.
     async fn explain_rows(&mut self, request: Request) -> Result<Lines, ErrorFields> {
+        if request.mode.json {
+            let mut lines = Lines::default();
+            lines.push(&self.json_plan(&request).await?.to_string())?;
+            return Ok(lines);
+        }
         let Some(query) = request.query.as_ref().filter(|_| !request.scoped) else {
             let mut lines = Lines::default();
             lines.logical(&request, &Default::default())?;

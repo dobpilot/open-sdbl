@@ -44,6 +44,7 @@ pub(crate) struct ServeOptions {
     pub(crate) allow_insecure_loopback: bool,
     pub(crate) allow_insecure_network: bool,
     pub(crate) verbose_errors: bool,
+    pub(crate) allow_compare: bool,
     pub(crate) unrestricted_access: bool,
     pub(crate) debug_authentication: bool,
     pub(crate) debug_authentication_secrets: bool,
@@ -69,6 +70,7 @@ pub(crate) fn split_serve_options(
         allow_insecure_loopback: false,
         allow_insecure_network: false,
         verbose_errors: false,
+        allow_compare: false,
         unrestricted_access: false,
         debug_authentication: false,
         debug_authentication_secrets: false,
@@ -122,12 +124,15 @@ pub(crate) fn split_serve_options(
             | "--verbose-errors"
             | "--debug-authentication"
             | "--debug-authentication-secrets"
+            | "--allow-compare"
             | "--disable-rls-check" => {
                 if inline.is_some() {
                     return Err(usage(format!("option {option:?} does not take a value")));
                 }
                 if option == "--verbose-errors" {
                     options.verbose_errors = true;
+                } else if option == "--allow-compare" {
+                    options.allow_compare = true;
                 } else if option == "--disable-rls-check" {
                     options.unrestricted_access = true;
                 } else if option == "--debug-authentication-secrets" {
@@ -494,6 +499,7 @@ pub(crate) async fn serve(
     config.allow_insecure_loopback = options.allow_insecure_loopback;
     config.allow_insecure_network = options.allow_insecure_network;
     config.verbose_errors = options.verbose_errors;
+    config.allow_compare = options.allow_compare;
     config.unrestricted_access = options.unrestricted_access;
     config.debug_authentication = options.debug_authentication;
     config.debug_authentication_secrets = options.debug_authentication_secrets;

@@ -59,6 +59,9 @@ type Responder = dyn Fn(&str, usize) -> Result<QueryRows, DbError> + Send + Sync
 /// What the fake database saw.
 #[derive(Default)]
 pub(crate) struct Journal {
+    pub(crate) measured: usize,
+    pub(crate) current_size: Option<open_sdbl_db::relation_stats::DatabaseSize>,
+    pub(crate) measurement: Option<open_sdbl_db::relation_stats::RelationStats>,
     pub(crate) statistics: usize,
     pub(crate) next_catalog: open_sdbl_plan::Catalog,
     pub(crate) collections: usize,
@@ -149,6 +152,23 @@ impl Engine for FakeEngine {
 }
 
 impl EngineSession for FakeSession {
+    async fn current_size(&mut self) -> Option<open_sdbl_db::relation_stats::DatabaseSize> {
+        self.journal.lock().unwrap().current_size
+    }
+    async fn measure(
+        &mut self,
+        keys: &std::collections::BTreeSet<open_sdbl_db::relation_stats::RelationKey>,
+    ) -> std::collections::BTreeMap<
+        open_sdbl_db::relation_stats::RelationKey,
+        open_sdbl_db::relation_stats::RelationStats,
+    > {
+        let mut log = self.journal.lock().unwrap();
+        log.measured += keys.len();
+        keys.iter()
+            .filter_map(|k| Some((k.clone(), log.measurement?)))
+            .collect()
+    }
+
     async fn plan_statistics(
         &mut self,
         _stages: &open_sdbl::query::analysis::QueryStages,
@@ -307,6 +327,7 @@ pub(crate) struct Options {
     pub(crate) database_name: &'static str,
     pub(crate) access: Option<AccessStore>,
     pub(crate) dialect: DatabaseDialect,
+    pub(crate) allow_compare: bool,
     pub(crate) measurements: Option<open_sdbl_db::relation_stats::RelationStats>,
 }
 
@@ -335,6 +356,7 @@ impl Default for Options {
             database_name: "unf",
             access: None,
             dialect: DatabaseDialect::Postgres,
+            allow_compare: false,
             measurements: None,
         }
     }
@@ -351,7 +373,11 @@ impl Harness {
             initial = initial.with_stats(stats);
         }
         let state = Arc::new(StateHandle::new(initial));
-        let journal = Arc::new(Mutex::new(Journal::default()));
+        let journal = Arc::new(Mutex::new(Journal {
+            current_size: state.current().catalog().database_size,
+            measurement: options.measurements,
+            ..Default::default()
+        }));
         let events = Arc::new(Recorder::default());
         let mut passwords = HashMap::new();
         passwords.insert(
@@ -385,6 +411,7 @@ impl Harness {
             allow_insecure_loopback: options.insecure_loopback,
             allow_insecure_network: options.insecure_network,
             verbose_errors: false,
+            allow_compare: options.allow_compare,
             unrestricted_access: options.unrestricted_access,
             debug_authentication: options.debug_authentication,
             debug_authentication_secrets: options.debug_authentication_secrets,

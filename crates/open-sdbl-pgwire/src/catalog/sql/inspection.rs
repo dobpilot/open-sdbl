@@ -18,7 +18,20 @@ pub(crate) struct Call {
 }
 
 #[derive(Clone, Copy)]
+pub(crate) enum Action {
+    Overview,
+    List,
+    Describe,
+    Statistics,
+    Fields,
+    Indexes,
+    Dependencies,
+    Explain,
+    Compare,
+}
+#[derive(Clone, Copy)]
 pub(crate) enum Function {
+    Analysis(Action),
     Find,
     Show,
     FindExternal,
@@ -59,6 +72,7 @@ pub(crate) enum BoundArgument {
 impl Function {
     pub(crate) fn columns(self) -> &'static [(&'static str, u32)] {
         match self {
+            Self::Analysis(_) => &[("result", oid::TEXT)],
             Self::Find | Self::FindExternal => &[("metadata_path", oid::TEXT)],
             Self::Show => &[("onec_show_metadata", oid::TEXT)],
             Self::ShowExternal => &[("onec_show_external", oid::TEXT)],
@@ -89,6 +103,15 @@ impl Function {
             return None;
         };
         Some(match name.as_str() {
+            "onec_database_overview" => Self::Analysis(Action::Overview),
+            "onec_list_objects" => Self::Analysis(Action::List),
+            "onec_describe_object" => Self::Analysis(Action::Describe),
+            "onec_relation_statistics" => Self::Analysis(Action::Statistics),
+            "onec_metadata_fields" => Self::Analysis(Action::Fields),
+            "onec_metadata_indexes" => Self::Analysis(Action::Indexes),
+            "onec_metadata_dependencies" => Self::Analysis(Action::Dependencies),
+            "onec_explain_query" => Self::Analysis(Action::Explain),
+            "onec_compare_queries" => Self::Analysis(Action::Compare),
             "onec_find_metadata" => Self::Find,
             "onec_show_metadata" => Self::Show,
             "onec_find_external" => Self::FindExternal,
@@ -115,6 +138,9 @@ impl Function {
 
     fn arity(self) -> usize {
         match self {
+            Self::Analysis(Action::Overview) => 0,
+            Self::Analysis(Action::Compare) => 3,
+            Self::Analysis(_) => 1,
             Self::Find | Self::Show | Self::GetObject | Self::RefType | Self::DcsQueries => 1,
             Self::AttributeText | Self::MetadataRef | Self::FindExternal | Self::ShowExternal => 2,
         }
@@ -130,6 +156,9 @@ impl Function {
             (Self::GetObject, None | Some("")) => Some("a nonempty 1C object link is required"),
             (Self::AttributeText | Self::MetadataRef | Self::ShowExternal, Some("")) => {
                 Some("a nonempty 1C service argument is required")
+            }
+            (Self::Analysis(_), Some(text)) if text.len() <= 256 * 1024 && !text.contains('\0') => {
+                None
             }
             (Self::DcsQueries, Some(xml)) => {
                 if xml.len() > crate::inspection::RESOURCE_LIMIT {

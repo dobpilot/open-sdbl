@@ -36,6 +36,7 @@ pub(super) fn known(n: &str) -> bool {
         "pg_get_indexdef",
         "pg_get_constraintdef",
         "pg_get_viewdef",
+        "pg_database_size",
         "pg_table_size",
         "pg_indexes_size",
         "pg_size_pretty",
@@ -131,6 +132,7 @@ pub(super) fn result_type(n: &str, args: &[u32]) -> Result<u32, ErrorFields> {
         | "pg_relation_is_publishable"
         | "pg_is_in_recovery" => 16,
         "count"
+        | "pg_database_size"
         | "pg_relation_size"
         | "pg_table_size"
         | "pg_indexes_size"
@@ -535,6 +537,16 @@ pub(super) fn call(
             .get(&v(0).int()?)
             .cloned()
             .map_or(Value::Null, Value::from),
+        "pg_database_size" => {
+            if matches!(&a[0],Value::Text(name) if name==&catalog.database) {
+                catalog
+                    .database_size
+                    .and_then(|s| s.total())
+                    .map_or(Value::Null, |b| Value::Int(b.bytes()))
+            } else {
+                Value::Null
+            }
+        }
         "pg_size_pretty" => {
             let result = open_sdbl_db::relation_stats::pretty_size(a[0].int()?);
             budget.allocate_bytes(result.len())?;

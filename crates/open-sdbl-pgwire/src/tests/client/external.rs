@@ -103,11 +103,10 @@ fn variant_access(adjust: impl FnOnce(&mut RoleRights)) -> AccessStore {
     })
 }
 
-#[tokio::test]
-async fn report_variants_choose_only_the_selected_source() {
-    use crate::inspection::fixture::{REPORT_PATH, report_index};
+const EDITED_ID: &str = "93fe02d78b8d8e9911f1eb702409a1a2";
 
-    const EDITED_ID: &str = "93fe02d78b8d8e9911f1eb702409a1a2";
+fn variant_harness() -> Harness {
+    use crate::inspection::fixture::REPORT_PATH;
     let edited = AtomicBool::new(false);
     let harness = Harness::new(Options {
         snapshot: Some(snapshot().clone()),
@@ -149,7 +148,15 @@ async fn report_variants_choose_only_the_selected_source() {
             assert_eq!(width, 1, "{sql}");
             if sql.contains("_reference49") {
                 assert!(sql.contains("_fld989"), "{sql}");
-                Ok(vec![vec![Cell::Bytes(STORED.to_vec())]])
+                let package = if sql.contains("0000000000000000000000000000ab12") {
+                    include_bytes!(
+                        "../../../../../tests/fixtures/pgwire-external-report/processor.bin"
+                    )
+                    .as_slice()
+                } else {
+                    STORED
+                };
+                Ok(vec![vec![Cell::Bytes(package.to_vec())]])
             } else {
                 assert!(
                     sql.contains("_reference57") && sql.contains("_fld1170"),
@@ -160,11 +167,19 @@ async fn report_variants_choose_only_the_selected_source() {
         }),
         ..Options::default()
     });
-    let state = |access| {
-        GatewayState::from_parts(snapshot().clone(), access, DatabaseDialect::Postgres)
-            .with_inspection(report_index())
-    };
-    harness.state.replace(state(variant_access(|_| {})));
+    harness.state.replace(variant_state(variant_access(|_| {})));
+    harness
+}
+
+fn variant_state(access: AccessStore) -> GatewayState {
+    GatewayState::from_parts(snapshot().clone(), access, DatabaseDialect::Postgres)
+        .with_inspection(crate::inspection::fixture::report_index())
+}
+
+#[tokio::test]
+async fn report_variants_choose_only_the_selected_source() {
+    use crate::inspection::fixture::REPORT_PATH;
+    let harness = variant_harness();
     let mut client = connect(&harness).await;
     let stmt = client.prepare(VARIANT_SQL).await.unwrap();
     assert_eq!(stmt.params(), &[Type::TEXT; 2]);
@@ -250,13 +265,62 @@ async fn report_variants_choose_only_the_selected_source() {
     );
     assert_eq!(harness.statements().len(), before + 1);
 
-    harness.state.replace(state(variant_access(|rights| {
-        let mut restriction = fixture::sample_restriction();
-        restriction.condition =
-            "ГДЕ Ссылка = ЗНАЧЕНИЕ(Справочник.ВариантыОтчетов.ПустаяСсылка)".into();
-        restriction.fields.clear();
-        rights.objects[1].rights[0].restrictions.push(restriction);
-    })));
+    use open_sdbl_pgwire_client::{GatewayReport, InspectionError};
+    let report = GatewayReport::resolve(&client, EXTERNAL_VARIANT)
+        .await
+        .unwrap();
+    assert_eq!(report.root(), ROOT);
+    assert!(report.source(ROOT).await.unwrap().contains("Возврат 1;"));
+    assert!(
+        report
+            .source("Формы.ProbeForm.Модуль.bsl")
+            .await
+            .unwrap()
+            .contains("ProbeForm")
+    );
+    assert_eq!(
+        report
+            .source("Отчет.Чужой.МодульОбъекта.bsl")
+            .await
+            .unwrap_err(),
+        InspectionError::NotFound
+    );
+    assert!(matches!(
+        report.datasets(None).await,
+        Err(InspectionError::SelectTemplate)
+    ));
+    let (path, queries) = report.datasets(Some("Макеты.Schema")).await.unwrap();
+    assert_eq!(path, SCHEMA);
+    assert_eq!(queries[0].query, "ВЫБРАТЬ 1 КАК Значение");
+    let built_in = GatewayReport::resolve(&client, CONFIG_VARIANT)
+        .await
+        .unwrap();
+    assert_eq!(built_in.root(), REPORT_PATH);
+    assert_eq!(
+        built_in.main_schema(),
+        Some(crate::inspection::fixture::REPORT_SCHEMA)
+    );
+    let (path, queries) = built_in.datasets(None).await.unwrap();
+    assert_eq!(path, crate::inspection::fixture::REPORT_SCHEMA);
+    assert!(queries.is_empty());
+    assert!(matches!(
+        GatewayReport::resolve(&client, &missing).await,
+        Err(InspectionError::NotFound)
+    ));
+    assert!(matches!(
+        GatewayReport::resolve(&client, "Справочник.Секрет").await,
+        Err(InspectionError::InvalidTarget)
+    ));
+    let before = harness.statements().len();
+    harness
+        .state
+        .replace(variant_state(variant_access(|rights| {
+            let mut restriction = fixture::sample_restriction();
+            restriction.condition =
+                "ГДЕ Ссылка = ЗНАЧЕНИЕ(Справочник.ВариантыОтчетов.ПустаяСсылка)".into();
+            restriction.fields.clear();
+            rights.objects[1].rights[0].restrictions.push(restriction);
+        })));
     assert!(
         client
             .query(&stmt, &[&EXTERNAL_VARIANT, &"Макеты.Schema"])
@@ -264,17 +328,25 @@ async fn report_variants_choose_only_the_selected_source() {
             .unwrap()
             .is_empty()
     );
-    assert_eq!(harness.statements().len(), before + 2);
+    assert_eq!(harness.statements().len(), before + 1);
+    assert!(matches!(
+        GatewayReport::resolve(&client, EXTERNAL_VARIANT).await,
+        Err(InspectionError::NotFound)
+    ));
 
     harness
         .state
-        .replace(state(variant_access(deny_storage_field)));
+        .replace(variant_state(variant_access(deny_storage_field)));
     let error = client
         .query(&stmt, &[&EXTERNAL_VARIANT, &"Макеты.Schema"])
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some(&SqlState::INSUFFICIENT_PRIVILEGE));
     assert_eq!(harness.statements().len(), before + 3);
+    assert!(matches!(
+        GatewayReport::resolve(&client, EXTERNAL_VARIANT).await,
+        Err(InspectionError::Denied)
+    ));
 }
 
 #[tokio::test]
@@ -609,4 +681,35 @@ async fn registered_report_live_unf() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get::<_, &str>("name"), "НаборДанных1");
     assert!(rows[0].get::<_, &str>("query").starts_with("ВЫБРАТЬ"));
+}
+
+#[tokio::test]
+async fn registered_processor_discovery_bsl_and_schema() {
+    let harness = Harness::new(Options {
+        snapshot: Some(snapshot().clone()),
+        access: Some(access(|_| {})),
+        operator: operator(),
+        responder: Arc::new(|sql, width| {
+            assert_eq!(width, 1);
+            assert!(sql.contains("_reference49") && sql.contains("_fld989"));
+            Ok(vec![vec![Cell::Bytes(
+                include_bytes!(
+                    "../../../../../tests/fixtures/pgwire-external-report/processor.bin"
+                )
+                .to_vec(),
+            )]])
+        }),
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let paths = client.query(FIND, &[&LINK, &""]).await.unwrap();
+    let root = "ВнешняяОбработка.ExternalProbe";
+    assert!(paths.iter().any(|r| r.get::<_, &str>(0) == root));
+    let module = client.query_one(SHOW, &[&LINK, &root]).await.unwrap();
+    assert!(module.get::<_, &str>(0).contains("Возврат 1;"));
+    let dataset = client
+        .query_one(DCS, &[&LINK, &"Макеты.Schema"])
+        .await
+        .unwrap();
+    assert_eq!(dataset.get::<_, &str>(1), "ВЫБРАТЬ 1 КАК Значение");
 }

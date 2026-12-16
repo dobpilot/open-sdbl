@@ -143,6 +143,8 @@ pub struct GatewayConfig {
     pub allow_insecure_network: bool,
     /// Whether database error messages are sent to clients as details.
     pub verbose_errors: bool,
+    /// Allow explicit bounded comparisons of two authorized queries.
+    pub allow_compare: bool,
     /// Permit authenticated users to read all supported metadata without role checks.
     pub unrestricted_access: bool,
     /// Emit server-side authentication failure reasons.
@@ -167,6 +169,7 @@ impl GatewayConfig {
             allow_insecure_loopback: false,
             allow_insecure_network: false,
             verbose_errors: false,
+            allow_compare: false,
             unrestricted_access: false,
             debug_authentication: false,
             debug_authentication_secrets: false,
@@ -285,6 +288,7 @@ pub(crate) struct Shared<E: Engine> {
     pub(crate) allow_insecure_loopback: bool,
     pub(crate) allow_insecure_network: bool,
     pub(crate) verbose_errors: bool,
+    pub(crate) allow_compare: bool,
     pub(crate) unrestricted_access: bool,
     pub(crate) debug_authentication: bool,
     pub(crate) debug_authentication_secrets: bool,
@@ -358,6 +362,7 @@ pub async fn serve_with_transport(
         allow_insecure_loopback: config.allow_insecure_loopback,
         allow_insecure_network: config.allow_insecure_network,
         verbose_errors: config.verbose_errors,
+        allow_compare: config.allow_compare,
         unrestricted_access: config.unrestricted_access,
         debug_authentication: config.debug_authentication,
         debug_authentication_secrets: config.debug_authentication_secrets,

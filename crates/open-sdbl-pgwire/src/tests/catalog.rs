@@ -1179,7 +1179,7 @@ async fn unrestricted_access_exposes_denied_objects_and_columns() {
     harness.stop();
 }
 
-fn size_fixture() -> open_sdbl_db::relation_stats::RelationStats {
+pub(super) fn size_fixture() -> open_sdbl_db::relation_stats::RelationStats {
     use open_sdbl_db::relation_stats::*;
     RelationStats {
         main_bytes: ByteSize::new(8192),

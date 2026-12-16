@@ -142,6 +142,23 @@ impl GatewayState {
         })
         .await
         .map_err(|error| DbError::Data(format!("catalog construction failed: {error}")))?;
+        // Keep optional size failures isolated from login and relation statistics.
+        catalog.database_size = tokio::time::timeout(limits.query_timeout, async {
+            let mut session = DatabaseSession::connect_with_transport(
+                connection,
+                credentials,
+                limits,
+                mssql_transport,
+            )
+            .await
+            .ok()?;
+            let size = session.database_size().await.ok();
+            let _ = session.close().await;
+            size
+        })
+        .await
+        .ok()
+        .flatten();
         if !targets.is_empty() {
             progress.phase("relation statistics");
             if let Some(report) = optional_statistics(limits.query_timeout, async {
@@ -203,6 +220,12 @@ impl GatewayState {
 
     #[cfg(test)]
     pub(crate) fn with_stats(mut self, stats: open_sdbl_db::relation_stats::RelationStats) -> Self {
+        use open_sdbl_db::relation_stats::{ByteSize, DatabaseSize};
+        let data = ByteSize::new(8192).unwrap();
+        Arc::make_mut(&mut self.catalog).database_size = Some(match self.dialect {
+            DatabaseDialect::Postgres => DatabaseSize::Postgres(data),
+            DatabaseDialect::MsSql { .. } => DatabaseSize::MsSql { data, log: data },
+        });
         Arc::make_mut(&mut self.catalog).attach_stats(|_| Some(stats));
         self
     }

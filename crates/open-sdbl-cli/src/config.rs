@@ -51,6 +51,7 @@ pub(crate) fn config_arguments(text: &str, gateway: bool) -> Result<Vec<String>,
             | "allow_insecure_loopback"
             | "allow_insecure_network"
             | "verbose_errors"
+            | "allow_compare"
             | "disable_rls_check"
             | "debug_authentication"
             | "debug_authentication_secrets" => {
@@ -88,6 +89,7 @@ pub(crate) fn config_arguments(text: &str, gateway: bool) -> Result<Vec<String>,
                     | "allow_insecure_loopback"
                     | "allow_insecure_network"
                     | "verbose_errors"
+                    | "allow_compare"
                     | "disable_rls_check"
                     | "debug_authentication"
                     | "debug_authentication_secrets"

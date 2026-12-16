@@ -109,7 +109,7 @@ impl Scope {
                 if command == "serve" {
                     write!(
                         output,
-                        "\nListener\n  --listen ADDR:PORT   Default is 127.0.0.1:5433\n  --tls-cert PATH, --tls-key PATH   PEM chain and private key\n  --allow-insecure-loopback   Allow passwords without TLS on loopback\n  --allow-insecure-network    Allow passwords without TLS from any peer\n\nAdvanced\n  --catalog-memory-limit-mib N   Allocation budget per query; default 64\n  --session-param NAME=LIT   Bind a session parameter (repeatable)\n  --verbose-errors   Send safe database details to clients\n  --disable-rls-check   Bypass role restrictions after authentication\n  --debug-authentication   Log authentication failure reasons\n  --debug-authentication-secrets   Log supplied passwords and stored values\n"
+                        "\nListener\n  --listen ADDR:PORT   Default is 127.0.0.1:5433\n  --tls-cert PATH, --tls-key PATH   PEM chain and private key\n  --allow-insecure-loopback   Allow passwords without TLS on loopback\n  --allow-insecure-network    Allow passwords without TLS from any peer\n\nAdvanced\n  --catalog-memory-limit-mib N   Allocation budget per query; default 64\n  --session-param NAME=LIT   Bind a session parameter (repeatable)\n  --verbose-errors   Send safe database details to clients\n  --allow-compare   Permit bounded query comparisons on request\n  --disable-rls-check   Bypass role restrictions after authentication\n  --debug-authentication   Log authentication failure reasons\n  --debug-authentication-secrets   Log supplied passwords and stored values\n"
                     )?;
                 }
                 if self.provider != Some("postgres") {

@@ -331,6 +331,7 @@ pub(crate) fn finish(
         candidates: Arc::clone(&candidates),
         access: Arc::new(BTreeMap::new()),
         stats: Arc::default(),
+        database_size: None,
         measurable: None,
     };
     let mut schemas: BTreeMap<String, i64> = BTreeMap::from([

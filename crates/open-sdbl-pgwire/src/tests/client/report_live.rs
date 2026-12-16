@@ -88,6 +88,7 @@ async fn report_variants_live_unf() {
         allow_insecure_loopback: true,
         allow_insecure_network: false,
         verbose_errors: false,
+        allow_compare: false,
         unrestricted_access: false,
         debug_authentication: false,
         debug_authentication_secrets: false,

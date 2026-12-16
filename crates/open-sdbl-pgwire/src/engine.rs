@@ -1,7 +1,11 @@
 //! The database side of a connection, behind a sealed trait so the state
 //! machine can be tested against an in-memory engine.
 
-use std::future::Future;
+use open_sdbl_db::relation_stats::{DatabaseSize, RelationKey, RelationStats};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    future::Future,
+};
 
 use open_sdbl::metadata::{InfoBaseUser, ObjectId};
 use open_sdbl::password::{PasswordState, SourceProfile};
@@ -62,6 +66,12 @@ pub(crate) trait Engine: Send + Sync + 'static {
 
 /// One database session for reads and explicit statistics maintenance.
 pub(crate) trait EngineSession: Send + 'static {
+    fn current_size(&mut self) -> impl Future<Output = Option<DatabaseSize>> + Send;
+    fn measure(
+        &mut self,
+        keys: &BTreeSet<RelationKey>,
+    ) -> impl Future<Output = BTreeMap<RelationKey, RelationStats>> + Send;
+
     /// Return catalog, completed maintenance command count and sanitized warning status.
     fn plan_statistics(
         &mut self,
@@ -218,6 +228,22 @@ impl Engine for DbEngine {
 }
 
 impl EngineSession for DatabaseSession {
+    async fn current_size(&mut self) -> Option<DatabaseSize> {
+        self.database_size().await.ok()
+    }
+    async fn measure(
+        &mut self,
+        keys: &BTreeSet<RelationKey>,
+    ) -> BTreeMap<RelationKey, RelationStats> {
+        let Ok(stats) = self.relation_statistics(keys).await else {
+            return BTreeMap::new();
+        };
+        stats
+            .iter()
+            .map(|(key, value)| (key.clone(), *value))
+            .collect()
+    }
+
     async fn plan_statistics(
         &mut self,
         stages: &open_sdbl::query::analysis::QueryStages,

@@ -113,21 +113,31 @@ async fn bounded_requests_preserve_complete_batches() {
         (&targets, true, 512, 2),
         (&(0..10000).map(key).collect(), false, 10000, 20),
     ] {
-        let mut count = 0;
-        let result = read_batches(input, DatabaseDialect::Postgres, async |keys| {
-            count += 1;
-            if failure && count == 2 {
-                return Ok(None);
+        struct Reader {
+            count: usize,
+            failure: bool,
+        }
+        impl BatchReader for Reader {
+            async fn read_batch(
+                &mut self,
+                keys: &[&RelationKey],
+            ) -> Result<Option<Batch>, DbError> {
+                self.count += 1;
+                if self.failure && self.count == 2 {
+                    return Ok(None);
+                }
+                Ok(Some(
+                    keys.iter()
+                        .map(|k| (k.table.clone(), Some(RelationStats::default())))
+                        .collect(),
+                ))
             }
-            Ok(Some(
-                keys.iter()
-                    .map(|k| (k.table.clone(), Some(RelationStats::default())))
-                    .collect(),
-            ))
-        })
-        .await
-        .unwrap();
-        assert_eq!(count, calls);
+        }
+        let mut reader = Reader { count: 0, failure };
+        let result = read_batches(input, DatabaseDialect::Postgres, &mut reader)
+            .await
+            .unwrap();
+        assert_eq!(reader.count, calls);
         assert_eq!(result.iter().len(), expected);
         assert_eq!(!result.issues().is_empty(), failure);
     }

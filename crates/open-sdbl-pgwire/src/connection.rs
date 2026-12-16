@@ -1,6 +1,8 @@
 //! One client connection: startup, authentication, and the simple and
 //! extended query protocols over SDBL.
 
+mod analysis_catalog;
+mod analysis_compare;
 mod explain;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -1276,6 +1278,17 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
         };
         let budget = self.shared.limits.catalog_allocation_bytes;
         match function {
+            Function::Analysis(action) => {
+                let value = self.analysis_service(state, action, &args).await?;
+                let data = value.to_string();
+                if data.len() > budget.min(512 * 1024) {
+                    return Err(ErrorFields::error(
+                        "54000",
+                        "analysis response exceeds limit",
+                    ));
+                }
+                Ok(vec![nullable_text_row(Some(&data))])
+            }
             Function::DcsQueries => {
                 let xml = args.remove(0);
                 let mut signal = self.key.signal.clone();
@@ -1481,6 +1494,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
             Function::Find
             | Function::FindExternal
             | Function::GetObject
+            | Function::Analysis(_)
             | Function::DcsQueries => {
                 unreachable!("only scalar text calls can be nested")
             }
@@ -1668,6 +1682,13 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 }
                 complete.filtered(&visibility, &self.user_name)
             };
+            if !self
+                .access
+                .current_user()
+                .is_some_and(|user| user.administrative)
+            {
+                model.database_size = None;
+            }
             model.set_database(&self.shared.database_name);
             self.catalog = Some(model);
         }

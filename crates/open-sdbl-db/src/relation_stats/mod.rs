@@ -1,4 +1,5 @@
 //! Read-only measurements of resolved physical tables.
+mod database;
 mod format;
 mod model;
 mod mssql;
@@ -7,6 +8,7 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
+pub use database::DatabaseSize;
 pub use format::pretty_size;
 pub use model::*;
 pub use resolve::RelationResolver;
@@ -34,37 +36,47 @@ impl DatabaseSession {
         &mut self,
         targets: &BTreeSet<RelationKey>,
     ) -> Result<RelationStatistics, DbError> {
+        read_batches(targets, self.dialect(), self).await
+    }
+}
+
+// The returned future must be Send so the gateway can await it on its client task.
+trait BatchReader {
+    fn read_batch(
+        &mut self,
+        keys: &[&RelationKey],
+    ) -> impl Future<Output = Result<Option<Batch>, DbError>> + Send;
+}
+impl BatchReader for DatabaseSession {
+    async fn read_batch(&mut self, keys: &[&RelationKey]) -> Result<Option<Batch>, DbError> {
         let dialect = self.dialect();
-        read_batches(targets, dialect, async |keys| {
-            let sql = match dialect {
-                DatabaseDialect::Postgres => postgres::query(keys),
-                DatabaseDialect::MsSql { .. } => mssql::query(keys),
-            };
-            let mut rows = Batch::new();
-            let result = self
-                .query_each(&sql, 6, |row| {
-                    if let Some(name) = row[0].as_text() {
-                        rows.entry(name.to_ascii_lowercase())
-                            .and_modify(|v| *v = None)
-                            .or_insert_with(|| Some(decode(&row, dialect)));
-                    }
-                    Ok(RowFlow::Continue)
-                })
-                .await;
-            match result {
-                Ok(()) => Ok(Some(rows)),
-                Err(e) if self.is_dead() => Err(e),
-                Err(_) => Ok(None),
-            }
-        })
-        .await
+        let sql = match dialect {
+            DatabaseDialect::Postgres => postgres::query(keys),
+            DatabaseDialect::MsSql { .. } => mssql::query(keys),
+        };
+        let mut rows = Batch::new();
+        let result = self
+            .query_each(&sql, 6, |row| {
+                if let Some(name) = row[0].as_text() {
+                    rows.entry(name.to_ascii_lowercase())
+                        .and_modify(|v| *v = None)
+                        .or_insert_with(|| Some(decode(&row, dialect)));
+                }
+                Ok(RowFlow::Continue)
+            })
+            .await;
+        match result {
+            Ok(()) => Ok(Some(rows)),
+            Err(e) if self.is_dead() => Err(e),
+            Err(_) => Ok(None),
+        }
     }
 }
 
 async fn read_batches(
     targets: &BTreeSet<RelationKey>,
     dialect: DatabaseDialect,
-    mut read: impl AsyncFnMut(&[&RelationKey]) -> Result<Option<Batch>, DbError>,
+    reader: &mut impl BatchReader,
 ) -> Result<RelationStatistics, DbError> {
     let mut report = RelationStatistics::default();
     let valid = targets
@@ -72,7 +84,7 @@ async fn read_batches(
         .filter(|k| k.schema == dialect.relation_schema())
         .collect::<Vec<_>>();
     for keys in valid.chunks(BATCH_SIZE) {
-        let Some(mut rows) = read(keys).await? else {
+        let Some(mut rows) = reader.read_batch(keys).await? else {
             report.issues.push(StatisticsIssue::ReadFailed);
             return Ok(report);
         };

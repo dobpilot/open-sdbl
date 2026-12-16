@@ -53,6 +53,7 @@ pub(crate) struct Catalog {
     pub(crate) tables: BTreeMap<String, SharedTable>,
     pub(crate) user: String,
     pub(crate) database: String,
+    pub(crate) database_size: Option<open_sdbl_db::relation_stats::DatabaseSize>,
     pub(crate) schemas: Vec<String>,
     pub(crate) views: BTreeMap<i64, String>,
     pub(crate) candidates: Arc<[Candidate]>,
@@ -96,16 +97,24 @@ impl Catalog {
         self.stats = Arc::new(stats);
     }
 
-    pub(crate) fn measurements(&self, oid: i64) -> Option<&RelationStats> {
-        if self
-            .measurable
+    fn can_measure(&self, oid: i64) -> bool {
+        self.measurable
             .as_ref()
-            .is_some_and(|ids| !ids.contains(&oid))
-        {
-            return None;
-        }
-        self.stats.get(&oid)
+            .is_none_or(|ids| ids.contains(&oid))
     }
+
+    pub(crate) fn measurable_key(&self, oid: i64) -> Option<&RelationKey> {
+        self.access
+            .get(&oid)?
+            .storage
+            .as_ref()
+            .filter(|_| self.can_measure(oid))
+    }
+
+    pub(crate) fn measurements(&self, oid: i64) -> Option<&RelationStats> {
+        self.stats.get(&oid).filter(|_| self.can_measure(oid))
+    }
+
     pub(crate) fn search_path(&self) -> String {
         let mut names = vec!["\"$user\"".into(), "public".into()];
         names.extend(
