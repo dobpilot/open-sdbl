@@ -90,6 +90,97 @@ async fn metadata_and_storage_follow_visibility() {
 }
 
 #[tokio::test]
+async fn partition_window_and_switchable_key_compile_for_both_dialects() {
+    for dialect in dialects() {
+        let harness = Harness::new(Options {
+            dialect,
+            unrestricted_access: true,
+            ..Options::default()
+        });
+        let client = connect(&harness).await;
+        for enabled in [false, true] {
+            let args = json!({
+                "query":format!("ВЫБРАТЬ Д.Период КАК Дата, Д.Количество КАК Количество ИЗ {REG} КАК Д ГДЕ Д.Период МЕЖДУ &С И &До И (НЕ &ИспользоватьКлюч ИЛИ Д.Категория = &Категория)"),
+                "parameters":[
+                    {"name":"С","value":{"type":"date","year":2026,"month":4,"day":1}},
+                    {"name":"До","value":{"type":"date","year":2026,"month":4,"day":7,"hour":23,"minute":59,"second":59}},
+                    {"name":"ИспользоватьКлюч","value":{"type":"boolean","value":enabled}},
+                    {"name":"Категория","value":{"type":"string","value":"sample-not-for-output"}}
+                ],
+                "native_plan":true
+            }).to_string();
+            let plan = call(&client, "SELECT onec_explain_query($1)", &[&args]).await;
+            assert_eq!(plan["withheld"], false, "{plan}");
+            assert!(
+                plan["stages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|s| s["operation"] == "filter")
+            );
+            assert!(!plan.to_string().contains("sample-not-for-output"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn filter_selectivity_uses_visible_input_rows() {
+    use open_sdbl_plan::{ColumnFacts, TableFacts, ValueOrder};
+    for dialect in dialects() {
+        let harness = Harness::new(Options {
+            dialect,
+            ..Options::default()
+        });
+        let client = connect(&harness).await;
+        for rows in [Some(100.), Some(0.), None] {
+            harness.journal.lock().unwrap().next_catalog.insert(
+                "_accumrg1".into(),
+                TableFacts {
+                    rows,
+                    columns: [(
+                        "_fld3".into(),
+                        ColumnFacts {
+                            ordering: Some(ValueOrder::Number),
+                            distinct: Some(4.),
+                            null_fraction: Some(0.),
+                            frequent: vec![("7".into(), 0.25)],
+                            ..Default::default()
+                        },
+                    )]
+                    .into(),
+                    ..Default::default()
+                },
+            );
+            let args = json!({"query":format!("{SELECT} ГДЕ Количество = 7")}).to_string();
+            let plan = call(&client, "SELECT onec_explain_query($1)", &[&args]).await;
+            let stages = plan["stages"].as_array().unwrap();
+            let filter = stages.iter().find(|s| s["operation"] == "filter").unwrap();
+            let term = &filter["predicate_estimates"][0];
+            assert_eq!(term["fraction"], json!(0.25), "{plan}");
+            assert_eq!(term["basis"], "observed value frequency");
+            assert!(!term["condition"].as_str().unwrap().contains('7'));
+            assert_eq!(filter["estimated_input_rows"], json!(rows), "{plan}");
+            assert_eq!(
+                filter["estimated_rows"],
+                json!(rows.map(|n| n * 0.25)),
+                "{plan}"
+            );
+            assert_eq!(
+                filter["estimated_selectivity"],
+                json!(rows.filter(|n| *n > 0.).map(|_| 0.25)),
+                "{plan}"
+            );
+            assert!(
+                stages
+                    .iter()
+                    .filter(|s| s["operation"] != "filter")
+                    .all(|s| s.get("estimated_selectivity").is_none())
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn structured_plan_and_authorization() {
     for dialect in dialects() {
         let harness = Harness::new(Options {
@@ -153,6 +244,18 @@ async fn structured_plan_and_authorization() {
         )
         .await;
         assert_eq!(restricted["original"]["withheld"], true, "{restricted}");
+        let scoped = call(
+            &client,
+            &format!("EXPLAIN (FORMAT JSON) {SELECT} ГДЕ Количество = 7"),
+            &[],
+        )
+        .await;
+        assert_eq!(scoped["withheld"], true);
+        assert!(scoped["stages"].as_array().unwrap().iter().all(|s| {
+            s["estimated_input_rows"].is_null()
+                && s["estimated_selectivity"].is_null()
+                && s["predicate_estimates"].is_null()
+        }));
         assert_eq!(restricted["comparison"]["status"], "restricted_source");
         assert!(!restricted.to_string().contains("Разрешено"));
         assert_eq!(harness.journal.lock().unwrap().statistics, 0);

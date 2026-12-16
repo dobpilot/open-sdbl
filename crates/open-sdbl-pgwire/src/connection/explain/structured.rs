@@ -177,6 +177,26 @@ impl Request {
                     item["estimated_rows"] = Value::Null;
                     item["basis"] = json!("withheld");
                     item["selectivity"] = Value::Null;
+                } else if let StageOperation::Filter(_) = &stage.operation
+                    && let [input] = stage.inputs.as_slice()
+                {
+                    // This is the surviving fraction of the immediate input. Joins
+                    // and aggregates can change cardinality for other reasons.
+                    let before = analysis.estimates[*input].rows;
+                    let fraction = before.zip(estimate.rows).and_then(|(n, selected)| {
+                        (n > 0. && (0.0..=n).contains(&selected)).then(|| selected / n)
+                    });
+                    item["estimated_input_rows"] = json!(before);
+                    item["estimated_selectivity"] = json!(fraction);
+                    item["predicate_estimates"] = Value::Array(
+                        analysis.predicates[&id]
+                            .iter()
+                            .map(|term| {
+                                json!({"condition":term.condition, "fraction":term.fraction,
+                            "basis":labels::basis_label(term.basis)})
+                            })
+                            .collect(),
+                    );
                 }
                 if self.hide_storage {
                     item["index_findings"] = json!([]);

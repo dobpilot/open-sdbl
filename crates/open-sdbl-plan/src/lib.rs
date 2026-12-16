@@ -22,12 +22,24 @@ use open_sdbl::query::analysis::{
 };
 use std::collections::BTreeMap;
 
+/// Standalone estimate of one filter term, without literal or bound values.
+pub struct PredicateEstimate {
+    /// Logical field path and operation, with the operand redacted.
+    pub condition: String,
+    /// Fraction of the underlying population satisfying the term in isolation.
+    pub fraction: Option<f64>,
+    /// Statistical source or assumption for the marginal estimate.
+    pub basis: EstimateBasis,
+}
+
 /// Recommendations and cardinalities for one batch in compiler stage order.
 pub struct Analysis {
     /// Output estimate at each logical stage.
     pub estimates: Vec<StageEstimate>,
     /// Value-free explanations of filter terms and join selectivity by stage.
     pub filter_details: BTreeMap<usize, Vec<String>>,
+    /// Marginal predicate estimates. The stage estimate accounts for combinations.
+    pub predicates: BTreeMap<usize, Vec<PredicateEstimate>>,
     /// Structured index findings grouped by source stage.
     pub findings: BTreeMap<usize, Vec<IndexFinding>>,
 }
@@ -71,8 +83,22 @@ pub fn analyze(graph: &QueryStages, catalog: &Catalog) -> Analysis {
     // Estimate projected domains before comparing index prefixes.
     let mut filter_details = BTreeMap::new();
     let estimates = ctx.estimates(graph, &mut filter_details);
+    let predicates = graph
+        .stages
+        .iter()
+        .enumerate()
+        .filter_map(|(id, stage)| {
+            let StageOperation::Filter(predicate) = &stage.operation else {
+                return None;
+            };
+            let mut terms = Vec::new();
+            ctx.predicate_estimates(predicate, &mut terms);
+            Some((id, terms))
+        })
+        .collect();
     Analysis {
         estimates,
+        predicates,
         findings: ctx.findings(graph),
         filter_details,
     }

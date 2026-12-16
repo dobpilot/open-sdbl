@@ -229,6 +229,40 @@ impl Context<'_> {
         out.push(format!("  {connective} {name} ({status})"));
     }
 
+    pub(super) fn predicate_estimates(
+        &self,
+        term: &StagePredicate,
+        output: &mut Vec<crate::PredicateEstimate>,
+    ) {
+        use crate::labels::field_path;
+        use StagePredicate::*;
+        // Never use the original operand or expression label in wire evidence.
+        let condition = match term {
+            And(a, b) | Or(a, b) => {
+                self.predicate_estimates(a, output);
+                self.predicate_estimates(b, output);
+                return;
+            }
+            Compare(field, op, StageOperand::Value { .. }) => {
+                format!("{} {op} ?", field_path(field))
+            }
+            IndexRange(field, ..) => format!("{} BETWEEN ? AND ?", field_path(field)),
+            LookupEquality(field) | CompoundEquality(field, ..) => {
+                format!("{} = ?", field_path(field))
+            }
+            ReferenceFilter { path, op, .. } => format!("{path} {op} ?"),
+            _ => return,
+        };
+        let estimate = self
+            .selectivity(term)
+            .filter(|(p, _)| (0.0..=1.0).contains(p));
+        output.push(crate::PredicateEstimate {
+            condition,
+            fraction: estimate.map(|(p, _)| p),
+            basis: estimate.map_or(EstimateBasis::Unknown, |(_, basis)| basis),
+        });
+    }
+
     /// Select the evidence appropriate to a single resolved comparison.
     pub(super) fn selectivity(&self, predicate: &StagePredicate) -> Option<(f64, EstimateBasis)> {
         if let StagePredicate::CompoundEquality(field, ty, id) = predicate {

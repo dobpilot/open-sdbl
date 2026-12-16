@@ -312,6 +312,28 @@ fn filters_respect_proven_equalities_and_contradictions() {
 }
 
 #[test]
+fn joint_estimate_preserves_independent_evidence_for_each_term() {
+    let mut c = catalog();
+    let table = c.get_mut("goods").unwrap();
+    table.columns.get_mut("period").unwrap().frequent = vec![("5".into(), 0.1)];
+    table
+        .joint_distinct
+        .insert(vec!["period".into(), "warehouse".into()], 100.);
+    let plan = analyze(
+        &graph(StagePredicate::And(
+            Box::new(compare("warehouse", "=", "12")),
+            Box::new(compare("period", "=", "5")),
+        )),
+        &c,
+    );
+    let terms = &plan.predicates[&1];
+    assert_eq!(terms[0].fraction, Some(0.02));
+    assert_eq!(terms[1].fraction, Some(0.1));
+    assert_eq!(plan.estimates[1].basis, EstimateBasis::JointDistinct);
+    assert_eq!(plan.estimates[1].rows, Some(100.));
+}
+
+#[test]
 fn joint_density_obeys_less_restrictive_estimates() {
     // Twenty distinct pairs can coexist with ten warehouses and a rare warehouse value.
     let mut c = catalog();

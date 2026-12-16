@@ -14,7 +14,8 @@ pub struct Resources {
     report: String,
     #[serde(default)]
     offset: usize,
-    #[schemars(range(min = 1, max = 100))]
+    // Advertise optional inputs by omission for single-type tool importers.
+    #[schemars(range(min = 1, max = 100), extend("type" = "integer"))]
     limit: Option<usize>,
 }
 
@@ -24,11 +25,12 @@ pub struct Source {
     /// The original report link or configuration name passed to report_resources.
     report: String,
     /// A declared full or relative module, form or template path. Omit for the object module.
+    #[schemars(extend("type" = "string"))]
     path: Option<String>,
     /// Unicode character offset. Start at zero and follow next_offset.
     #[serde(default)]
     offset: usize,
-    #[schemars(range(min = 1, max = 32768))]
+    #[schemars(range(min = 1, max = 32768), extend("type" = "integer"))]
     limit: Option<usize>,
 }
 
@@ -38,6 +40,7 @@ pub struct Datasets {
     /// The original report link or configuration name passed to report_resources.
     report: String,
     /// Declared template path, e.g. Макеты.СхемаПродаж. Omit to use the main schema.
+    #[schemars(extend("type" = "string"))]
     path: Option<String>,
     /// Zero-based index in the ordered query datasets, including nested datasets.
     #[serde(default)]
@@ -45,7 +48,7 @@ pub struct Datasets {
     /// Unicode character offset within the selected query.
     #[serde(default)]
     offset: usize,
-    #[schemars(range(min = 1, max = 32768))]
+    #[schemars(range(min = 1, max = 32768), extend("type" = "integer"))]
     limit: Option<usize>,
 }
 
@@ -88,12 +91,29 @@ fn chunk(text: &str, offset: usize, limit: Option<usize>, key: &str) -> Answer {
     Ok(json!({(key):part,"offset":offset,"total_chars":total,"next_offset":next}))
 }
 
-fn parameters(query: &str) -> Option<Vec<String>> {
-    // DCS extensions can fall outside the SDBL lexer. Preserve the query even then.
+fn parameters(mut query: &str) -> Option<Vec<String>> {
     let mut names = Vec::<String>::new();
     let mut seen = std::collections::BTreeSet::new();
-    for token in open_sdbl::Lexer::new(query) {
-        let token = token.ok()?;
+    let mut depth = 0usize;
+    let mut lexer = open_sdbl::Lexer::new(query);
+    while let Some(result) = lexer.next() {
+        let token = match result {
+            Ok(token) => token,
+            Err(error) => {
+                // Only resume across DCS delimiters outside strings and comments.
+                // The core lexer stops at the first unsupported character.
+                match error.kind {
+                    open_sdbl::DiagnosticKind::UnexpectedCharacter('{') => depth += 1,
+                    open_sdbl::DiagnosticKind::UnexpectedCharacter('}') => {
+                        depth = depth.checked_sub(1)?
+                    }
+                    _ => return None,
+                }
+                query = &query[error.offset + 1..];
+                lexer = open_sdbl::Lexer::new(query);
+                continue;
+            }
+        };
         if token.kind == open_sdbl::TokenKind::Parameter {
             let name = token.lexeme.trim_start_matches('&');
             if name.len() > 256 {
@@ -107,7 +127,7 @@ fn parameters(query: &str) -> Option<Vec<String>> {
             }
         }
     }
-    Some(names)
+    (depth == 0).then_some(names)
 }
 
 impl App {
@@ -160,6 +180,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dcs_parameters_span_optional_clauses() {
+        let query = r#"ВЫБРАТЬ &До, "{ &Строка" // } &Комментарий
+            {ВЫБРАТЬ Поле.*}
+            ИЗ Источник {ЛЕВОЕ СОЕДИНЕНИЕ Таблица ПО Таблица.Код = &Код}
+            {ГДЕ Поле = &ЦФО {И Дата < &до}}
+            ОБЪЕДИНИТЬ ВСЕ ВЫБРАТЬ &После"#;
+        assert_eq!(parameters(query).unwrap(), ["До", "Код", "ЦФО", "После"]);
+        for invalid in ["{&А", "&А}", "{&А} &", "{&А} @", "{&А} \""] {
+            assert_eq!(parameters(invalid), None);
+        }
+    }
+
     #[test]
     fn chunks_and_parameters_preserve_source() {
         let text = "А😀\nЁ";
