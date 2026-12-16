@@ -578,10 +578,10 @@ The analyzer SHALL estimate direct multi-column DISTINCT using joint diversity o
 
 #### Scenario: Compare prefix matches
 - **WHEN** multiple candidates in a branch have comparable estimates
-- **THEN** order them by expected matching source rows with unknown estimates last and keep the provider choice separate
+- **THEN** present costed paths first and retain prefix row ordering among uncosted candidates with unknown estimates last
 
 ### Requirement: Compare modeled access alternatives
-The planner SHALL display a separate cost ranking using PostgreSQL page, cache, correlation and CPU evidence when available. It SHALL distinguish independent scans with hash joins from parameterized index probes with nested loops, account for repeated probes and consider sequential access. It SHALL retain row estimates without claiming a native plan choice when costs are missing.
+The planner SHALL rank paths per branch using available PostgreSQL page, cache, correlation and CPU statistics. It SHALL show prefix matches, search, coverage, preference, cost ratios where defined and reasons. It SHALL compare independent scans with hash joins, repeated parameterized probes with nested loops and sequential access. Missing costs SHALL preserve row estimates without implying a native choice.
 
 #### Scenario: Correlated date scan
 - **WHEN** a correlated period scan has lower modeled cost than multiple article probes
@@ -597,3 +597,10 @@ The planner SHALL estimate equality to a typed metadata reference using only the
 #### Scenario: Unproven range
 - **WHEN** a date interval appears only inside a disjunction
 - **THEN** do not infer a single month from that interval
+
+### Requirement: Compare preferred access with PostgreSQL
+CLI and unrestricted pgwire native explain SHALL compare uniquely matched PostgreSQL scans to a unique modeled preference per source. They SHALL distinguish access and join outcomes, avoid guessing ambiguous joins, and omit comparison where native evidence is unavailable or scoped.
+
+#### Scenario: Outer lookup above a register join
+- **WHEN** a register scan participates in the modeled inner join below a separate left lookup
+- **THEN** compare the register index and the identified inner join independently and expose no predicate values
