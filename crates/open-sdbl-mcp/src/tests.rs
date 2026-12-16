@@ -62,7 +62,11 @@ async fn post(path: &str, body: Value) -> (u16, Value) {
 
 #[tokio::test]
 async fn reject_before_tool_execution() {
-    for path in ["/mcp", "/api/database_overview"] {
+    for path in [
+        "/mcp",
+        "/api/database_overview",
+        "/api/analyze_partitioning",
+    ] {
         for token in [None, Some("incorrect")] {
             assert_eq!(
                 request(path, json!({}), token, "localhost", false).await.0,
@@ -140,16 +144,55 @@ async fn discovery_and_schema_match() {
         serde_json::from_str::<Value>(include_str!("../openapi.json")).unwrap()
     );
     assert_eq!(schema["security"], json!([{"bearerAuth":[]}]));
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool["name"] == "analyze_partitioning")
+    );
     assert_eq!(schema["paths"].as_object().unwrap().len(), tools.len());
     for tool in tools {
-        let path = format!("/api/{}", tool["name"].as_str().unwrap());
-        assert_eq!(schema["paths"][path]["post"]["operationId"], tool["name"]);
+        let name = tool["name"].as_str().unwrap();
+        let operation = &schema["paths"][format!("/api/{name}")]["post"];
+        assert_eq!(operation["operationId"], name);
+        let input = &tool["inputSchema"];
+        let http = &operation["requestBody"]["content"]["application/json"]["schema"];
+        assert_eq!(http["properties"], input["properties"], "{name}");
+        assert_eq!(http["required"], input["required"], "{name}");
+        if let Some(fields) = input["properties"].as_object() {
+            for (field, spec) in fields {
+                assert!(spec["type"].is_string(), "{name}.{field}: {spec}");
+            }
+        }
+        let (max, required) = match name {
+            "list_objects" => (100, Value::Null),
+            "describe_object" => (100, json!(["name"])),
+            "report_resources" => (100, json!(["report"])),
+            "report_source" | "report_datasets" => {
+                assert_eq!(input["properties"]["path"]["type"], "string");
+                (32768, json!(["report"]))
+            }
+            _ => continue,
+        };
+        assert_eq!(input["required"], required, "{name}");
+        let limit = &input["properties"]["limit"];
+        assert_eq!(limit["type"], "integer");
+        assert_eq!(limit["minimum"], 1);
+        assert_eq!(limit["maximum"], max);
     }
 }
 
 #[tokio::test]
 async fn unavailable_gateway_and_unsafe_input() {
+    let (status, error) = post(
+        "/api/analyze_partitioning",
+        json!({"query":"ВЫБРАТЬ &С, &До","start_parameter":"С","end_parameter":"До",
+            "start_date":"2026-04-01","end_exclusive":"2026-05-01",
+            "inclusive_end":false,"window_days":[1,2,3]}),
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(error["error"], "partition_plan_limit");
     for (tool, body) in [
         ("database_overview", json!({})),
         ("list_objects", json!({})),
@@ -217,6 +260,38 @@ async fn gateway_fixture_client() {
     let overview = call("/api/database_overview", json!({})).await;
     assert_eq!(overview["provider"], "postgres");
     assert_eq!(overview["compare_enabled"], false);
+    let partition_args = json!({
+        "query":r#"ВЫБРАТЬ Д.Период КАК Дата ИЗ
+            (ВЫБРАТЬ ДАТАВРЕМЯ(2026,4,7) КАК Период, "A" КАК Категория) КАК Д
+            ГДЕ Д.Период >= &С И Д.Период < &До
+            И (НЕ &ИспользоватьКлюч ИЛИ Д.Категория = &Категория)"#,
+        "start_parameter":"С","end_parameter":"До","inclusive_end":false,
+        "start_date":"2026-04-01","end_exclusive":"2026-05-01",
+        "window_days":[7],
+        "key_parameter":"Категория","key_enabled_parameter":"ИспользоватьКлюч",
+        "key_samples":[{"type":"string","value":"sample-not-for-output"},{"type":"string","value":"A"}]
+    });
+    let http = call("/api/analyze_partitioning", partition_args.clone()).await;
+    let native = call(
+        "/mcp",
+        json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
+        "params":{"name":"analyze_partitioning","arguments":partition_args}}),
+    )
+    .await;
+    assert_eq!(native["result"]["structuredContent"], http);
+    assert_eq!(http["plan_count"], 8, "{http}");
+    assert!(!http["baseline"]["filters"].as_array().unwrap().is_empty());
+    assert_eq!(http["strategies"][1]["kind"], "key_samples");
+    assert_eq!(http["strategies"][1]["partitions"][1]["sample_index"], 1);
+    assert!(!http.to_string().contains("sample-not-for-output"));
+    assert_eq!(http["strategies"][0]["partitions"][4]["start_day"], 28);
+    assert_eq!(
+        http["strategies"][0]["partitions"][4]["end_day_exclusive"],
+        30
+    );
+    assert_eq!(http["equivalence"], "unverified");
+    assert!(!http.to_string().contains("2026-04-01"));
+    assert!(!http.to_string().contains("ВЫБРАТЬ"));
     let list = call("/api/list_objects", json!({"search":"ВариантыОтчетов"})).await;
     let name = "Справочник.ВариантыОтчетов";
     assert_eq!(list["objects"][0], name, "{list}");
@@ -281,9 +356,21 @@ async fn gateway_fixture_client() {
         let dataset = &response["result"]["structuredContent"];
         assert_eq!(dataset["dataset_count"], 1);
         assert_eq!(dataset["query"], "ВЫБРАТЬ 1 КАК Значение");
+        let http = call(
+            "/api/report_datasets",
+            json!({"report":target,"path":"Макеты.Schema","limit":null}),
+        )
+        .await;
+        assert_eq!(&http, dataset);
     }
     let builtin = std::env::var("MCP_TEST_BUILTIN").unwrap();
     let result = call("/api/report_datasets", json!({"report":builtin})).await;
     assert_eq!(result["path"], "Отчет.ЗамерОтчета.Макеты.ВыбраннаяСхема");
     assert_eq!(result["dataset_count"], 0);
+    let explicit_nulls = call(
+        "/api/report_datasets",
+        json!({"report":builtin,"path":null,"limit":null}),
+    )
+    .await;
+    assert_eq!(result, explicit_nulls);
 }

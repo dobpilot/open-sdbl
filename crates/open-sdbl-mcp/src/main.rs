@@ -1,5 +1,6 @@
 //! SDBL report analysis over MCP and JSON HTTP.
 mod config;
+mod partitioning;
 mod sources;
 mod transport;
 

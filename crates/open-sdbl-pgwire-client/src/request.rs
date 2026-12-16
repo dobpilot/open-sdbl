@@ -12,7 +12,11 @@ pub struct Search {
     pub search: String,
     #[serde(default)]
     pub offset: usize,
-    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 100)))]
+    // Tool importers expect one type per argument. Omission selects the default.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(range(min = 1, max = 100), extend("type" = "integer"))
+    )]
     pub limit: Option<usize>,
 }
 #[derive(Deserialize, Serialize)]
@@ -22,7 +26,10 @@ pub struct Describe {
     pub name: String,
     #[serde(default)]
     pub offset: usize,
-    #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 100)))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(range(min = 1, max = 100), extend("type" = "integer"))
+    )]
     pub limit: Option<usize>,
 }
 #[derive(Deserialize, Serialize)]
@@ -62,7 +69,7 @@ pub struct Validate {
     #[serde(default)]
     pub ordered: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "schema", schemars(inline))]
@@ -71,7 +78,7 @@ pub struct Parameter {
     pub name: String,
     pub value: Input,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "schema", schemars(inline))]

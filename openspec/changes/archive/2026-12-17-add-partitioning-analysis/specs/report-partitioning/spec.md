@@ -1,0 +1,57 @@
+## Purpose
+
+Help an analyst evaluate the workload and correctness risks of alternative
+report partitions using existing authorized query plans.
+
+## ADDED Requirements
+
+### Requirement: Compare parameterized partitions
+The authenticated MCP tool and POST /api/analyze_partitioning SHALL plan one
+SDBL query for a complete period and each requested window using identical
+business parameters. They SHALL support calendar boundaries and optional
+key samples, limit the number of plans before connecting, and return no
+business rows, parameter values, generated SQL or raw plans.
+
+#### Scenario: Uneven windows
+- **WHEN** a caller requests seven-day windows for 30 days
+- **THEN** the service estimates a baseline and five consecutive windows with a final two-day window
+- **AND** inclusive ends use the last second of the day and exclusive ends the next midnight
+
+#### Scenario: Key samples
+- **WHEN** a caller supplies a key parameter, its enable switch and sample values
+- **THEN** each key is planned for the whole period with only the key filter enabled relative to baseline
+- **AND** samples are labeled as probes without claims of unique keys or complete coverage
+
+#### Scenario: Invalid request
+- **WHEN** dates, parameter bindings, day widths or the bounded plan count are invalid
+- **THEN** the service rejects the request before planning or executing any report
+
+### Requirement: Separate estimates and physical access
+Structured plans SHALL expose safe marginal estimates for supported predicates
+and retain the combined stage estimate and basis. Partition comparisons SHALL
+show per-partition cardinality, peak and total estimated output, skew, chosen
+access paths and evidence of repeated scan work. Unknown estimates SHALL stay
+unknown and restricted plans SHALL disclose no counts or storage hidden by
+the gateway.
+
+#### Scenario: Combined filters
+- **WHEN** single predicate estimates and a combined estimate exist
+- **THEN** the result distinguishes each marginal fraction from the surviving fraction for the combined filter and reports their statistical bases
+
+#### Scenario: Repeated scans
+- **WHEN** two partitions each plan a sequential scan of one visible table
+- **THEN** the result counts both scan occurrences and estimates repeated table passes when size evidence exists without claiming measured I/O
+
+#### Scenario: Limited access or evidence
+- **WHEN** visibility, unavailable statistics or absent native plans prevent a comparison
+- **THEN** the result distinguishes missing evidence from zero and makes no unsupported performance or correctness claim
+
+### Requirement: Identify risks before recommending a split
+The service SHALL flag shared date parameters, joins, grouping and other
+partition-sensitive operations. It SHALL distinguish estimates from proof of
+result equivalence and SHALL NOT automatically approve an extraction strategy.
+
+#### Scenario: Movement and delivery have different dates
+- **WHEN** one date pair bounds both movement and delivery in a join
+- **THEN** the service warns about loss of cross-window matches and recommends keeping the business interval fixed for the related event
+- **AND** no match is assumed from equal estimated totals
