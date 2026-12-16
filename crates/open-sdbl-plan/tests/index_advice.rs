@@ -354,3 +354,41 @@ fn independent_ranges_match_existing_prefixes_but_never_skip_leading_keys() {
             .any(|f| matches!(f,IndexFinding::Candidate{name,..} if name=="unbound"))
     );
 }
+
+#[test]
+fn ranked_access_keeps_uncosted_candidates_after_the_model() {
+    let mut c = catalog();
+    let t = c.get_mut("goods").unwrap();
+    t.indexes = ["warehouse", "period"]
+        .map(|key| IndexFacts {
+            name: key.into(),
+            keys: vec![key.into()],
+            usable: true,
+            ..Default::default()
+        })
+        .into();
+    t.postgres = Some(PostgresCosts {
+        pages: 100.,
+        index_pages: [("period".into(), 10.)].into(),
+        correlation: [("period".into(), 1.)].into(),
+        cache_pages: 100.,
+        random_page: 1.,
+        seq_page: 1.,
+        ..Default::default()
+    });
+    let plan = analyze(&graph(both()), &c);
+    let lines = plan.findings[&0]
+        .iter()
+        .flat_map(labels::finding_lines)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let best = lines.find("Preferred index period").unwrap();
+    let seq = lines.find("Alternative Seq Scan").unwrap();
+    let missing = lines.find("Candidate index warehouse").unwrap();
+    assert!(best < seq && seq < missing, "{lines}");
+    assert!(
+        lines.contains("cost ratio 1.79x") && lines.contains("cost unavailable"),
+        "{lines}"
+    );
+    assert_eq!(lines.matches("matching rows").count(), 2);
+}

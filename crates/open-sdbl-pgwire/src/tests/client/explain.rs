@@ -671,7 +671,12 @@ async fn compare_period_and_projected_join_keys() {
                 ..Default::default()
             },
         );
-        let rows=client.query(r#"EXPLAIN SELECT КОНЕЦПЕРИОДА(r.Период, МЕСЯЦ) AS m, r.Количество, COUNT(*) AS n FROM РегистрНакопления.ЗамерОстатков AS r
+        harness.journal.lock().unwrap().native=Some(r#"[{"Plan":{"Node Type":"Hash Join","Join Type":"Left","Plans":[
+          {"Node Type":"Hash Join","Join Type":"Inner","Plans":[
+            {"Node Type":"Index Scan","Schema":"public","Relation Name":"_accumrg1","Alias":"r","Index Name":"period_idx","Index Cond":"(r._period >= 'private')"},
+            {"Node Type":"Hash","Plans":[{"Node Type":"Subquery Scan","Alias":"d"}]}]},
+          {"Node Type":"Seq Scan","Relation Name":"lookup"}]}}]"#.into());
+        let rows=client.query(r#"EXPLAIN (DB_PLAN) SELECT КОНЕЦПЕРИОДА(r.Период, МЕСЯЦ) AS m, r.Количество, COUNT(*) AS n FROM РегистрНакопления.ЗамерОстатков AS r
         INNER JOIN (SELECT DISTINCT t.Количество AS keyname, t.Период AS coef FROM РегистрНакопления.ЗамерОстатков AS t WHERE t.Активность) AS d ON d.keyname=r.Количество
         WHERE r.Период BETWEEN "20260101" AND "20260131"
         GROUP BY КОНЕЦПЕРИОДА(r.Период, МЕСЯЦ), r.Количество HAVING COUNT(*) > 0"#,&[]).await.unwrap();
@@ -688,25 +693,41 @@ async fn compare_period_and_projected_join_keys() {
             "selectivity 30.000000%".into(),
             "Join pair selectivity 1.00000000%".into(),
             if joint == 1. {
-                "Modeled access #1 Parameterized Index Scan amount_idx".into()
+                "Modeled access #1 Preferred index amount_idx | Parameterized Index Scan".into()
             } else {
-                "Modeled access #1 Independent Index Scan period_idx + Hash Join".into()
+                "Modeled access #1 Preferred index period_idx | Independent Index Scan + Hash Join"
+                    .into()
             },
             "correlation unknown, assuming 0".into(),
             "Seq Scan + Hash Join".into(),
-            format!("Parameterized Index Scan amount_idx + Nested Loop | scans ~{joint}"),
+            "index amount_idx | Parameterized Index Scan + Nested Loop".into(),
+            format!("scans ~{joint} | correlation unknown"),
             format!("~{} rows (month bounds", joint.min(100.)),
             "HAVING selectivity 100.0000%".into(),
         ] {
             assert!(output.contains(&expected), "{expected}\n{output}");
         }
+        let verdict = if joint == 1. { "DIFFERENT" } else { "MATCH" };
+        assert!(
+            output.contains(&format!("Optimizer comparison #1 | Access path {verdict}"))
+                && output.contains(&format!("Join strategy {verdict}")),
+            "{output}"
+        );
+        assert!(
+            output.contains("cost ratio")
+                && output.contains("reason:")
+                && !output.contains("Candidate index"),
+            "{output}"
+        );
         if joint == 50. {
             assert!(
-                output.find("Candidate index amount_idx").unwrap()
-                    < output.find("Candidate index period_idx").unwrap(),
-                "{output}"
+                output.find("Preferred index period_idx").unwrap()
+                    < output.find("Alternative index amount_idx").unwrap()
             );
+            assert!(output.contains("more index probes"));
         }
-        assert!(!output.contains("202601"));
+        assert_eq!(output.matches("Modeled access #").count(), 3);
+        assert_eq!(output.matches("matching rows").count(), 2);
+        assert!(!output.contains("202601") && !output.contains("private"));
     }
 }

@@ -185,41 +185,64 @@ pub fn basis_label(basis: EstimateBasis) -> &'static str {
     }
 }
 
-/// Render one structured index finding in the console's explain vocabulary.
-pub fn finding_line(finding: &IndexFinding) -> String {
-    // Keep user-facing labels at the terminal boundary.
-    match finding {
-        IndexFinding::Access {
-            rank,
-            index,
-            parameterized,
-            joined,
-            scans,
-            heap_pages,
-            correlation,
-            cost,
-        } => {
-            let access = match index {
-                None => "Seq Scan".into(),
-                Some(name) if *parameterized => format!("Parameterized Index Scan {name}"),
-                Some(name) => format!("Independent Index Scan {name}"),
-            };
-            let join = if *parameterized {
-                " + Nested Loop"
-            } else if *joined {
-                " + Hash Join"
+fn access_summary(index: Option<&str>, model: &crate::AccessCost) -> Vec<String> {
+    let role = if model.rank == 1 {
+        "Preferred"
+    } else {
+        "Alternative"
+    };
+    let access = match index {
+        None => "Seq Scan".to_string(),
+        Some(name) => format!(
+            "index {name} | {}",
+            if model.parameterized {
+                "Parameterized Index Scan"
             } else {
-                ""
-            };
-            let locality = match (index, correlation) {
-                (None, _) => String::new(),
-                (_, Some(c)) => format!(" | correlation {:.3}", f64::from(*c) / 1000.),
-                _ => " | correlation unknown, assuming 0".into(),
-            };
-            format!(
-                "Modeled access #{rank} {access}{join} | scans ~{scans}{locality} | heap page fetches ~{heap_pages} | relative cost ~{cost}"
-            )
+                "Independent Index Scan"
+            }
+        ),
+    };
+    let join = model
+        .join()
+        .map_or_else(String::new, |join| format!(" + {join}"));
+    let locality = match (index, model.correlation) {
+        (None, _) => String::new(),
+        (_, Some(c)) => format!(" | correlation {:.3}", f64::from(c) / 1000.),
+        _ => " | correlation unknown, assuming 0".into(),
+    };
+    let mut lines = vec![
+        format!("Modeled access #{} {role} {access}{join}", model.rank),
+        format!(
+            "  scans ~{}{locality} | heap page fetches ~{}",
+            model.scans, model.heap_pages
+        ),
+    ];
+    let mut line = format!("  relative cost ~{}", model.cost);
+    if model.rank > 1 {
+        if let Some(ratio) = model.ratio {
+            line.push_str(&format!(
+                " | cost ratio {}.{:02}x",
+                ratio / 100,
+                ratio % 100
+            ));
         }
+        if !model.reasons.is_empty() {
+            line.push_str(&format!(" | reason: {}", model.reasons.join(", ")));
+        }
+    }
+    lines.push(line);
+    lines
+}
+
+/// Compact rendering for clients that require a single line.
+pub fn finding_line(finding: &IndexFinding) -> String {
+    finding_lines(finding).join(" | ")
+}
+
+/// Display a modeled access with its supporting evidence directly underneath.
+pub fn finding_lines(finding: &IndexFinding) -> Vec<String> {
+    let line = match finding {
+        IndexFinding::Sequential(cost) => return access_summary(None, cost),
         IndexFinding::MultiField(fields) => format!("Multi-field filter: {}", fields.join(", ")),
         IndexFinding::AmbiguousStorage => {
             "Index recommendation unavailable: ambiguous storage mapping".into()
@@ -239,6 +262,7 @@ pub fn finding_line(finding: &IndexFinding) -> String {
                 .join(", ")
         ),
         IndexFinding::Candidate {
+            model,
             estimated_rows,
             name,
             prefix,
@@ -275,10 +299,19 @@ pub fn finding_line(finding: &IndexFinding) -> String {
                 }
                 CandidateCoverage::Unknown => "coverage unknown".to_owned(),
             };
+            let count = estimated_rows.map_or_else(|| "unknown".into(), |n| format!("~{n}"));
+            let keys = prefix.join(", ");
+            if let Some(model) = model {
+                let mut lines = access_summary(Some(name), model);
+                lines.insert(
+                    1,
+                    format!("  prefix ({keys}) | search: {search} | matching rows {count}"),
+                );
+                lines.push(format!("  {coverage}"));
+                return lines;
+            }
             format!(
-                "Candidate index {name} ({}) | search: {search} | {coverage} | matching rows {}",
-                prefix.join(", "),
-                estimated_rows.map_or_else(|| "unknown".into(), |n| format!("~{n}"))
+                "Candidate index {name} ({keys}) | search: {search} | {coverage} | matching rows {count} | cost unavailable"
             )
         }
         IndexFinding::Suggested {
@@ -298,7 +331,8 @@ pub fn finding_line(finding: &IndexFinding) -> String {
             };
             format!("Suggested key on {source} [{table}]: ({fields}) — {reason}")
         }
-    }
+    };
+    vec![line]
 }
 
 /// Render native evidence and its coverage in the current catalog.

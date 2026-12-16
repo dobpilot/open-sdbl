@@ -132,18 +132,66 @@ pub(super) fn rank(table: &TableFacts, lines: &mut Vec<IndexFinding>, join: Opti
         return;
     }
     paths.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (best, _, _, best_scans, best_pages, best_corr) = paths[0];
+    let start = lines
+        .iter()
+        .position(|line| matches!(line, IndexFinding::Candidate { .. }))
+        .expect("at least one costed index");
+    let mut candidates = std::collections::BTreeMap::new();
     for (i, (cost, index, parameterized, scans, heap_pages, correlation)) in
         paths.into_iter().enumerate()
     {
-        lines.push(IndexFinding::Access {
+        let mut reasons = Vec::new();
+        if cost > best {
+            if parameterized && scans > best_scans {
+                reasons.push("more index probes");
+            }
+            if let Some((c, b)) = correlation.zip(best_corr)
+                && c.abs() < b.abs()
+            {
+                reasons.push("lower absolute correlation");
+            }
+            if heap_pages > best_pages {
+                reasons.push("more heap page fetches");
+            }
+            if index.is_none() {
+                reasons.push("full table scan");
+            }
+            if reasons.is_empty() {
+                reasons.push("higher combined I/O and CPU cost");
+            }
+        }
+        let model = crate::AccessCost {
             rank: i + 1,
             correlation: correlation.map(|n| (1000. * n).round() as i16),
-            index,
             parameterized,
             joined: join.is_some(),
             scans: scans as u64,
             heap_pages: heap_pages.round() as u64,
             cost: cost.round() as u64,
-        });
+            ratio: (best > 0.).then(|| (100. * cost / best).round() as u64),
+            reasons,
+        };
+        if let Some(name) = index {
+            candidates.insert(name, model);
+        } else {
+            lines.insert(start, IndexFinding::Sequential(model));
+        }
     }
+    let mut end = start;
+    for line in &mut lines[start..] {
+        match line {
+            IndexFinding::Candidate { name, model, .. } => *model = candidates.remove(name),
+            IndexFinding::Sequential(_) => {}
+            _ => break,
+        }
+        end += 1;
+    }
+    lines[start..end].sort_by_key(|line| match line {
+        IndexFinding::Candidate {
+            model: Some(cost), ..
+        }
+        | IndexFinding::Sequential(cost) => cost.rank,
+        _ => usize::MAX,
+    });
 }

@@ -343,3 +343,33 @@ fn postgres_plan_details_are_optional_and_branch_local() {
     assert!(child.contains("Total Cost: 13.75") && child.contains("Workers Planned: 0"));
     assert!(!child.contains("Strategy") && !child.contains("Width"));
 }
+
+#[test]
+fn comparison_requires_unique_scan_and_separates_join_evidence() {
+    let g = graph(both());
+    let mut a = analyze(&g, &catalog());
+    let preferred = IndexFinding::Sequential(AccessCost {
+        rank: 1,
+        cost: 10,
+        ratio: Some(100),
+        parameterized: false,
+        joined: true,
+        scans: 1,
+        correlation: None,
+        heap_pages: 5,
+        reasons: vec![],
+    });
+    a.findings.insert(0, vec![preferred.clone()]);
+    let scan = r#"{"Node Type":"Seq Scan","Relation Name":"goods","Alias":"G"}"#;
+    let compare = |plan: &str, analysis: &Analysis| {
+        let ops = postgres(&format!(r#"[{{"Plan":{plan}}}]"#)).unwrap();
+        postgres_comparisons(&g, analysis, &ops, &refine(&g, 2, &ops, false))
+    };
+    let single = compare(scan, &a);
+    assert!(single[&0].contains("Access path MATCH"));
+    assert!(single[&0].contains("Join strategy unknown"));
+    let repeated = format!(r#"{{"Node Type":"Append","Plans":[{scan},{scan}]}}"#);
+    assert!(compare(&repeated, &a).is_empty());
+    a.findings.get_mut(&0).unwrap().push(preferred);
+    assert!(compare(scan, &a).is_empty());
+}

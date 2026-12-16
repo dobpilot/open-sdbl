@@ -109,9 +109,9 @@ struct PlanNames<'a> {
 }
 
 impl<'a> PlanNames<'a> {
-    fn new(graph: &'a QueryStages, root: usize, ops: &'a [physical::Operator]) -> Self {
+    fn new(graph: &'a QueryStages, matched: BTreeMap<usize, physical::Refinement<'a>>) -> Self {
         let mut names = Self::default();
-        for (stage, evidence) in physical::refine(graph, root, ops, false) {
+        for (stage, evidence) in matched {
             let StageOperation::Source(source) = &graph.stages[stage].operation else {
                 continue;
             };
@@ -168,7 +168,7 @@ impl Lines {
         &mut self,
         request: &Request,
         catalog: &open_sdbl_plan::Catalog,
-    ) -> Result<(), ErrorFields> {
+    ) -> Result<open_sdbl_plan::Analysis, ErrorFields> {
         let graph = &request.graph;
         let analysis = analyze(graph, catalog);
         for (name, id) in graph.roots.iter().chain(&graph.nested) {
@@ -211,15 +211,15 @@ impl Lines {
             if !request.scoped
                 && let Some(findings) = analysis.findings.get(&id)
             {
-                for finding in findings {
-                    self.push(&labels::finding_line(finding))?;
+                for line in findings.iter().flat_map(labels::finding_lines) {
+                    self.push(&line)?;
                 }
             }
         }
         if graph.stages.is_empty() {
             self.push("No database read")?;
         }
-        Ok(())
+        Ok(analysis)
     }
 
     /// Keep the main and nested reads in the same order as native plans.
@@ -312,7 +312,7 @@ async fn acquire(
         .plan_statistics(&request.graph, request.mode.collect)
         .await;
     let mut lines = Lines::default();
-    lines.logical(request, &catalog)?;
+    let analysis = lines.logical(request, &catalog)?;
     if request.mode.collect {
         lines.push(&format!(
             "Statistics maintenance: {} commands completed",
@@ -347,10 +347,22 @@ async fn acquire(
                     } else {
                         graph.nested.get(i - 1)
                     };
-                    let names = root
-                        .filter(|_| dialect == DatabaseDialect::Postgres)
-                        .map(|(_, root)| PlanNames::new(graph, *root, &ops))
-                        .unwrap_or_default();
+                    let names = if let Some((_, root)) =
+                        root.filter(|_| dialect == DatabaseDialect::Postgres)
+                    {
+                        let matched = physical::refine(graph, *root, &ops, false);
+                        if !request.scoped {
+                            for line in
+                                physical::postgres_comparisons(graph, &analysis, &ops, &matched)
+                                    .values()
+                            {
+                                lines.push(line)?;
+                            }
+                        }
+                        PlanNames::new(graph, matched)
+                    } else {
+                        PlanNames::default()
+                    };
                     lines.operators(&ops, &catalog, &names, state.snapshot())?;
                 }
                 _ => lines.push("Database plan unavailable")?,

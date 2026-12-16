@@ -53,32 +53,50 @@ pub enum SearchRole {
     Range,
 }
 
+/// Cost evidence for one access within a single conjunctive branch.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct AccessCost {
+    /// Position among comparable paths.
+    pub rank: usize,
+    /// Relative total in planner units.
+    pub cost: u64,
+    /// Cost divided by the best positive cost, in hundredths.
+    pub ratio: Option<u64>,
+    /// Parameterized index probes instead of independent access.
+    pub parameterized: bool,
+    /// Whether join work is modeled.
+    pub joined: bool,
+    /// Expected scan count.
+    pub scans: u64,
+    /// Leading-key correlation in thousandths.
+    pub correlation: Option<i16>,
+    /// Estimated heap fetches including revisits.
+    pub heap_pages: u64,
+    /// Reasons relative to the preferred alternative.
+    pub reasons: Vec<&'static str>,
+}
+
+impl AccessCost {
+    pub(crate) fn join(&self) -> Option<&'static str> {
+        self.joined.then_some(if self.parameterized {
+            "Nested Loop"
+        } else {
+            "Hash Join"
+        })
+    }
+}
+
 /// An index finding for one source occurrence.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum IndexFinding {
-    /// Comparative cost for one modeled access path in this conjunction.
-    Access {
-        /// Position among modeled alternatives.
-        rank: usize,
-        /// None for sequential access.
-        index: Option<String>,
-        /// Parameterized nested loop if true, independent access otherwise.
-        parameterized: bool,
-        /// Whether a join is included.
-        joined: bool,
-        /// Estimated access repetitions.
-        scans: u64,
-        /// Leading-column correlation in thousandths, absent for sequential or unknown.
-        correlation: Option<i16>,
-        /// Estimated heap page fetches including revisits.
-        heap_pages: u64,
-        /// Relative modeled cost, rounded to the closest unit.
-        cost: u64,
-    },
+    /// Full relation scan in the same ranking as the index candidates.
+    Sequential(AccessCost),
     /// Distinct logical fields participating in a single conjunctive branch.
     MultiField(Vec<String>),
     /// An existing index has a usable leading prefix.
     Candidate {
+        /// Comparative evidence when physical inputs suffice.
+        model: Option<AccessCost>,
         /// Estimated participating source rows for this prefix.
         estimated_rows: Option<u64>,
         /// Catalog index name.
@@ -460,6 +478,7 @@ fn source_findings(
             CandidateCoverage::MissingColumns
         };
         result.push(IndexFinding::Candidate {
+            model: None,
             estimated_rows: table
                 .rows
                 .and_then(|rows| matched.iter().try_fold(rows, |n, k| Some(n * k.fraction?)))

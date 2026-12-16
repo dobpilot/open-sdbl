@@ -14,7 +14,7 @@ pub mod labels;
 pub mod physical;
 mod selectivity;
 
-pub use advice::{CandidateCoverage, IndexFinding, KeyColumn, KeyKind, SearchRole};
+pub use advice::{AccessCost, CandidateCoverage, IndexFinding, KeyColumn, KeyKind, SearchRole};
 pub use catalog::{Catalog, ColumnFacts, IndexFacts, PostgresCosts, TableFacts, ValueOrder};
 pub use estimate::{EstimateBasis, StageEstimate, slice_lookup_key};
 use open_sdbl::query::analysis::{

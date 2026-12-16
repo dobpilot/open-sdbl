@@ -2,9 +2,9 @@
 use crate::error::CliError;
 use crate::output::escape_field;
 use crate::terminal::Surface;
+use labels::{access_lines, finding_lines, physical_line, rows, stage_label};
 #[cfg(test)]
-use labels::basis_label;
-use labels::{access_lines, finding_line, physical_line, rows, stage_label};
+use labels::{basis_label, finding_line};
 use open_sdbl::query::{CompiledQuery, analysis::*};
 use open_sdbl_db::{DatabaseDialect, DatabaseSession};
 use open_sdbl_plan::labels;
@@ -91,7 +91,7 @@ fn render(
                 .get(&id)
                 .into_iter()
                 .flatten()
-                .map(finding_line)
+                .flat_map(finding_lines)
                 .chain(details.get(&id).into_iter().flatten().cloned())
             {
                 writeln!(out, "{pad}   {}", palette.label(&escape_field(&note)))?;
@@ -202,9 +202,16 @@ pub(super) async fn display(
                 if let Some((_, root)) = logical_root
                     && !ops.is_empty()
                 {
-                    for (id, evidence) in
-                        physical::refine(graph, *root, ops, query.forbidden_row_column.is_none())
-                    {
+                    let unrestricted = query.forbidden_row_column.is_none();
+                    let matched = physical::refine(graph, *root, ops, unrestricted);
+                    if unrestricted && session.dialect() == DatabaseDialect::Postgres {
+                        for (id, line) in
+                            physical::postgres_comparisons(graph, &analysis, ops, &matched)
+                        {
+                            details.entry(id).or_default().push(line);
+                        }
+                    }
+                    for (id, evidence) in matched {
                         let lines = details.entry(id).or_default();
                         if evidence.output_rows.is_some() {
                             #[cfg(test)]

@@ -1,4 +1,6 @@
 //! Decode provider plans and associate their evidence with logical stages.
+mod compare;
+pub use compare::postgres_comparisons;
 mod mssql;
 mod postgres;
 mod predicate;
