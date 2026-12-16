@@ -31,6 +31,16 @@ pub enum InspectionError {
     Unsupported,
     /// The service or local result budget was exceeded.
     Limit,
+    /// The gateway could not establish or retain its provider session.
+    DatabaseUnavailable,
+    /// The configured gateway login was refused.
+    AuthenticationFailed,
+    /// The gateway reported a connection limit.
+    ConnectionPoolExhausted,
+    /// The statement exceeded its deadline.
+    QueryTimeout,
+    /// The gateway acknowledged an explicit cancellation.
+    Cancelled,
     /// The gateway did not complete the request.
     Unavailable,
 }
@@ -38,7 +48,19 @@ pub enum InspectionError {
 impl From<tokio_postgres::Error> for InspectionError {
     fn from(error: tokio_postgres::Error) -> Self {
         match error.code().map(|state| state.code()) {
-            Some("42501" | "28P01") => Self::Denied,
+            Some("08006") => Self::DatabaseUnavailable,
+            Some("28000" | "28P01") => Self::AuthenticationFailed,
+            Some("53300") => Self::ConnectionPoolExhausted,
+            // pgwire uses the same SQLSTATE for cancellation and statement timeout.
+            Some("57014")
+                if error.as_db_error().is_some_and(|db| {
+                    db.message() == "canceling statement due to user request"
+                }) =>
+            {
+                Self::Cancelled
+            }
+            Some("57014") => Self::QueryTimeout,
+            Some("42501") => Self::Denied,
             Some("42704") => Self::NotFound,
             Some("42725") => Self::Ambiguous,
             Some("22023" | "22021") => Self::InvalidTarget,

@@ -5,7 +5,7 @@ mod sources;
 mod transport;
 
 use config::Config;
-use open_sdbl_pgwire_client::{GatewayConfig, request::*};
+use open_sdbl_pgwire_client::{GatewayConfig, InspectionError, request::*};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -46,6 +46,26 @@ impl Failure {
         Self(json!({"error":code}))
     }
 }
+impl From<InspectionError> for Failure {
+    fn from(error: InspectionError) -> Self {
+        Self::new(match error {
+            InspectionError::InvalidTarget => "invalid_report_or_template",
+            InspectionError::NotFound => "report_or_resource_unavailable",
+            InspectionError::Denied => "report_access_denied",
+            InspectionError::SelectTemplate => "select_template_from_report_resources",
+            InspectionError::Ambiguous => "ambiguous_resource",
+            InspectionError::Unsupported => "unsupported_report_resource",
+            InspectionError::Limit => "report_limit_exceeded",
+            InspectionError::DatabaseUnavailable => "database_unavailable",
+            InspectionError::AuthenticationFailed => "authentication_failed",
+            InspectionError::ConnectionPoolExhausted => "connection_pool_exhausted",
+            InspectionError::QueryTimeout => "query_timeout",
+            InspectionError::Cancelled => "cancelled",
+            _ => "gateway_unavailable",
+        })
+    }
+}
+
 type Answer = Result<Value, Failure>;
 
 const HELP: &str = "open-sdbl-mcp [--config PATH] [--check-config]

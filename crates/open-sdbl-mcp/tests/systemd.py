@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
+import json
 import secrets
 import selectors
 import subprocess
@@ -71,6 +72,21 @@ def discovery(port, token, host="localhost"):
         connection.close()
 
 
+def check_probes(port, token):
+    connection = HTTPConnection("127.0.0.1", port, timeout=7)
+    try:
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+        assert response.status == 200 and json.load(response) == {"status": "ok"}
+        connection.request("GET", "/ready", headers={"Authorization": f"Bearer {token}"})
+        response = connection.getresponse()
+        assert response.status == 503
+        assert response.getheader("Cache-Control") == "no-store"
+        assert json.load(response) == {"status": "not_ready", "error": "gateway_unavailable"}
+    finally:
+        connection.close()
+
+
 if __name__ == "__main__":
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/open-sdbl-mcp").resolve(strict=True)
     first, second = secrets.token_hex(32), secrets.token_hex(32)
@@ -79,6 +95,8 @@ if __name__ == "__main__":
         with instance(binary, folder, "sales", first, True) as sales:
             with instance(binary, folder, "finance", second, False) as finance:
                 assert sales != finance
+                check_probes(sales, first)
+                check_probes(finance, second)
                 assert discovery(sales, first, "sales.example.org") == 200
                 assert discovery(sales, first, "unused.example.org") == 403
                 assert discovery(sales, second) == 401

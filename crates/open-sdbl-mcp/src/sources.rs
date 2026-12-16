@@ -1,7 +1,6 @@
 //! Server-side report navigation. The model never gets a general-purpose
 //! connection, attribute reader or report executor.
 use crate::{Answer, App, Failure};
-use open_sdbl_pgwire_client::InspectionError;
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::json;
@@ -50,21 +49,6 @@ pub struct Datasets {
     offset: usize,
     #[schemars(range(min = 1, max = 32768), extend("type" = "integer"))]
     limit: Option<usize>,
-}
-
-impl From<InspectionError> for Failure {
-    fn from(error: InspectionError) -> Self {
-        Self::new(match error {
-            InspectionError::InvalidTarget => "invalid_report_or_template",
-            InspectionError::NotFound => "report_or_resource_unavailable",
-            InspectionError::Denied => "report_access_denied",
-            InspectionError::SelectTemplate => "select_template_from_report_resources",
-            InspectionError::Ambiguous => "ambiguous_resource",
-            InspectionError::Unsupported => "unsupported_report_resource",
-            InspectionError::Limit => "report_limit_exceeded",
-            _ => "gateway_unavailable",
-        })
-    }
 }
 
 fn page(

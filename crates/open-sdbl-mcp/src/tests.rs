@@ -6,6 +6,8 @@ use axum::{
 };
 use tower::ServiceExt;
 
+mod availability;
+
 const TOKEN: &str = "test-credential-only-for-local-requests";
 pub(crate) fn fixture() -> App {
     App {
@@ -35,6 +37,16 @@ async fn request(
     host: &str,
     origin: bool,
 ) -> (u16, Value) {
+    request_on(service(), path, body, token, host, origin).await
+}
+async fn request_on(
+    router: Router,
+    path: &str,
+    body: Value,
+    token: Option<&str>,
+    host: &str,
+    origin: bool,
+) -> (u16, Value) {
     let mut req = Request::builder()
         .method(if body.is_null() { "GET" } else { "POST" })
         .uri(path)
@@ -48,7 +60,7 @@ async fn request(
     if origin {
         req = req.header("Origin", "https://example.com");
     }
-    let resp = service()
+    let resp = router
         .oneshot(req.body(Body::from(body.to_string())).unwrap())
         .await
         .unwrap();
@@ -155,6 +167,21 @@ async fn discovery_and_schema_match() {
         let name = tool["name"].as_str().unwrap();
         let operation = &schema["paths"][format!("/api/{name}")]["post"];
         assert_eq!(operation["operationId"], name);
+        for (status, kind) in [
+            ("429", "Busy"),
+            ("503", "DependencyUnavailable"),
+            ("504", "Timeout"),
+        ] {
+            let path = operation["responses"][status]["$ref"].as_str().unwrap();
+            assert_eq!(path, format!("#/components/responses/{kind}"));
+            let response = schema.pointer(path.strip_prefix('#').unwrap()).unwrap();
+            let codes =
+                &response["content"]["application/json"]["schema"]["properties"]["error"]["enum"];
+            for code in codes.as_array().unwrap() {
+                let error = Failure::new(code.as_str().unwrap());
+                assert_eq!(error.status().as_str(), status);
+            }
+        }
         let input = &tool["inputSchema"];
         let http = &operation["requestBody"]["content"]["application/json"]["schema"];
         assert_eq!(http["properties"], input["properties"], "{name}");
@@ -205,7 +232,7 @@ async fn unavailable_gateway_and_unsafe_input() {
         ),
     ] {
         let (status, response) = post(&format!("/api/{tool}"), body).await;
-        assert_eq!(status, 422);
+        assert_eq!(status, 503);
         assert_eq!(response, json!({"error":"gateway_unavailable"}));
     }
     assert_eq!(
@@ -221,7 +248,7 @@ async fn report_tools_never_fall_back_to_the_database_login() {
     let args = json!({"report":"Отчет.ЗамерОтчета"});
     for tool in ["report_resources", "report_source", "report_datasets"] {
         let (status, response) = post(&format!("/api/{tool}"), args.clone()).await;
-        assert_eq!(status, 422);
+        assert_eq!(status, 503);
         assert_eq!(response["error"], "gateway_unavailable");
     }
     let (status, _) = post(
@@ -237,6 +264,7 @@ async fn report_tools_never_fall_back_to_the_database_login() {
 async fn gateway_fixture_client() {
     let mut app = fixture();
     app.gateway = config::Settings::default().gateway("unf".into()).unwrap();
+    availability::check_recovery().await;
     let router = transport::router(Arc::new(app), vec!["localhost".to_owned()], TOKEN.into());
     let call = |path: &str, args: Value| {
         let request = Request::post(path)
@@ -257,6 +285,18 @@ async fn gateway_fixture_client() {
             value
         }
     };
+    // A missing configuration report must not look like a gateway outage.
+    let (status, error) = request_on(
+        router.clone(),
+        "/api/report_resources",
+        json!({"report":"Отчет.Продажи"}),
+        Some(TOKEN),
+        "localhost",
+        false,
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(error, json!({"error":"report_or_resource_unavailable"}));
     let overview = call("/api/database_overview", json!({})).await;
     assert_eq!(overview["provider"], "postgres");
     assert_eq!(overview["compare_enabled"], false);

@@ -1,5 +1,73 @@
 {
   "components": {
+    "responses": {
+      "Busy": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "enum": [
+                    "busy"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "description": "MCP is busy. Stop dependent calls."
+      },
+      "DependencyUnavailable": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "enum": [
+                    "database_unavailable",
+                    "gateway_unavailable",
+                    "authentication_failed",
+                    "connection_pool_exhausted"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "description": "Stop dependent calls and report the error code to the operator."
+      },
+      "Timeout": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "enum": [
+                    "query_timeout"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "description": "The operation timed out. Do not retry automatically."
+      }
+    },
     "securitySchemes": {
       "bearerAuth": {
         "scheme": "bearer",
@@ -869,10 +937,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "analyze_partitioning"
@@ -955,10 +1026,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "database_overview"
@@ -1052,10 +1126,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "describe_object"
@@ -1439,10 +1516,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "explain_query"
@@ -1519,10 +1599,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "list_objects"
@@ -1643,10 +1726,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "relation_statistics"
@@ -1771,10 +1857,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "report_datasets"
@@ -1869,10 +1958,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "report_resources"
@@ -1966,10 +2058,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "report_source"
@@ -2531,10 +2626,13 @@
             "description": "Analysis failed"
           },
           "429": {
-            "description": "Busy"
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/DependencyUnavailable"
           },
           "504": {
-            "description": "Timeout"
+            "$ref": "#/components/responses/Timeout"
           }
         },
         "summary": "validate_optimization"
