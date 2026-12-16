@@ -1,6 +1,6 @@
 [package]
 name = "open-sdbl-pgwire"
-version = "0.11.4"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.85"
 description = "PostgreSQL wire-protocol gateway that accepts SDBL for open-sdbl"
@@ -16,10 +16,10 @@ fuzzing = []
 
 [dependencies]
 serde = "1"
-open-sdbl-pgwire-client = { path = "../open-sdbl-pgwire-client", version = "0.11.4", default-features = false }
-open-sdbl = { path = "../..", version = "0.11.4" }
-open-sdbl-db = { path = "../open-sdbl-db", version = "0.11.4" }
-open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.11.4" }
+open-sdbl-pgwire-client = { path = "../open-sdbl-pgwire-client", version = "0.12.0", default-features = false }
+open-sdbl = { path = "../..", version = "0.12.0" }
+open-sdbl-db = { path = "../open-sdbl-db", version = "0.12.0" }
+open-sdbl-plan = { path = "../open-sdbl-plan", version = "0.12.0" }
 percent-encoding = "2.3"
 ring = "0.17.14"
 roxmltree = "0.20.0"
@@ -32,6 +32,6 @@ zeroize = "1.9.0"
 
 [dev-dependencies]
 futures-util = "0.3.34"
-open-sdbl-pgwire-client = { path = "../open-sdbl-pgwire-client", version = "0.11.4", features = ["client"] }
+open-sdbl-pgwire-client = { path = "../open-sdbl-pgwire-client", version = "0.12.0", features = ["client"] }
 tokio-postgres = { version = "0.7.18", features = ["with-serde_json-1"] }
 tokio-postgres-rustls = { version = "0.14.0", default-features = false, features = ["ring"] }

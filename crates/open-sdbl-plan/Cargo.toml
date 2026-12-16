@@ -1,6 +1,6 @@
 [package]
 name = "open-sdbl-plan"
-version = "0.11.4"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Logical SDBL query plans, cardinality estimates and index analysis"
@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/dobpilot/open-sdbl"
 
 [dependencies]
-open-sdbl = { path = "../..", version = "0.11.4" }
+open-sdbl = { path = "../..", version = "0.12.0" }
 serde_json = { version = "1", features = ["unbounded_depth"] }
 roxmltree = "0.20"
 
