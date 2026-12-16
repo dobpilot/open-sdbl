@@ -449,3 +449,97 @@ async fn statistics_respect_explicit_transactions() {
         std::io::ErrorKind::WouldBlock
     );
 }
+
+#[tokio::test]
+async fn relation_statistics_obey_tds_deadline_and_cancellation() {
+    use crate::{DatabaseSession, relation_stats::RelationResolver};
+    let snapshot = crate::test_support::mssql_snapshot();
+    let owner = snapshot
+        .object_id_by_physical_table("_reference53")
+        .unwrap();
+    enum Outcome {
+        Timeout,
+        Cancel,
+        Denied,
+    }
+    for outcome in [Outcome::Timeout, Outcome::Cancel, Outcome::Denied] {
+        let (mut driver, mut peer) = scripted_session().await;
+        driver.limits.query_timeout = Duration::from_millis(500);
+        let mut session = DatabaseSession::MsSql(Box::new(driver));
+        let key = RelationResolver::new(&snapshot, session.dialect())
+            .resolve(owner, None)
+            .unwrap();
+        let targets = [key].into_iter().collect();
+        let mut read = Box::pin(session.relation_statistics(&targets));
+        let receive = async {
+            use tokio::io::AsyncReadExt;
+            assert_eq!(
+                tds_batch_sql(&read_tds_packet(&mut peer).await),
+                "BEGIN TRANSACTION"
+            );
+            send_tds_packet(&mut peer, TDS_DONE).await;
+            let mut batch = Vec::new();
+            loop {
+                let mut header = [0; 8];
+                peer.read_exact(&mut header).await.unwrap();
+                let len = usize::from(u16::from_be_bytes([header[2], header[3]]));
+                let start = batch.len();
+                batch.resize(start + len - 8, 0);
+                peer.read_exact(&mut batch[start..]).await.unwrap();
+                if header[1] & 1 != 0 {
+                    break;
+                }
+            }
+            let sql = tds_batch_sql(&batch);
+            assert!(
+                sql.starts_with("WITH targets") && sql.contains("sys.allocation_units"),
+                "{sql}"
+            );
+            assert!(sql.contains("N'_reference53'"));
+            assert!(
+                !sql.contains(';') && !sql.contains("STATISTICS") && !sql.contains("FROM dbo.")
+            );
+        };
+        tokio::select! {
+            result = &mut read => panic!("read ended before receiving SQL: {result:?}"),
+            () = receive => {}
+        }
+        match outcome {
+            Outcome::Cancel => drop(read),
+            Outcome::Timeout => assert!(read.await.unwrap_err().is_database_timeout()),
+            Outcome::Denied => {
+                let refusal = async {
+                    // TDS ERROR 229 (permission denied), followed by DONE_ERROR.
+                    let mut body = vec![0xaa, 26, 0, 229, 0, 0, 0, 1, 14, 6, 0];
+                    body.extend("denied".encode_utf16().flat_map(u16::to_le_bytes));
+                    body.extend([0, 0, 1, 0, 0, 0]);
+                    let mut done = TDS_DONE.to_vec();
+                    done[1] = 2;
+                    body.extend(done);
+                    send_tds_packet(&mut peer, &body).await;
+                    assert!(tds_batch_sql(&read_tds_packet(&mut peer).await).contains("ROLLBACK"));
+                    send_tds_packet(&mut peer, TDS_DONE).await;
+                    assert!(
+                        tds_batch_sql(&read_tds_packet(&mut peer).await).contains("@@TRANCOUNT")
+                    );
+                    send_tds_packet(&mut peer, &tds_integer_row(0)).await;
+                };
+                let (report, ()) = timeout(Duration::from_secs(3), async {
+                    tokio::join!(read, refusal)
+                })
+                .await
+                .unwrap();
+                let report = report.unwrap();
+                assert_eq!(report.iter().len(), 0);
+                assert_eq!(
+                    report.issues(),
+                    &[crate::relation_stats::StatisticsIssue::ReadFailed]
+                );
+                assert!(!session.is_dead());
+                continue;
+            }
+        }
+        assert!(session.is_dead());
+        assert!(session.relation_statistics(&targets).await.is_err());
+    }
+}

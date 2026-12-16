@@ -733,6 +733,26 @@ fn catalog_build_10000_relations() {
     );
     let elapsed = started.elapsed();
     eprintln!("10000-relation catalog with restricted compilation: {elapsed:?}");
+    drop(catalog);
+    let start = std::time::Instant::now();
+    let mut measured = build(
+        &snapshot,
+        open_sdbl_db::DatabaseDialect::Postgres,
+        "test",
+        4,
+    );
+    let targets = measured.targets();
+    assert_eq!(targets.len(), 10000);
+    measured.attach_stats(|_| {
+        Some(RelationStats {
+            estimated_rows: Some(50),
+            ..Default::default()
+        })
+    });
+    assert_eq!(measured.stats.len(), 10000);
+    let session = measured.personalized("reader");
+    assert!(Arc::ptr_eq(&session.stats, &measured.stats));
+    eprintln!("10000-relation measured inventory: {:?}", start.elapsed());
     assert!(elapsed < std::time::Duration::from_secs(if cfg!(debug_assertions) { 120 } else { 1 }));
 }
 
@@ -918,5 +938,126 @@ fn projection_pruning_keeps_correlated_ordering_context() {
             .unwrap_err()
             .code,
         "0A000"
+    );
+}
+
+#[test]
+fn measured_sections_bind_their_own_storage() {
+    let c = build(
+        &support::tabular_section_snapshot(),
+        open_sdbl_db::DatabaseDialect::Postgres,
+        "test",
+        1,
+    );
+    let storage = |name: &str| {
+        let candidate = c.candidates.iter().find(|r| r.name == name).unwrap();
+        let a = &c.access[&candidate.oid];
+        a.storage
+            .as_ref()
+            .unwrap_or_else(|| panic!("{name} {:?}", a.request))
+            .table()
+    };
+    assert_eq!(
+        storage("бит_ДополнительныеУсловияПоДоговору"),
+        "_document53"
+    );
+    assert_eq!(
+        storage("бит_ДополнительныеУсловияПоДоговору.ГрафикНачислений"),
+        "_document53_vt54x1"
+    );
+    assert!(
+        c.candidates
+            .iter()
+            .filter(|r| r.view)
+            .all(|r| c.access[&r.oid].storage.is_none())
+    );
+}
+
+#[test]
+fn same_snapshot_different_measurement_rights() {
+    let mut c = build(
+        &support::tabular_section_snapshot(),
+        open_sdbl_db::DatabaseDialect::Postgres,
+        "test",
+        1,
+    );
+    let stats = RelationStats {
+        estimated_rows: Some(71),
+        ..Default::default()
+    };
+    c.attach_stats(|_| Some(stats));
+    let oid = c
+        .candidates
+        .iter()
+        .find(|r| r.name == "бит_ДополнительныеУсловияПоДоговору")
+        .unwrap()
+        .oid;
+    let mut v = Visibility::default();
+    v.relations.insert(oid, BTreeSet::new());
+    let restricted = c.filtered(&v, "limited");
+    v.measurable.insert(oid);
+    let allowed = c.filtered(&v, "full");
+    let estimate = |catalog: &Catalog| {
+        catalog.tables["pg_catalog.pg_class"]
+            .rows
+            .iter()
+            .find(|r| r[0] == Value::Int(oid))
+            .unwrap()[9]
+            .clone()
+    };
+    assert_eq!(estimate(&allowed), Value::Int(71));
+    assert_eq!(estimate(&restricted), Value::Int(-1));
+    assert!(Arc::ptr_eq(&restricted.stats, &allowed.stats));
+    assert_eq!(allowed.measurements(oid), Some(&stats));
+    assert_eq!(restricted.measurements(oid), None);
+    for other in c.candidates.iter().filter(|r| r.oid != oid) {
+        assert!(allowed.measurements(other.oid).is_none());
+    }
+}
+
+#[test]
+fn size_functions_use_virtual_identity() {
+    use open_sdbl_db::relation_stats::ByteSize;
+    let mut c = model();
+    c.stats = Arc::new(BTreeMap::from([(
+        16386,
+        RelationStats {
+            main_bytes: ByteSize::new(8192),
+            table_bytes: ByteSize::new(16384),
+            index_bytes: ByteSize::new(8192),
+            ..Default::default()
+        },
+    )]));
+    let query = |text| sql::evaluate(&sql::route(text).unwrap().unwrap(), &c, &[], &[]);
+    let r = query(
+        r#"SELECT pg_relation_size(oid),pg_catalog.pg_table_size(oid),
+        pg_indexes_size(oid),pg_total_relation_size('"Справочник"."Номенклатура"'::regclass),
+        pg_relation_size(oid,'main'),pg_size_pretty(pg_table_size(oid))
+        FROM pg_class WHERE pg_table_size(oid)>0 ORDER BY pg_total_relation_size(oid) DESC"#,
+    )
+    .unwrap();
+    assert_eq!(
+        r.rows,
+        vec![vec![
+            8192.into(),
+            16384.into(),
+            8192.into(),
+            24576.into(),
+            8192.into(),
+            "16 kB".into()
+        ]]
+    );
+    assert_eq!(query("SELECT pg_table_size(NULL),pg_size_pretty(NULL),pg_table_size(16398),pg_table_size(1259)").unwrap().rows[0],vec![Value::Null;4]);
+    assert_eq!(
+        query("SELECT pg_relation_size(16386,'fsm')")
+            .unwrap_err()
+            .code,
+        "0A000"
+    );
+    assert_eq!(
+        query("SELECT pg_total_relation_size(16386,1)")
+            .unwrap_err()
+            .code,
+        "42883"
     );
 }

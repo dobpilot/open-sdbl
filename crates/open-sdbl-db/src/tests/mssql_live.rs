@@ -490,3 +490,92 @@ async fn the_configuration_fingerprint_is_stable_across_reads() {
     );
     session.close().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires a stable 1C base with eligible rowstore tables and DMV read permission"]
+async fn mssql_size_reference() {
+    use crate::{
+        Cell, DatabaseConnection, DatabaseSession,
+        relation_stats::{RelationResolver, StatisticsTimestamp},
+    };
+    use open_sdbl::metadata::ObjectId;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut session = DatabaseSession::connect(
+        &DatabaseConnection::MsSql(mssql_test_connection()),
+        &mssql_test_credentials(),
+        Limits::default(),
+    )
+    .await
+    .unwrap();
+    let (snapshot, _) = session.metadata(&mut NoProgress).await.unwrap();
+    let resolver = RelationResolver::new(&snapshot, session.dialect());
+    let targets: BTreeSet<_> = snapshot
+        .objects()
+        .iter()
+        .filter_map(|object| resolver.resolve(ObjectId::from(&object.guid), None))
+        .collect();
+    assert!(!targets.is_empty(), "expected eligible live tables");
+    let report = session.relation_statistics(&targets).await.unwrap();
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+
+    // Only the independent reference query requires DMV permissions.
+    let rows = session
+        .query(
+            "SELECT t.name,
+        SUM(CASE WHEN p.index_id IN (0,1) THEN p.used_page_count ELSE 0 END)*8192,
+        SUM(CASE WHEN p.index_id>1 THEN p.used_page_count ELSE 0 END)*8192,
+        SUM(CASE WHEN p.index_id IN (0,1) THEN p.row_count ELSE 0 END),
+        (SELECT TOP (1) STATS_DATE(s.object_id,s.stats_id) FROM sys.stats s
+         WHERE s.object_id=t.object_id ORDER BY STATS_DATE(s.object_id,s.stats_id) DESC)
+        FROM sys.dm_db_partition_stats p JOIN sys.tables t ON p.object_id=t.object_id
+        WHERE t.schema_id=SCHEMA_ID(N'dbo')
+          AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id=t.object_id
+                          AND i.type NOT IN (0,1,2) AND i.is_hypothetical=0)
+        GROUP BY t.object_id,t.name",
+            5,
+        )
+        .await
+        .unwrap();
+    let reference: BTreeMap<_, _> = rows
+        .iter()
+        .map(|r| (r[0].as_text().unwrap().to_ascii_lowercase(), r))
+        .collect();
+    let mut compared = 0;
+    for (key, facts) in report.iter() {
+        let table = key.table();
+        assert_eq!(facts.main_bytes, None);
+        let Some(row) = reference.get(table) else {
+            assert_eq!(facts.total_bytes(), None, "{table}");
+            continue;
+        };
+        assert_eq!(
+            facts.table_bytes.map(|n| n.bytes()),
+            Some(row[1].render().parse().unwrap()),
+            "{table}"
+        );
+        assert_eq!(
+            facts.index_bytes.map(|n| n.bytes()),
+            Some(row[2].render().parse().unwrap()),
+            "{table}"
+        );
+        assert_eq!(
+            facts.estimated_rows,
+            Some(row[3].render().parse().unwrap()),
+            "{table}"
+        );
+        assert_eq!(
+            facts.stats_updated,
+            match row[4] {
+                Cell::Null => None,
+                Cell::DateTime(time) => Some(StatisticsTimestamp::ServerLocal(time)),
+                _ => panic!("unexpected STATS_DATE type"),
+            },
+            "{table}"
+        );
+        compared += 1;
+    }
+    assert!(compared > 0, "expected visible rowstore reference results");
+    println!("Verified {compared} rowstore tables against sys.dm_db_partition_stats");
+    session.close().await.unwrap();
+}

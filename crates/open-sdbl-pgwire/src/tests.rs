@@ -307,6 +307,7 @@ pub(crate) struct Options {
     pub(crate) database_name: &'static str,
     pub(crate) access: Option<AccessStore>,
     pub(crate) dialect: DatabaseDialect,
+    pub(crate) measurements: Option<open_sdbl_db::relation_stats::RelationStats>,
 }
 
 impl Default for Options {
@@ -334,6 +335,7 @@ impl Default for Options {
             database_name: "unf",
             access: None,
             dialect: DatabaseDialect::Postgres,
+            measurements: None,
         }
     }
 }
@@ -344,11 +346,11 @@ impl Harness {
         let access = options
             .access
             .unwrap_or_else(|| fixture::store(&snapshot, options.read));
-        let state = Arc::new(StateHandle::new(GatewayState::from_parts(
-            snapshot,
-            access,
-            options.dialect,
-        )));
+        let mut initial = GatewayState::from_parts(snapshot, access, options.dialect);
+        if let Some(stats) = options.measurements {
+            initial = initial.with_stats(stats);
+        }
+        let state = Arc::new(StateHandle::new(initial));
         let journal = Arc::new(Mutex::new(Journal::default()));
         let events = Arc::new(Recorder::default());
         let mut passwords = HashMap::new();

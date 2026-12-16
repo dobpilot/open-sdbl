@@ -1647,9 +1647,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     let Some(access) = complete.access.get(&candidate.oid) else {
                         continue;
                     };
-                    if self.decisions(&state, &access.request, true).is_err() {
+                    let Ok(decisions) = self.decisions(&state, &access.request, true) else {
                         continue;
-                    }
+                    };
                     let mut columns = BTreeSet::new();
                     for ((number, _, _), usage) in candidate.columns.iter().zip(&access.columns) {
                         if check_user_field_access(&self.access, state.snapshot(), usage).is_ok() {
@@ -1657,6 +1657,11 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                         }
                     }
                     if access.retain_empty || !columns.is_empty() {
+                        if access.storage.is_some()
+                            && matches!(decisions.as_slice(), [AccessDecision::Unrestricted(_)])
+                        {
+                            visibility.measurable.insert(candidate.oid);
+                        }
                         visibility.relations.insert(candidate.oid, columns);
                         visibility.schemas.insert(candidate.schema.clone());
                     }

@@ -367,7 +367,23 @@ async fn catalog_inside_transaction() {
 #[tokio::test]
 #[ignore = "requires local psql and a loopback listener"]
 async fn psql_catalog_introspection() {
-    let harness = Harness::new(Options::default());
+    let harness = Harness::new(Options {
+        measurements: Some(size_fixture()),
+        ..Options::default()
+    });
+    let verbose = psql_script(&harness, "\\dt+\n\\dt+ РегистрНакопления.*\n").await;
+    assert_eq!(verbose.matches("5120 MB").count(), 2, "{verbose}");
+    for read in [true, false] {
+        let other = Harness::new(Options {
+            read,
+            ..Options::default()
+        });
+        let listing = psql_script(&other, "\\dt+\n").await;
+        assert_eq!(listing.contains("ЗамерОстатков"), read);
+        assert!(!listing.contains("0 bytes"));
+        assert!(other.statements().is_empty());
+        other.stop();
+    }
     let stdout=psql_script(&harness,"\\dn\n\\dt\n\\dv\n\\d \"РегистрНакопления\".\"ЗамерОстатков\"\n\\d+ \"РегистрНакопления\".\"ЗамерОстатков\"\n\\dv РегистрНакопления.*\n\\dT\nSELECT 1 AS union_review_marker FROM pg_namespace WHERE nspname='public' UNION ALL SELECT 2 ORDER BY 1 LIMIT 1 OFFSET 1;\n").await;
     assert!(stdout.contains("ЗамерОстатков"), "{stdout}");
     assert!(stdout.contains("Категория"), "{stdout}");
@@ -779,6 +795,7 @@ fn metadata_visibility_harness(
     Harness::new(Options {
         snapshot: Some(snapshot),
         access: Some(access),
+        measurements: Some(size_fixture()),
         ..Options::default()
     })
 }
@@ -868,9 +885,24 @@ async fn relation_visibility_does_not_require_row_compilation_context() {
     let table = table.to_owned();
     let harness = metadata_visibility_harness(snapshot, false);
     let client = connect(&harness).await;
+    assert_unmeasured(&client, &table).await;
     assert_eq!(client.query_one("SELECT count(*) FROM information_schema.tables WHERE table_schema=$1 AND table_name=$2",&[&schema,&table]).await.unwrap().get::<_,i64>(0),1);
     assert!(harness.statements().is_empty());
     harness.stop();
+}
+
+async fn assert_unmeasured(client: &tokio_postgres::Client, name: &str) {
+    let row = client
+        .query_one(
+            "SELECT reltuples,pg_table_size(oid),pg_catalog.open_sdbl_stats_updated(oid)
+         FROM pg_class WHERE relname=$1",
+            &[&name],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, f64>(0), -1.0);
+    assert!(row.get::<_, Option<i64>>(1).is_none());
+    assert!(row.get::<_, Option<String>>(2).is_none());
 }
 
 #[tokio::test]
@@ -910,9 +942,11 @@ async fn independent_separator_does_not_remove_catalog_columns() {
         access: Some(access),
         operator: parameters,
         unrestricted_access: true,
+        measurements: Some(size_fixture()),
         ..Options::default()
     });
     let client = connect(&harness).await;
+    assert_unmeasured(&client, "Товары").await;
     let count: i64 = client.query_one("SELECT count(*) FROM information_schema.columns WHERE table_schema='Справочник' AND table_name='Товары'", &[]).await.unwrap().get(0);
     assert_eq!(count as usize, expected);
     harness.stop();
@@ -1143,4 +1177,210 @@ async fn unrestricted_access_exposes_denied_objects_and_columns() {
     );
     assert!(harness.statements().is_empty());
     harness.stop();
+}
+
+fn size_fixture() -> open_sdbl_db::relation_stats::RelationStats {
+    use open_sdbl_db::relation_stats::*;
+    RelationStats {
+        main_bytes: ByteSize::new(8192),
+        table_bytes: ByteSize::new(5_i64 << 30),
+        index_bytes: ByteSize::new(16384),
+        estimated_rows: Some(71),
+        stats_updated: Some(StatisticsTimestamp::Utc(
+            open_sdbl_db::DateTimeParts::from_unix_days(0, 0),
+        )),
+    }
+}
+
+#[tokio::test]
+async fn relation_sizes_across_protocols_and_refresh() {
+    use tokio_postgres::types::Type;
+    let harness = Harness::new(Options {
+        measurements: Some(size_fixture()),
+        ..Options::default()
+    });
+    let mut client = connect(&harness).await;
+    let oid: u32 = client
+        .query_one(
+            "SELECT oid FROM pg_class WHERE relname='ЗамерОстатков'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let stmt=client.prepare_typed("SELECT pg_table_size($1),pg_size_pretty(pg_table_size($1)),pg_catalog.open_sdbl_stats_updated($1)",&[Type::OID]).await.unwrap();
+    assert_eq!(
+        stmt.columns()
+            .iter()
+            .map(|c| c.type_().oid())
+            .collect::<Vec<_>>(),
+        [20, 25, 25]
+    );
+    let row = client.query_one(&stmt, &[&oid]).await.unwrap();
+    assert_eq!(row.get::<_, i64>(0), 5_i64 << 30);
+    assert_eq!(row.get::<_, String>(1), "5120 MB");
+    assert_eq!(row.get::<_, String>(2), "1970-01-01T00:00:00Z");
+    let row = client.query_one(&stmt, &[&0u32]).await.unwrap();
+    assert!(row.get::<_, Option<i64>>(0).is_none());
+    let sql = "SELECT c.relname, pg_table_size(c.oid), pg_indexes_size(c.oid), pg_total_relation_size(c.oid), c.reltuples, pg_catalog.open_sdbl_stats_updated(c.oid) FROM pg_catalog.pg_class c WHERE c.relname = 'ЗамерОстатков'";
+    for _ in 0..2 {
+        let messages = client.simple_query(sql).await.unwrap();
+        let SimpleQueryMessage::Row(row) = &messages[1] else {
+            panic!()
+        };
+        assert_eq!(row.get(1), Some("5368709120"));
+        assert_eq!(row.get(2), Some("16384"));
+        assert_eq!(row.get(3), Some("5368725504"));
+        assert_eq!(row.get(4), Some("71"));
+    }
+    let transaction = client.transaction().await.unwrap();
+    let statement=transaction.prepare("SELECT pg_table_size(oid) FROM pg_class WHERE relname='ЗамерОстатков' UNION ALL SELECT pg_table_size(oid) FROM pg_class WHERE relname='ЗамерОстатков'").await.unwrap();
+    let portal = transaction.bind(&statement, &[]).await.unwrap();
+    assert_eq!(
+        transaction.query_portal(&portal, 1).await.unwrap()[0].get::<_, i64>(0),
+        5_i64 << 30
+    );
+    let s = fixture::snapshot();
+    let access = fixture::store(&s, true);
+    let mut changed = size_fixture();
+    changed.table_bytes = Some(open_sdbl_db::relation_stats::ByteSize::new(42).unwrap());
+    harness.state.replace(
+        GatewayState::from_parts(s, access, DatabaseDialect::Postgres).with_stats(changed),
+    );
+    assert_eq!(
+        transaction
+            .query_one(sql, &[])
+            .await
+            .unwrap()
+            .get::<_, i64>(1),
+        42
+    );
+    assert_eq!(
+        transaction.query_portal(&portal, 1).await.unwrap()[0].get::<_, i64>(0),
+        5_i64 << 30
+    );
+    transaction.rollback().await.unwrap();
+    assert!(harness.statements().is_empty());
+    harness.stop();
+}
+
+#[tokio::test]
+async fn relation_sizes_hidden_even_for_guessed_oids() {
+    let s = fixture::snapshot();
+    let full = Harness::new(Options {
+        measurements: Some(size_fixture()),
+        ..Options::default()
+    });
+    let user = connect(&full).await;
+    let oid: u32 = user
+        .query_one(
+            "SELECT oid FROM pg_class WHERE relname='ЗамерОстатков'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    for denied in [true, false] {
+        let access = if denied {
+            fixture::store(&s, false)
+        } else {
+            fixture::restricted_store(&s, "ИСТИНА")
+        };
+        let h = Harness::new(Options {
+            access: Some(access),
+            measurements: Some(size_fixture()),
+            ..Options::default()
+        });
+        let client = connect(&h).await;
+        let sql = format!(
+            "SELECT pg_table_size({oid}), pg_total_relation_size({oid}), pg_indexes_size({oid}), pg_relation_size({oid}), open_sdbl_stats_updated({oid})"
+        );
+        let row = client.query_one(&sql, &[]).await.unwrap();
+        for i in 0..4 {
+            assert_eq!(row.get::<_, Option<i64>>(i), None);
+        }
+        assert!(row.get::<_, Option<String>>(4).is_none());
+        let rows = client
+            .query("SELECT reltuples FROM pg_class WHERE oid=$1", &[&oid])
+            .await
+            .unwrap();
+        if denied {
+            assert!(rows.is_empty());
+        } else {
+            assert_eq!(rows[0].get::<_, f64>(0), -1.0);
+        }
+        assert!(h.statements().is_empty());
+        h.stop();
+    }
+    full.stop();
+}
+
+#[path = "../../../../tests/support/relation_statistics.rs"]
+mod size_examples;
+
+async fn check_size_refresh(dialect: DatabaseDialect) {
+    let [before, after] = size_examples::growth(dialect);
+    let make_snapshot = match dialect {
+        DatabaseDialect::Postgres => super::support::snapshot,
+        DatabaseDialect::MsSql { .. } => super::support::mssql_snapshot,
+    };
+    let make_parts = || {
+        let snapshot: open_sdbl::metadata::MetadataSnapshot = make_snapshot();
+        let mut access = AccessStore::new(&snapshot);
+        access.set_users(
+            fixture::store(&fixture::snapshot(), true)
+                .users()
+                .unwrap()
+                .to_vec(),
+        );
+        (snapshot, access)
+    };
+    let (snapshot, access) = make_parts();
+    let owner = snapshot
+        .object_id_by_physical_table("_reference53")
+        .unwrap();
+    let name = snapshot.object_by_id(owner).unwrap().name.clone().unwrap();
+    let harness = Harness::new(Options {
+        snapshot: Some(snapshot),
+        access: Some(access),
+        dialect,
+        unrestricted_access: true,
+        measurements: Some(before.stats),
+        ..Options::default()
+    });
+    let client = connect(&harness).await;
+    let sql = "SELECT pg_size_pretty(pg_table_size(oid)),pg_size_pretty(pg_indexes_size(oid)),
+        pg_size_pretty(pg_total_relation_size(oid)),reltuples,pg_catalog.open_sdbl_stats_updated(oid)
+        FROM pg_class WHERE relname=$1";
+    for (refresh, expected) in [(false, before), (false, before), (true, after)] {
+        if refresh {
+            let (snapshot, access) = make_parts();
+            harness.state.replace(
+                GatewayState::from_parts(snapshot, access, dialect).with_stats(after.stats),
+            );
+        }
+        let row = client.query_one(sql, &[&name]).await.unwrap();
+        let actual = [
+            row.get::<_, String>(0),
+            row.get::<_, String>(1),
+            row.get::<_, String>(2),
+            row.get::<_, f64>(3).to_string(),
+            row.get::<_, String>(4),
+        ];
+        assert_eq!(actual, expected.cells);
+    }
+    assert!(harness.statements().is_empty());
+    harness.stop();
+}
+
+#[tokio::test]
+async fn console_fixture_in_both_gateway_dialects() {
+    for dialect in [
+        DatabaseDialect::Postgres,
+        DatabaseDialect::MsSql {
+            backend: Default::default(),
+        },
+    ] {
+        check_size_refresh(dialect).await;
+    }
 }

@@ -11,6 +11,7 @@ pub(crate) use model::candidates;
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) use model::finish;
 pub(crate) use model::{Candidate, CandidateAccess, build};
+use open_sdbl_db::relation_stats::{RelationKey, RelationStats};
 use sql::{Table, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
@@ -56,15 +57,55 @@ pub(crate) struct Catalog {
     pub(crate) views: BTreeMap<i64, String>,
     pub(crate) candidates: Arc<[Candidate]>,
     pub(crate) access: Arc<BTreeMap<i64, CandidateAccess>>,
+    stats: Arc<BTreeMap<i64, RelationStats>>,
+    // None only for the full, already separation-filtered inventory.
+    measurable: Option<Arc<BTreeSet<i64>>>,
 }
 
 #[derive(Default)]
 pub(crate) struct Visibility {
+    pub(crate) measurable: BTreeSet<i64>,
     pub(crate) relations: BTreeMap<i64, BTreeSet<i64>>,
     pub(crate) schemas: BTreeSet<String>,
 }
 
 impl Catalog {
+    pub(crate) fn targets(&self) -> BTreeSet<RelationKey> {
+        self.access
+            .values()
+            .filter_map(|a| a.storage.clone())
+            .collect()
+    }
+
+    /// Called once on an unpublished catalog. Only resolved candidates enter the index.
+    pub(crate) fn attach_stats(&mut self, lookup: impl Fn(&RelationKey) -> Option<RelationStats>) {
+        let stats: BTreeMap<_, _> = self
+            .access
+            .iter()
+            .filter_map(|(&oid, a)| Some((oid, lookup(a.storage.as_ref()?)?)))
+            .collect();
+        for row in &mut self.table_mut("pg_catalog.pg_class").rows {
+            if let Some(n) = value_int(&row[0])
+                .and_then(|oid| stats.get(&oid))
+                .and_then(|m| m.estimated_rows)
+                .and_then(|n| i64::try_from(n).ok())
+            {
+                row[9] = Value::Int(n);
+            }
+        }
+        self.stats = Arc::new(stats);
+    }
+
+    pub(crate) fn measurements(&self, oid: i64) -> Option<&RelationStats> {
+        if self
+            .measurable
+            .as_ref()
+            .is_some_and(|ids| !ids.contains(&oid))
+        {
+            return None;
+        }
+        self.stats.get(&oid)
+    }
     pub(crate) fn search_path(&self) -> String {
         let mut names = vec!["\"$user\"".into(), "public".into()];
         names.extend(
@@ -123,6 +164,14 @@ impl Catalog {
 
     pub(crate) fn filtered(&self, visibility: &Visibility, user: &str) -> Self {
         let mut catalog = self.personalized(user);
+        catalog.measurable = Some(Arc::new(
+            visibility
+                .measurable
+                .iter()
+                .filter(|oid| visibility.relations.contains_key(oid))
+                .copied()
+                .collect(),
+        ));
         let mut relation_ids = BTreeMap::<String, BTreeMap<String, i64>>::new();
         let mut full_ids = BTreeSet::new();
         for candidate in self.candidates.iter() {
@@ -156,6 +205,9 @@ impl Catalog {
                 && let Some(columns) = visibility.relations.get(&oid)
             {
                 row[22] = (columns.len() as i64).into();
+                if !visibility.measurable.contains(&oid) {
+                    row[9] = Value::Int(-1);
+                }
             }
         }
         catalog.filter_rows("pg_catalog.pg_class", |row| {

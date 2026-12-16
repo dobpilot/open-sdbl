@@ -3,9 +3,12 @@
 
 use std::io::Write;
 
-use open_sdbl::metadata::MetadataSnapshot;
+use open_sdbl::metadata::{MetadataSnapshot, ObjectId};
 use open_sdbl::query::TempTablesManager;
+use open_sdbl::query::{AccessDecision, RestrictionRequest, RestrictionTarget};
 use open_sdbl_db::DatabaseSession;
+use open_sdbl_db::relation_stats::{RelationKey, RelationResolver};
+use open_sdbl_db::user_decisions;
 
 use crate::error::CliError;
 use crate::output::print_resolution_report;
@@ -24,6 +27,7 @@ pub(super) async fn execute_meta_command(
     session: &mut DatabaseSession,
     snapshot: &mut MetadataSnapshot,
     temporary: &TempTablesManager,
+    policy: TableAccess<'_>,
     command: &str,
     output: &mut impl Write,
 ) -> Result<MetaOutcome, CliError> {
@@ -36,7 +40,21 @@ pub(super) async fn execute_meta_command(
             Ok(MetaOutcome::Continue)
         }
         "\\dt" => {
-            print_tables(output, snapshot).map_err(CliError::standard_output)?;
+            print_tables(output, snapshot, None).map_err(CliError::standard_output)?;
+            Ok(MetaOutcome::Continue)
+        }
+        "\\dt+" => {
+            let bindings = policy.bindings(snapshot, session.dialect());
+            let targets = bindings.values().cloned().collect();
+            let report = session.relation_statistics(&targets).await?;
+            if !report.issues().is_empty() {
+                eprintln!("warning: some table measurements are unavailable");
+            }
+            let facts = bindings
+                .into_iter()
+                .filter_map(|(id, key)| Some((id, *report.get(&key)?)))
+                .collect();
+            print_tables(output, snapshot, Some(&facts)).map_err(CliError::standard_output)?;
             Ok(MetaOutcome::Continue)
         }
         "\\di" => {
@@ -87,4 +105,54 @@ pub(super) fn parameter_names(
         }
     }
     names
+}
+
+pub(super) struct TableAccess<'a> {
+    pub access: &'a AccessStore,
+    pub restrictions: &'a RestrictionStore,
+    pub parameters: &'a ParameterStore,
+}
+impl TableAccess<'_> {
+    pub(super) fn bindings(
+        &self,
+        snapshot: &MetadataSnapshot,
+        dialect: DatabaseDialect,
+    ) -> HashMap<usize, RelationKey> {
+        let resolver = RelationResolver::new(snapshot, dialect);
+        let parameters = self.parameters.session_parameters_for_snapshot(snapshot);
+        snapshot
+            .objects()
+            .iter()
+            // A service table can reuse the owner's GUID. Bind only the verified row.
+            .enumerate()
+            .filter_map(|(index, o)| {
+                o.kind?;
+                let id = ObjectId::from(&o.guid);
+                if snapshot.object_by_id(id)?.physical_table != o.physical_table {
+                    return None;
+                }
+                let key = resolver.resolve(id, None)?;
+                let request = RestrictionRequest {
+                    targets: vec![RestrictionTarget {
+                        object: id,
+                        table_part: None,
+                    }],
+                };
+                if !self.restrictions.for_request(&request).is_empty() {
+                    return None;
+                }
+                if self.access.current_user().is_some()
+                    && !matches!(
+                        user_decisions(self.access, snapshot, &request, &[], &parameters)
+                            .ok()?
+                            .as_slice(),
+                        [AccessDecision::Unrestricted(_)]
+                    )
+                {
+                    return None;
+                }
+                Some((index, key))
+            })
+            .collect()
+    }
 }

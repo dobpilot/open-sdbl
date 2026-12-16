@@ -7,6 +7,7 @@ use open_sdbl::metadata::{MetadataObject, MetadataSnapshot};
 use open_sdbl::query::{
     ColumnKind, TempTablesManager, constants_table_fields, find_metadata_object, queryable_fields,
 };
+use open_sdbl_db::relation_stats::{RelationStats, pretty_size};
 
 use crate::error::CliError;
 use crate::output::{MAX_CELL_WIDTH, bounded_field, escape_field, yes_no};
@@ -17,27 +18,43 @@ use super::*;
 #[path = "../tests/repl_describe.rs"]
 mod tests;
 
-pub(super) fn print_tables(output: &mut impl Write, snapshot: &MetadataSnapshot) -> io::Result<()> {
+pub(super) fn print_tables(
+    output: &mut impl Write,
+    snapshot: &MetadataSnapshot,
+    facts: Option<&HashMap<usize, RelationStats>>,
+) -> io::Result<()> {
     let mut rows: Vec<Vec<String>> = snapshot
         .objects()
         .iter()
-        .filter_map(|object| {
-            Some(vec![
+        .enumerate()
+        .filter_map(|(index, object)| {
+            let mut row = vec![
                 object.kind?.as_str().to_owned(),
                 object.name.clone().unwrap_or_default(),
                 object.guid.to_string(),
                 object.physical_table.clone()?,
                 yes_no(object.declared).to_owned(),
                 yes_no(object.live).to_owned(),
-            ])
+            ];
+            if let Some(facts) = facts {
+                let m = facts.get(&index).copied().unwrap_or_default();
+                let missing = || "—".to_owned();
+                row.extend(
+                    [m.table_bytes, m.index_bytes, m.total_bytes()]
+                        .map(|v| v.map_or_else(missing, |b| pretty_size(b.bytes()))),
+                );
+                row.push(m.estimated_rows.map_or_else(missing, |n| n.to_string()));
+                row.push(m.stats_updated.map_or_else(missing, |t| t.to_string()));
+            }
+            Some(row)
         })
         .collect();
     rows.sort_by(|left, right| (&left[0], &left[1]).cmp(&(&right[0], &right[1])));
-    print_table(
-        output,
-        &["Kind", "Name", "GUID", "Table", "Schema", "Live"],
-        &rows,
-    )?;
+    let mut headers = vec!["Kind", "Name", "GUID", "Table", "Schema", "Live"];
+    if facts.is_some() {
+        headers.extend(["Size", "Indexes", "Total", "Est. rows", "Stats updated"]);
+    }
+    print_table(output, &headers, &rows)?;
     writeln!(output, "({} objects)", rows.len())
 }
 

@@ -77,6 +77,7 @@ impl ConsoleHelper {
     pub(super) fn from_snapshot(snapshot: &MetadataSnapshot) -> Self {
         let mut candidates = [
             "\\dt",
+            "\\dt+",
             "\\di",
             "\\d",
             "\\refresh",

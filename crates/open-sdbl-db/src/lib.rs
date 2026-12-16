@@ -62,6 +62,7 @@ pub mod pipeline;
 pub mod plan;
 pub mod presentation;
 pub mod progress;
+pub mod relation_stats;
 pub mod restrict;
 mod rows;
 pub mod session;
@@ -97,11 +98,11 @@ pub use session::{
     DatabaseDialect, DatabaseSession, QueryCancellation, bounded_database_call, query_timeout,
 };
 
-/// The hex decoder the library tests use, shared so that a fixture written
-/// as hex reads the same way on both sides.
 #[cfg(test)]
-#[path = "../../../tests/support/hex.rs"]
-mod hex_test_support;
+#[path = "../../../tests/support/mod.rs"]
+mod test_support;
+#[cfg(test)]
+use test_support as hex_test_support;
 
 /// The metadata snapshot the parameter and restriction tests resolve.
 #[cfg(test)]

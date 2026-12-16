@@ -50,6 +50,8 @@ mod tests;
 
 pub(super) const CONSOLE_HELP: &str = "Commands:
   \\dt                 list resolved metadata tables
+  \\dt+                read-only table, index and total sizes, estimated rows
+                       and last statistics update (PostgreSQL UTC, SQL Server local)
   \\explain [--db-plan [--sql]]  explain next SDBL batch and automatically persist missing database statistics
                        --db-plan also requests the database plan
                        --sql prints generated SQL including bound values
@@ -568,6 +570,11 @@ pub(super) async fn run(
                 session,
                 &mut snapshot,
                 &temporary_tables,
+                TableAccess {
+                    access: &access,
+                    restrictions: &restrictions,
+                    parameters: &session_parameters,
+                },
                 line.trim(),
                 output,
             )

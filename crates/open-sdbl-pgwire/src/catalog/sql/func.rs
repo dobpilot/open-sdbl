@@ -36,6 +36,10 @@ pub(super) fn known(n: &str) -> bool {
         "pg_get_indexdef",
         "pg_get_constraintdef",
         "pg_get_viewdef",
+        "pg_table_size",
+        "pg_indexes_size",
+        "pg_size_pretty",
+        "open_sdbl_stats_updated",
         "pg_relation_size",
         "pg_total_relation_size",
         "pg_relation_is_publishable",
@@ -103,9 +107,8 @@ pub(super) fn result_type(n: &str, args: &[u32]) -> Result<u32, ErrorFields> {
         | "shobj_description"
         | "pg_get_indexdef"
         | "pg_get_constraintdef"
-        | "pg_get_viewdef"
-        | "pg_relation_size"
-        | "pg_total_relation_size" => (1, 3),
+        | "pg_get_viewdef" => (1, 3),
+        "pg_relation_size" => (1, 2),
         "has_table_privilege" | "has_schema_privilege" => (2, 3),
         "generate_series" => (2, 3),
         "array_to_string" => (2, 3),
@@ -127,7 +130,11 @@ pub(super) fn result_type(n: &str, args: &[u32]) -> Result<u32, ErrorFields> {
         | "has_schema_privilege"
         | "pg_relation_is_publishable"
         | "pg_is_in_recovery" => 16,
-        "count" | "pg_relation_size" | "pg_total_relation_size" => 20,
+        "count"
+        | "pg_relation_size"
+        | "pg_table_size"
+        | "pg_indexes_size"
+        | "pg_total_relation_size" => 20,
         "age" => 23,
         "txid_current" => 20,
         "pg_available_extension_versions" => 2249,
@@ -528,7 +535,44 @@ pub(super) fn call(
             .get(&v(0).int()?)
             .cloned()
             .map_or(Value::Null, Value::from),
-        "pg_relation_size" | "pg_total_relation_size" => Value::Int(0),
+        "pg_size_pretty" => {
+            let result = open_sdbl_db::relation_stats::pretty_size(a[0].int()?);
+            budget.allocate_bytes(result.len())?;
+            Value::Text(result)
+        }
+        "pg_relation_size"
+        | "pg_table_size"
+        | "pg_indexes_size"
+        | "pg_total_relation_size"
+        | "open_sdbl_stats_updated" => {
+            if n == "pg_relation_size"
+                && a.len() == 2
+                && !matches!(&a[1],Value::Text(fork) if fork=="main")
+            {
+                return Err(ErrorFields::error(
+                    "0A000",
+                    "only the main relation fork is supported",
+                ));
+            }
+            let Some(stats) = catalog.measurements(a[0].int()?) else {
+                return Ok(Value::Null);
+            };
+            let size = match n {
+                "pg_relation_size" => stats.main_bytes,
+                "pg_table_size" => stats.table_bytes,
+                "pg_indexes_size" => stats.index_bytes,
+                "pg_total_relation_size" => stats.total_bytes(),
+                _ => {
+                    let Some(t) = stats.stats_updated else {
+                        return Ok(Value::Null);
+                    };
+                    let result = t.to_string();
+                    budget.allocate_bytes(result.len())?;
+                    return Ok(Value::Text(result));
+                }
+            };
+            size.map_or(Value::Null, |b| Value::Int(b.bytes()))
+        }
         "pg_relation_is_publishable" => Value::Bool(false),
         "pg_partition_ancestors" => Value::Array(vec![]),
         "translate" => {

@@ -518,10 +518,10 @@ fn text(c: &Cell) -> Result<String, DbError> {
         .map(str::to_owned)
         .ok_or_else(|| DbError::Data("missing plan catalog identifier".into()))
 }
-fn pg_literal(table: &str) -> String {
+pub(crate) fn pg_literal(table: &str) -> String {
     format!("E'{}'", table.replace('\\', "\\\\").replace('\'', "''"))
 }
-fn ms_literal(s: &str) -> String {
+pub(crate) fn ms_literal(s: &str) -> String {
     format!("N'{}'", s.replace('\'', "''"))
 }
 fn json_array(c: &Cell) -> Vec<Value> {

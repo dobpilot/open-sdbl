@@ -45,7 +45,11 @@ loopback listener and an authenticated fake database engine. Its database
 journal must remain empty. Both local psql 18.6 and psql 13.23 from
 `postgres:13` passed. This does not establish the pending clients' support.
 
-Recorded statement counts: psql13: 21, psql18: 24.
+The corpus includes `\dt+` and `\dt+ Справочник.*` captured with
+`psql -X -E` from both clients against PostgreSQL 13. The newer client
+also requests the access method via pg_am.
+
+Recorded statement counts: psql13: 23, psql18: 26.
 
 ## DataGrip schema-list regression
 

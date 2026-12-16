@@ -15,7 +15,9 @@ use open_sdbl_db::{
 /// They are acquired once before the gateway accepts connections and again on
 /// an explicit refresh. Relation catalogs are compiled concurrently during
 /// acquisition. A connection keeps the state it started a statement with until
-/// that statement ends.
+/// that statement ends. Optional relation measurements are read once per
+/// acquisition under the query timeout and remain fixed until refresh.
+/// Missing measurements never prevent a successful metadata refresh.
 pub struct GatewayState {
     catalog: Arc<crate::catalog::Catalog>,
     inspection: Option<crate::inspection::Index>,
@@ -132,20 +134,46 @@ impl GatewayState {
         .ok()
         .and_then(Result::ok);
         progress.phase("gateway catalog");
-        tokio::task::spawn_blocking(move || {
+        let (snapshot, mut catalog, targets) = tokio::task::spawn_blocking(move || {
             let revision = next_catalog_revision();
             let catalog = crate::catalog::build(&snapshot, dialect, &database, revision);
-            Self {
-                catalog: Arc::new(catalog),
-                inspection,
-                snapshot,
-                access,
-                dialect,
-                unreadable_roles,
-            }
+            let targets = catalog.targets();
+            (snapshot, catalog, targets)
         })
         .await
-        .map_err(|error| DbError::Data(format!("catalog construction failed: {error}")))
+        .map_err(|error| DbError::Data(format!("catalog construction failed: {error}")))?;
+        if !targets.is_empty() {
+            progress.phase("relation statistics");
+            if let Some(report) = optional_statistics(limits.query_timeout, async {
+                let mut session = DatabaseSession::connect_with_transport(
+                    connection,
+                    credentials,
+                    limits,
+                    mssql_transport,
+                )
+                .await?;
+                let result = session.relation_statistics(&targets).await;
+                session.close().await?;
+                result
+            })
+            .await
+            {
+                catalog = tokio::task::spawn_blocking(move || {
+                    catalog.attach_stats(|key| report.get(key).copied());
+                    catalog
+                })
+                .await
+                .map_err(|error| DbError::Data(format!("catalog construction failed: {error}")))?;
+            }
+        }
+        Ok(Self {
+            catalog: Arc::new(catalog),
+            inspection,
+            snapshot,
+            access,
+            dialect,
+            unreadable_roles,
+        })
     }
 
     async fn read(
@@ -173,7 +201,13 @@ impl GatewayState {
         Ok((snapshot, access, session.dialect(), unreadable.len()))
     }
 
-    /// A state built from parts the caller already holds.
+    #[cfg(test)]
+    pub(crate) fn with_stats(mut self, stats: open_sdbl_db::relation_stats::RelationStats) -> Self {
+        Arc::make_mut(&mut self.catalog).attach_stats(|_| Some(stats));
+        self
+    }
+
+    /// A state built from parts the caller already holds, without measurements.
     #[must_use]
     pub fn from_parts(
         snapshot: MetadataSnapshot,
@@ -274,5 +308,81 @@ impl StateHandle {
             .current
             .write()
             .unwrap_or_else(|poison| poison.into_inner()) = Arc::new(state);
+    }
+}
+
+async fn optional_statistics(
+    timeout: std::time::Duration,
+    read: impl Future<Output = Result<open_sdbl_db::relation_stats::RelationStatistics, DbError>>,
+) -> Option<open_sdbl_db::relation_stats::RelationStatistics> {
+    tokio::time::timeout(timeout, read).await.ok()?.ok()
+}
+
+#[cfg(test)]
+mod statistics_tests {
+    use super::*;
+    use crate::tests::support;
+    use open_sdbl_db::relation_stats::{ByteSize, RelationStats};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn optional_failures_and_snapshot_lifetime() {
+        assert!(
+            optional_statistics(Duration::from_millis(1), std::future::pending())
+                .await
+                .is_none()
+        );
+        assert!(
+            optional_statistics(Duration::from_secs(1), async {
+                Err(DbError::Data("denied".into()))
+            })
+            .await
+            .is_none()
+        );
+        let build = || {
+            let s = support::snapshot();
+            let access = AccessStore::new(&s);
+            GatewayState::from_parts(s, access, DatabaseDialect::Postgres)
+        };
+        let state = build();
+        let oid = state
+            .catalog()
+            .candidates
+            .iter()
+            .find(|c| !c.view)
+            .unwrap()
+            .oid;
+        assert!(state.catalog().measurements(oid).is_none());
+        let stats = RelationStats {
+            table_bytes: ByteSize::new(1024),
+            ..Default::default()
+        };
+        let handle = StateHandle::new(state.with_stats(stats));
+        let old = handle.current();
+        // A failed required read produces no state for the refresh loop to publish.
+        use open_sdbl_db::{ConnectionOptions, NoProgress, PostgresConnection, PostgresSslMode};
+        let unavailable = DatabaseConnection::Postgres(PostgresConnection {
+            options: ConnectionOptions {
+                host: "127.0.0.1".into(),
+                port: 0,
+                database: "offline".into(),
+                user: "offline".into(),
+                socks5_proxy: None,
+            },
+            sslmode: PostgresSslMode::Disable,
+            trust_ca_file: None,
+        });
+        let result = GatewayState::acquire(
+            &unavailable,
+            &Credentials::new(None, None, None),
+            Limits::default(),
+            &mut NoProgress,
+        )
+        .await;
+        assert!(result.map(|state| handle.replace(state)).is_err());
+        assert!(Arc::ptr_eq(&old, &handle.current()));
+        handle.replace(build());
+        assert_eq!(old.catalog().measurements(oid), Some(&stats));
+        assert!(handle.current().catalog().measurements(oid).is_none());
     }
 }

@@ -9,6 +9,7 @@ use open_sdbl::query::{
     TempTablesManager, object_query_name,
 };
 use open_sdbl_db::DatabaseDialect;
+use open_sdbl_db::relation_stats::{RelationKey, RelationResolver};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Clone)]
@@ -24,6 +25,7 @@ pub(crate) struct Candidate {
 }
 
 pub(crate) struct CandidateAccess {
+    pub(crate) storage: Option<RelationKey>,
     pub(crate) request: RestrictionRequest,
     pub(crate) retain_empty: bool,
     pub(crate) columns: Vec<FieldUsageRequest>,
@@ -156,10 +158,18 @@ pub(crate) fn build(
     };
     let mut failures = 0;
     let mut candidates = Vec::with_capacity(built.len());
+    let resolver = RelationResolver::new(snapshot, dialect);
     let mut access = BTreeMap::new();
     for (built, failed) in built {
         failures += failed;
-        if let Some(built) = built {
+        if let Some(mut built) = built {
+            if !built.candidate.view
+                && failed == 0
+                && let [target] = built.access.request.targets.as_slice()
+            {
+                built.access.storage =
+                    resolver.resolve(target.object, target.table_part.as_deref());
+            }
             access.insert(built.candidate.oid, built.access);
             candidates.push(built.candidate);
         }
@@ -241,6 +251,7 @@ fn compile_candidate<B: Backend>(
                 Some(BuiltCandidate {
                     candidate,
                     access: CandidateAccess {
+                        storage: None,
                         request,
                         retain_empty,
                         columns: Vec::new(),
@@ -252,6 +263,7 @@ fn compile_candidate<B: Backend>(
         _ => return (None, 1),
     };
     let mut access = CandidateAccess {
+        storage: None,
         request,
         retain_empty,
         columns: Vec::new(),
@@ -318,6 +330,8 @@ pub(crate) fn finish(
         views: BTreeMap::new(),
         candidates: Arc::clone(&candidates),
         access: Arc::new(BTreeMap::new()),
+        stats: Arc::default(),
+        measurable: None,
     };
     let mut schemas: BTreeMap<String, i64> = BTreeMap::from([
         ("pg_catalog".into(), 11),
