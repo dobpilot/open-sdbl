@@ -1,0 +1,14 @@
+# HTTP behind a TLS reverse proxy
+listen = "127.0.0.1:8080"
+allowed_host = "sdbl.example.org"
+token_file = "/etc/open-sdbl/mcp-secrets/default.token"
+
+# The same gateway protocol is used for PostgreSQL and SQL Server.
+database = "demo"
+pgwire_host = "gateway.example.org"
+pgwire_port = 5433
+pgwire_user = "Аналитик отчётов"
+pgwire_password_file = "/etc/open-sdbl/mcp-secrets/default.password"
+# pgwire_ca_file = "/etc/open-sdbl/gateway-ca.pem"
+# For a local plaintext gateway set pgwire_host to "127.0.0.1" and uncomment
+# pgwire_insecure_loopback = true

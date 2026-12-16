@@ -176,6 +176,54 @@ fn variant_state(access: AccessStore) -> GatewayState {
         .with_inspection(crate::inspection::fixture::report_index())
 }
 
+// This cross-package test runs the real HTTP tool router against this gateway
+// without linking the database client or production server to a test engine.
+#[tokio::test]
+#[ignore = "starts the synthetic gateway on loopback and runs the MCP fixture client"]
+async fn mcp_report_roundtrip() {
+    let harness = variant_harness();
+    let server = crate::tests::psql::Server::start(&harness).await;
+    let port = server.port();
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(env!("CARGO"))
+            .args([
+                "test",
+                "--locked",
+                "-p",
+                "open-sdbl-mcp",
+                "--",
+                "--ignored",
+                "--exact",
+                "tests::gateway_fixture_client",
+            ])
+            .env("SDBL_MCP_PGWIRE_HOST", "127.0.0.1")
+            .env("SDBL_MCP_PGWIRE_PORT", port.to_string())
+            .env("SDBL_MCP_PGWIRE_INSECURE_LOOPBACK", "1")
+            .env("SDBL_MCP_PGWIRE_USER", USER)
+            .env_remove("SDBL_MCP_PGWIRE_PASSWORD_FILE")
+            .env("SDBL_MCP_PGWIRE_PASSWORD", PASSWORD)
+            .env("MCP_TEST_VARIANT", EXTERNAL_VARIANT)
+            .env("MCP_TEST_BUILTIN", CONFIG_VARIANT)
+            .env(
+                "MCP_TEST_PROCESSOR",
+                format!(
+                    "{}?ref=0000000000000000000000000000ab12",
+                    LINK.split_once("?ref=").unwrap().0
+                ),
+            )
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(
+        output.status.success() && !harness.statements().is_empty(),
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[tokio::test]
 async fn report_variants_choose_only_the_selected_source() {
     use crate::inspection::fixture::REPORT_PATH;

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/open-sdbl-plan", "crates/open-sdbl-cli", "crates/open-sdbl-db", "crates/open-sdbl-pgwire", "crates/open-sdbl-pgwire-client"]
+members = ["crates/open-sdbl-plan", "crates/open-sdbl-cli", "crates/open-sdbl-db", "crates/open-sdbl-pgwire", "crates/open-sdbl-mcp", "crates/open-sdbl-pgwire-client"]
 default-members = ["crates/open-sdbl-cli"]
 resolver = "3"
 

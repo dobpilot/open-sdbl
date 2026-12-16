@@ -1,0 +1,123 @@
+//! SDBL report analysis over MCP and JSON HTTP.
+mod config;
+mod sources;
+mod transport;
+
+use config::Config;
+use open_sdbl_pgwire_client::{GatewayConfig, request::*};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+struct App {
+    gateway: GatewayConfig,
+}
+
+// Keep protocol and HTTP routing independent of the wire service vocabulary.
+macro_rules! proxy {
+    ($($method:ident($input:ty)),*) => {
+        impl App {
+            $(
+                async fn $method(&self, args: $input) -> Answer {
+                    let result = self.gateway.connect().await?.$method(args).await?;
+                    if result.get("error").is_some() {
+                        Err(Failure(result))
+                    } else {
+                        Ok(result)
+                    }
+                }
+            )*
+        }
+    }
+}
+proxy!(
+    database_overview(Overview),
+    list_objects(Search),
+    describe_object(Describe),
+    relation_statistics(Relations),
+    explain_query(Explain),
+    validate_optimization(Validate)
+);
+
+#[derive(Debug)]
+struct Failure(Value);
+impl Failure {
+    fn new(code: &str) -> Self {
+        Self(json!({"error":code}))
+    }
+}
+type Answer = Result<Value, Failure>;
+
+const HELP: &str = "open-sdbl-mcp [--config PATH] [--check-config]
+open-sdbl-mcp --openapi
+
+  --config PATH   Load MCP TOML settings. SDBL_MCP_* variables override the file.
+  --check-config  Check local settings and credentials without opening sockets.
+  --openapi       Print the OpenAPI schema and exit.
+  -h, --help      Show this help.
+
+Example: open-sdbl-mcp --config /etc/open-sdbl/mcp.toml";
+
+#[tokio::main]
+async fn main() -> Result<(), String> {
+    let mut args = std::env::args_os().skip(1).peekable();
+    let mut path = None;
+    let mut check = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--help" | "-h") => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            Some("--openapi") if path.is_none() && !check && args.peek().is_none() => {
+                print!("{}", transport::openapi_json());
+                return Ok(());
+            }
+            Some("--config") if path.is_none() => {
+                path = Some(std::path::PathBuf::from(
+                    args.next()
+                        .filter(|p| !p.is_empty() && !p.as_encoded_bytes().starts_with(b"--"))
+                        .ok_or("--config requires a path")?,
+                ));
+            }
+            Some("--check-config") if !check => check = true,
+            _ => return Err("invalid arguments (see --help)".into()),
+        }
+    }
+    let Config {
+        gateway,
+        bind,
+        hosts,
+        token,
+    } = Config::load(path.as_deref())?;
+    if check {
+        println!("MCP configuration OK");
+        return Ok(());
+    }
+    let app = Arc::new(App { gateway });
+    let router = transport::router(app, hosts, token);
+    let listener = tokio::net::TcpListener::bind(bind)
+        .await
+        .map_err(|_| "bind failed")?;
+    let address = listener
+        .local_addr()
+        .map_err(|_| "listener address unavailable")?;
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .map_err(|_| "cannot register SIGTERM handler")?;
+    eprintln!("open-sdbl-mcp listening on {address}");
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            #[cfg(unix)]
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {},
+                _ = terminate.recv() => {},
+            }
+            #[cfg(not(unix))]
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .map_err(|_| "HTTP server failed".to_owned())
+}
+
+#[cfg(test)]
+mod tests;

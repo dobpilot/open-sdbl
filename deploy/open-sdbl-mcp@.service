@@ -1,0 +1,22 @@
+[Unit]
+Description=Open SDBL MCP server (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=open-sdbl-mcp
+Group=open-sdbl-mcp
+EnvironmentFile=-/etc/open-sdbl/mcp-instances/%i.env
+ExecStart=/usr/local/bin/open-sdbl-mcp --config /etc/open-sdbl/mcp-instances/%i.toml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=70
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
