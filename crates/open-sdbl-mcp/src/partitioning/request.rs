@@ -299,6 +299,23 @@ mod tests {
     }
 
     #[test]
+    fn date_samples_share_one_type_and_keep_local_times() {
+        let mut input = base();
+        input["query"] =
+            json!("SELECT D FROM T WHERE D BETWEEN &С AND &До AND (NOT &UseKey OR D = &Key)");
+        input["key_parameter"] = json!("Key");
+        input["key_enabled_parameter"] = json!("UseKey");
+        input["key_samples"] = json!([
+            {"type":"date","value":"2024-02-29T18:35:12"},
+            {"type":"date","year":2024,"month":2,"day":29,"hour":18,"minute":35,"second":12}
+        ]);
+        let s = schedule(input).unwrap();
+        let sample = |i| json!(s.explain(0, 30, Some(i)).parameters.last().unwrap().value);
+        assert_eq!(sample(0), sample(1));
+        assert_eq!(sample(0)["hour"], 18);
+    }
+
+    #[test]
     fn leap_day_and_partial_week() {
         let s = schedule(base()).unwrap();
         assert_eq!(s.days(), 30);

@@ -1,4 +1,7 @@
 use serde::{Deserialize, Serialize};
+
+mod date;
+
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -81,7 +84,7 @@ pub struct Parameter {
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "schema", schemars(inline))]
+#[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
 pub enum Input {
     Null,
     Boolean {
@@ -95,6 +98,8 @@ pub enum Input {
         #[serde(default)]
         scale: u8,
     },
+    /// Local 1C date. Also accepts an ISO date or local timestamp in `value`.
+    #[serde(deserialize_with = "date::deserialize")]
     Date {
         year: u16,
         month: u8,

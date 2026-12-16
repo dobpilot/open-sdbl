@@ -186,6 +186,35 @@ async fn discovery_and_schema_match() {
         let http = &operation["requestBody"]["content"]["application/json"]["schema"];
         assert_eq!(http["properties"], input["properties"], "{name}");
         assert_eq!(http["required"], input["required"], "{name}");
+        if matches!(
+            name,
+            "explain_query" | "validate_optimization" | "analyze_partitioning"
+        ) {
+            let fields = &input["properties"];
+            let value = &fields["parameters"]["items"]["properties"]["value"];
+            let dates: Vec<_> = value["oneOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["properties"]["type"]["const"] == "date")
+                .collect();
+            assert_eq!(dates.len(), 2);
+            assert!(dates.iter().all(|s| s["additionalProperties"] == false));
+            assert!(
+                dates
+                    .iter()
+                    .any(|s| s["required"] == json!(["type", "year", "month", "day"]))
+            );
+            assert!(
+                dates
+                    .iter()
+                    .any(|s| s["required"] == json!(["type", "value"])
+                        && s["properties"]["value"]["pattern"].is_string())
+            );
+            if name == "analyze_partitioning" {
+                assert_eq!(&fields["key_samples"]["items"], value);
+            }
+        }
         if let Some(fields) = input["properties"].as_object() {
             for (field, spec) in fields {
                 assert!(spec["type"].is_string(), "{name}.{field}: {spec}");
@@ -206,6 +235,23 @@ async fn discovery_and_schema_match() {
         assert_eq!(limit["type"], "integer");
         assert_eq!(limit["minimum"], 1);
         assert_eq!(limit["maximum"], max);
+    }
+}
+
+#[tokio::test]
+async fn explain_query_rejects_missing_query_wrapped_body_and_invalid_date() {
+    for payload in [
+        json!({}),
+        json!({"body":{"query":"ВЫБРАТЬ 1 КАК Число"}}),
+        json!({"query":null}),
+        json!({"query":"ВЫБРАТЬ &КонецПериода КАК Граница","parameters":[
+            {"name":"КонецПериода","value":{"type":"date","value":"2026-11-02T00:00:00Z"}}
+        ]}),
+    ] {
+        assert_eq!(
+            post("/api/explain_query", payload).await,
+            (400, json!({"error":"invalid_input"}))
+        );
     }
 }
 
@@ -302,11 +348,12 @@ async fn gateway_fixture_client() {
     assert_eq!(overview["compare_enabled"], false);
     let partition_args = json!({
         "query":r#"ВЫБРАТЬ Д.Период КАК Дата ИЗ
-            (ВЫБРАТЬ ДАТАВРЕМЯ(2026,4,7) КАК Период, "A" КАК Категория) КАК Д
+            (ВЫБРАТЬ &Дата КАК Период, "A" КАК Категория) КАК Д
             ГДЕ Д.Период >= &С И Д.Период < &До
             И (НЕ &ИспользоватьКлюч ИЛИ Д.Категория = &Категория)"#,
         "start_parameter":"С","end_parameter":"До","inclusive_end":false,
         "start_date":"2026-04-01","end_exclusive":"2026-05-01",
+        "parameters":[{"name":"Дата","value":{"type":"date","value":"2026-04-07"}}],
         "window_days":[7],
         "key_parameter":"Категория","key_enabled_parameter":"ИспользоватьКлюч",
         "key_samples":[{"type":"string","value":"sample-not-for-output"},{"type":"string","value":"A"}]
@@ -351,20 +398,43 @@ async fn gateway_fixture_client() {
     )
     .await;
     assert_eq!(stats["relations"][1]["available"], false);
-    let query = "ВЫБРАТЬ 1 КАК Число";
-    let plan = call(
-        "/api/explain_query",
-        json!({"query":query,"native_plan":true}),
-    )
-    .await;
-    assert_eq!(plan["columns"][0]["label"], "Число");
+    let query =
+        "ВЫБРАТЬ НАЧАЛОПЕРИОДА(&НачалоПериода, ДЕНЬ) КАК ДатаДня, &КонецПериода КАК Граница";
+    // Pad before the SELECT so truncation cannot silently return the same plan.
+    let long = format!(
+        "//{}\n{query}",
+        "я".repeat(3156 - query.chars().count() - 3)
+    );
+    let iso_parameters = json!([
+        {"name":"НачалоПериода","value":{"type":"date","value":"2026-11-01"}},
+        {"name":"КонецПериода","value":{"type":"date","value":"2026-11-02T00:00:00"}}
+    ]);
+    for text in [query, long.as_str()] {
+        let args = json!({"query":text,"parameters":[
+            {"name":"НачалоПериода","value":{"type":"date","year":2026,"month":11,"day":1}},
+            {"name":"КонецПериода","value":{"type":"date","year":2026,"month":11,"day":2}}
+        ],"native_plan":true});
+        let plan = call("/api/explain_query", args).await;
+        assert_eq!(plan["columns"][0]["label"], "ДатаДня");
+        assert_eq!(plan["columns"][1]["label"], "Граница");
+        let args = json!({"query":text,"parameters":iso_parameters,"native_plan":true});
+        assert_eq!(call("/api/explain_query", args.clone()).await, plan);
+        let native = call(
+            "/mcp",
+            json!({"jsonrpc":"2.0","id":12,"method":"tools/call",
+                "params":{"name":"explain_query","arguments":args}}),
+        )
+        .await;
+        assert_eq!(native["result"]["structuredContent"], plan);
+    }
     let result = call(
         "/api/validate_optimization",
-        json!({"original":query,"candidate":query}),
+        json!({"original":query,"candidate":query,"parameters":iso_parameters}),
     )
     .await;
     assert_eq!(result["columns_match"], true);
     assert_eq!(result["comparison"]["status"], "not_requested");
+    let query = "ВЫБРАТЬ 1 КАК Число";
     let denied=call("/mcp",json!({"jsonrpc":"2.0","id":4,"method":"tools/call",
 "params":{"name":"validate_optimization","arguments":{"original":query,"candidate":query,"compare_rows":true}}})).await;
     assert_eq!(

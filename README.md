@@ -8,6 +8,8 @@
 
 Для доступа агента к метаданным, индексам, размерам и планам запросов запустите [open-sdbl-mcp](crates/open-sdbl-mcp/README.md). Все десять инструментов работают через pgwire под одной учётной записью 1С. Агент может читать модули и СКД, а также сравнивать планы загрузки по порциям. Для подключения доступны Streamable HTTP и [OpenAPI для AI-Space](crates/open-sdbl-mcp/openapi.json).
 
+В `explain_query`, `validate_optimization` и `analyze_partitioning` можно передавать [даты 1С](crates/open-sdbl-mcp/README.md#даты-в-параметрах-запроса) в виде `{"type":"date","value":"2026-11-02T00:00:00"}` или отдельными числовыми полями. После обновления MCP повторно импортируйте `/api/openapi.json` в AI Factory.
+
 В текущей ветке `cargo build` из корня репозитория собирает `open-sdbl` и `open-sdbl-mcp` в `target/debug/`. С флагом `--release` оба файла появятся в `target/release/`. Для сборки только CLI используйте `cargo build -p open-sdbl-cli`.
 
 ## Проверка доступности MCP

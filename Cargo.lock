@@ -1065,6 +1065,7 @@ name = "open-sdbl-pgwire-client"
 version = "0.12.0"
 dependencies = [
  "futures-util",
+ "jiff",
  "rustls",
  "rustls-native-certs",
  "schemars",
