@@ -47,3 +47,22 @@ fn external_report_rejects_incomplete_packages_and_enforces_limits() {
     invalid.extend_from_slice(&decoded);
     assert!(decode_stored_external_report(&invalid, LIMIT).is_err());
 }
+
+#[test]
+fn processor_resources_use_their_own_class_and_form_collection() {
+    let stored = include_bytes!("fixtures/pgwire-external-report/processor.bin");
+    let bytes = decode_stored_external_report(stored, LIMIT).unwrap();
+    let processor = ExternalReport::parse(&bytes, LIMIT).unwrap();
+    let resources = processor.resources();
+    assert_eq!(resources.len(), 5);
+    assert_eq!(resources[0].path(), "ВнешняяОбработка.ExternalProbe");
+    assert!(matches!(resources[0].read().unwrap(),
+        ExternalReportSource::Bsl(text) if text.contains("Возврат 1;")));
+    let form = resources
+        .iter()
+        .find(|r| r.path().ends_with(".ProbeForm.Модуль.bsl"))
+        .unwrap();
+    assert!(
+        matches!(form.read().unwrap(),ExternalReportSource::Bsl(text) if text.contains("ProbeForm"))
+    );
+}

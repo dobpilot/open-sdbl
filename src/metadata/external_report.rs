@@ -1,4 +1,4 @@
-//! Resource identities and source streams in a standalone 1C report.
+//! Resource identities and source streams in standalone 1C reports and processors.
 
 use std::collections::BTreeMap;
 
@@ -10,12 +10,14 @@ use super::{
 
 const REPORT_CLASS: &str = "e41aff26-25cf-4bb6-b6c1-3f478a75f374";
 const REPORT_FORMS: &str = "a3b368c0-29e2-11d6-a3c7-0050bae0a776";
+const PROCESSOR_CLASS: &str = "c3831ec8-d8d5-4f93-8a22-f9bfae07327f";
+const PROCESSOR_FORMS: &str = "d5b0e5ed-256d-401c-9c36-f630cafd8a62";
 const TEMPLATES: &str = "3daea016-69b7-4ed4-9453-127911372fe6";
 const DESCRIPTOR_LIMIT: usize = 2 * 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 const STORED_BINARY_TYPE: &str = "87126200-3e98-44e0-b931-ccb1d7edc497";
 
-/// Extracts the ERF stream from the measured compressed BSP binary value.
+/// Extracts an ERF or EPF stream from the measured compressed BSP binary value.
 ///
 /// Pass assembled value content, with external storage references already resolved.
 /// The byte limit applies to the input and resulting package.
@@ -64,7 +66,7 @@ fn sized_stream(bytes: &[u8]) -> Result<(&[u8], &[u8]), MetadataError> {
     content.split_at_checked(length).ok_or_else(invalid_length)
 }
 
-/// The declared resources of one external report, resolved from its ERF bytes.
+/// The declared resources of one external report (ERF) or data processor (EPF).
 pub struct ExternalReport<'a> {
     resources: Vec<ExternalReportResource<'a>>,
 }
@@ -102,7 +104,7 @@ pub enum ExternalReportSource {
 }
 
 impl<'a> ExternalReport<'a> {
-    /// Indexes a standalone ERF of the supported report profile.
+    /// Indexes a standalone ERF or EPF of a supported profile.
     ///
     /// `limit` bounds the input and the decoded size of each resource body.
     /// Descriptor and directory reads have an additional size bound.
@@ -143,9 +145,14 @@ impl<'a> ExternalReport<'a> {
         }
         let id = guid(id)?;
         let object = descriptor(&id.to_string())?;
-        let ((module, name), collections) =
-            report_fields(&object, id).ok_or_else(|| invalid("invalid report descriptor"))?;
-        let root_path = format!("ВнешнийОтчет.{name}");
+        let Descriptor {
+            module,
+            name,
+            prefix,
+            forms,
+            collections,
+        } = report_fields(&object, id).ok_or_else(|| invalid("invalid report descriptor"))?;
+        let root_path = format!("{prefix}.{name}");
         let resource = |path, id: &Guid, kind| ExternalReportResource {
             path,
             package,
@@ -166,7 +173,7 @@ impl<'a> ExternalReport<'a> {
                 return Err(invalid("invalid report collection count"));
             }
             let (section, kind) = match class.as_scalar() {
-                Some(REPORT_FORMS) => ("Формы", ResourceKind::Form { has_module: false }),
+                Some(id) if id == forms => ("Формы", ResourceKind::Form { has_module: false }),
                 Some(TEMPLATES) => ("Макеты", ResourceKind::Template),
                 _ => continue,
             };
@@ -258,7 +265,15 @@ fn form_source(bytes: &[u8], limit: usize) -> Result<String, MetadataError> {
 
 type Identity<'a> = (Guid, &'a str);
 
-fn report_fields(value: &Value, id: Guid) -> Option<(Identity<'_>, &[Value])> {
+struct Descriptor<'a> {
+    module: Guid,
+    name: &'a str,
+    prefix: &'static str,
+    forms: &'static str,
+    collections: &'a [Value],
+}
+
+fn report_fields(value: &Value, id: Guid) -> Option<Descriptor<'_>> {
     let [version, ids, count, report] = value.as_list()? else {
         return None;
     };
@@ -274,9 +289,11 @@ fn report_fields(value: &Value, id: Guid) -> Option<(Identity<'_>, &[Value])> {
     let [class, body] = report.as_list()? else {
         return None;
     };
-    if class.as_scalar()? != REPORT_CLASS {
-        return None;
-    }
+    let (prefix, forms) = match class.as_scalar()? {
+        REPORT_CLASS => ("ВнешнийОтчет", REPORT_FORMS),
+        PROCESSOR_CLASS => ("ВнешняяОбработка", PROCESSOR_FORMS),
+        _ => return None,
+    };
     let [version, header, count, children @ ..] = body.as_list()? else {
         return None;
     };
@@ -287,8 +304,14 @@ fn report_fields(value: &Value, id: Guid) -> Option<(Identity<'_>, &[Value])> {
     if header.first()?.as_scalar()? != "4" {
         return None;
     }
-    let identity = identity(header.get(3)?.as_list()?.get(1)?)?;
-    Some((identity, children))
+    let (module, name) = identity(header.get(3)?.as_list()?.get(1)?)?;
+    Some(Descriptor {
+        module,
+        name,
+        prefix,
+        forms,
+        collections: children,
+    })
 }
 
 fn child_identity(value: &Value, kind: ResourceKind) -> Option<Identity<'_>> {

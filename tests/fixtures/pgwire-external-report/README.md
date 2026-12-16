@@ -21,3 +21,9 @@ names the form `LayoutOnly`, and its body is a V8 container whose `text` entry c
 `<Form name="LayoutOnly"/>`. It exercises replacement on the same catalog
 link and discovery of a form with an XML description and no BSL. Its binary
 template is named `schema`, so a lookup for `Schema` is ambiguous.
+
+`processor.bin` contains a synthetic ExternalDataProcessor built by 1C
+8.3.27.2342 ibcmd from the same probe XML with the processor class and
+generated type, omitting report-only properties. The object module,
+ProbeForm, Schema and Blob exercise the processor's own collection IDs.
+The binary envelope is the same BSP profile as in `stored.bin`.
