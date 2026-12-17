@@ -26,6 +26,22 @@ pub struct Search {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Describe {
+    /// Omit physical storage, dependencies and index details.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compact: bool,
+    pub name: String,
+    #[serde(default)]
+    pub offset: usize,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(range(min = 1, max = 100), extend("type" = "integer"))
+    )]
+    pub limit: Option<usize>,
+}
+#[derive(Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct EnumValues {
     pub name: String,
     #[serde(default)]
     pub offset: usize,
@@ -48,7 +64,7 @@ pub struct Relations {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Explain {
-    /// 1C SDBL SELECT text.
+    /// Inline report text or a prepared query_id at MCP and HTTP endpoints.
     pub query: String,
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(length(max = 128)))]
@@ -60,7 +76,9 @@ pub struct Explain {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Validate {
+    /// Inline original or a prepared query_id at MCP and HTTP endpoints.
     pub original: String,
+    /// Inline rewrite or a prepared query_id at MCP and HTTP endpoints.
     pub candidate: String,
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(length(max = 128)))]
@@ -81,12 +99,46 @@ pub struct Parameter {
     pub name: String,
     pub value: Input,
 }
-#[derive(Clone, Deserialize, Serialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
-pub enum Input {
-    Null,
+// Keep the wire spelling of list members identical to scalar inputs.
+// Separating the enums makes nested lists and null members unrepresentable.
+macro_rules! inputs {
+    ($(
+        $(#[$attr:meta])* $kind:ident {
+            $($(#[$field_attr:meta])* $field:ident: $ty:ty,)*
+        },
+    )*) => {
+        #[derive(Clone, Deserialize, Serialize)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+        #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+        #[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
+        pub enum Scalar {
+            $($(#[$attr])* $kind { $($(#[$field_attr])* $field: $ty,)* },)*
+        }
+
+        #[derive(Clone, Deserialize, Serialize)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+        #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+        #[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
+        pub enum Input {
+            Null,
+            $($(#[$attr])* $kind { $($(#[$field_attr])* $field: $ty,)* },)*
+            List {
+                #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 100)))]
+                items: Vec<Scalar>,
+            },
+        }
+
+        impl From<Scalar> for Input {
+            fn from(value: Scalar) -> Self {
+                match value {
+                    $(Scalar::$kind { $($field,)* } => Input::$kind { $($field,)* },)*
+                }
+            }
+        }
+    };
+}
+
+inputs! {
     Boolean {
         value: bool,
     },
@@ -119,6 +171,30 @@ pub enum Input {
         /// 16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.
         hex: String,
     },
+}
+
+/// Check the shared list budget and scalar families before resolving references.
+pub fn valid_lists(parameters: &[Parameter]) -> bool {
+    let mut total = 0;
+    for parameter in parameters {
+        if let Input::List { items } = &parameter.value {
+            if !(1..=100).contains(&items.len()) {
+                return false;
+            }
+            total += items.len();
+            if total > 1024
+                || items.iter().any(|v| match (&items[0], v) {
+                    (Scalar::Reference { object: a, .. }, Scalar::Reference { object: b, .. }) => {
+                        a != b
+                    }
+                    (a, b) => std::mem::discriminant(a) != std::mem::discriminant(b),
+                })
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 #[derive(Deserialize, Serialize, Default)]

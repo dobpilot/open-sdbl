@@ -7,6 +7,7 @@ mod common_settings;
 mod diag;
 mod dialect;
 mod discovery;
+pub mod inspection;
 pub use discovery::{
     QueryConstantReferences, QueryMetadataReference, QueryMetadataReferences,
     query_metadata_references,

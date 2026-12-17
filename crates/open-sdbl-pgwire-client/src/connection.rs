@@ -112,6 +112,10 @@ impl GatewayClient {
         self.call("SELECT onec_list_objects($1)", [&encode(args)?])
             .await
     }
+    pub async fn list_enum_values(&self, args: EnumValues) -> Result<Value> {
+        self.call("SELECT onec_list_enum_values($1)", [&encode(args)?])
+            .await
+    }
     pub async fn describe_object(&self, args: Describe) -> Result<Value> {
         self.call("SELECT onec_describe_object($1)", [&encode(args)?])
             .await

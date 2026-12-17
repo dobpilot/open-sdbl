@@ -36,6 +36,7 @@ pub(crate) struct Source {
 #[derive(Default)]
 pub(crate) struct Index {
     paths: BTreeMap<String, Entry>,
+    pub(crate) enum_members: HashMap<Guid, Vec<String>>,
     report_schemas: HashMap<String, Option<Guid>>,
     templates: HashMap<Guid, Option<String>>,
     incomplete: bool,
@@ -157,10 +158,9 @@ fn configuration_identity(value: &Value) -> Option<(Guid, &str)> {
     Some((id, name))
 }
 
-fn header(resource: &ConfigResource) -> Result<String, DbError> {
+fn header(resource: &ConfigResource) -> Result<open_sdbl::metadata::ConfigHeader, DbError> {
     parse_config_header_bounded(&resource.file_name, &resource.compressed, HEADER_LIMIT)?
-        .map(|header| header.name)
-        .filter(|name| !name.is_empty() && !name.contains(['.', '\0']))
+        .filter(|header| !header.name.is_empty() && !header.name.contains(['.', '\0']))
         .ok_or_else(|| invalid("missing configuration object name"))
 }
 
@@ -371,7 +371,14 @@ impl Index {
             || format!("Класс_{class_id}"),
             |class| class.name.to_owned(),
         );
-        let path = format!("{prefix}.{}", header(resource)?);
+        let header = header(resource)?;
+        if prefix == "Перечисление"
+            && let Some(members) = header.enumeration_values
+        {
+            self.enum_members
+                .insert(id.clone(), members.into_iter().map(|m| m.name).collect());
+        }
+        let path = format!("{prefix}.{}", header.name);
         self.insert(path.clone(), None);
         if let Some(class) = class {
             for (suffix, label) in class.modules {
@@ -409,7 +416,7 @@ impl Index {
         resource: &ConfigResource,
         names: &Names,
     ) -> Result<(), DbError> {
-        self.register_child(owner, kind, id, &header(resource)?, names);
+        self.register_child(owner, kind, id, &header(resource)?.name, names);
         Ok(())
     }
 

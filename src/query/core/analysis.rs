@@ -255,3 +255,90 @@ pub enum StageOperation {
     /// Totals and subtotals.
     Totals,
 }
+
+/// A root in a batch consisting of placements followed by one report.
+#[derive(Debug, PartialEq, Eq)]
+pub struct StatementRoot {
+    /// Output stage index.
+    pub stage: usize,
+    /// True for temporary producers, false for the final SELECT.
+    pub placement: bool,
+    /// Zero-based producer statements feeding this root directly.
+    pub dependencies: Vec<usize>,
+}
+
+impl QueryStages {
+    /// Match the original batch to this graph without changing text EXPLAIN
+    /// or depending on generated root labels. Returns None for other shapes.
+    pub fn report_roots(&self, source: &str) -> Option<Vec<StatementRoot>> {
+        use super::{ast::StatementAst, parser::Parser};
+        use std::collections::{BTreeMap, BTreeSet};
+        let tokens = crate::tokenize(source)
+            .ok()?
+            .into_iter()
+            .filter(|t| t.kind != crate::TokenKind::Comment)
+            .collect::<Vec<_>>();
+        let batch = Parser::new(&tokens, source).parse().ok()?;
+        if batch.statements.len() != self.roots.len() || self.roots.is_empty() {
+            return None;
+        }
+        let mut producers = BTreeMap::<usize, usize>::new();
+        let mut result = Vec::new();
+        for (i, (stmt, (_, stage))) in batch.statements.iter().zip(&self.roots).enumerate() {
+            let StatementAst::Query(query) = stmt else {
+                return None;
+            };
+            let placement = query.into.is_some();
+            if placement != (i + 1 < self.roots.len()) {
+                return None;
+            }
+            let mut pending = vec![*stage];
+            let mut dependencies = BTreeSet::new();
+            let mut seen = BTreeSet::new();
+            while let Some(node) = pending.pop() {
+                if !seen.insert(node) {
+                    continue;
+                }
+                if let Some(&prior) = producers.get(&node) {
+                    dependencies.insert(prior);
+                } else {
+                    pending.extend(&self.stages.get(node)?.inputs);
+                }
+            }
+            producers.insert(*stage, i);
+            result.push(StatementRoot {
+                stage: *stage,
+                placement,
+                dependencies: dependencies.into_iter().collect(),
+            });
+        }
+        Some(result)
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+    #[test]
+    fn report_shape_uses_ast_and_stage_edges() {
+        let g = QueryStages {
+            stages: (0..5usize)
+                .map(|i| QueryStage {
+                    operation: StageOperation::Aggregate(vec![]),
+                    inputs: i.checked_sub(1).into_iter().collect(),
+                })
+                .collect(),
+            roots: (0..5).map(|i| ("ignored".into(), i)).collect(),
+            nested: vec![],
+        };
+        let q = "SELECT 1 AS X INTO T1; SELECT X INTO T2 FROM T1; SELECT X INTO T3 FROM T2; SELECT X INTO T4 FROM T3; SELECT X FROM T4";
+        let result = g.report_roots(q).unwrap();
+        assert_eq!(result[4].dependencies, [3]);
+        assert!(!result[4].placement);
+        assert!(g.report_roots(&q.replace(" INTO T2", "")).is_none());
+        assert!(
+            g.report_roots(&q.replace("SELECT X FROM T4", "SELECT X INTO T5 FROM T4"))
+                .is_none()
+        );
+    }
+}

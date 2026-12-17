@@ -196,3 +196,29 @@ pub(super) async fn check_recovery() {
     relay.abort();
     assert_eq!(recovered, (200, json!({"status":"ready"})));
 }
+
+#[tokio::test]
+async fn prepared_text_cannot_reuse_gateway_authorization() {
+    let (router, listener) = gateway_fixture().await;
+    let (code, prepared) = call(
+        &router,
+        "/api/prepare_query",
+        json!({"query":"SELECT * FROM Catalog.Items"}),
+    )
+    .await;
+    assert_eq!(code, 200);
+    for (state, expected) in [
+        ("42501", "report_access_denied"),
+        ("28P01", "authentication_failed"),
+    ] {
+        let ((_, body), ()) = tokio::join!(
+            call(
+                &router,
+                "/api/explain_query",
+                json!({"query":prepared["query_id"]})
+            ),
+            refuse(&listener, state, "sensitive message")
+        );
+        assert_eq!(body, json!({"error":expected}));
+    }
+}

@@ -9,6 +9,7 @@ repository = "https://github.com/dobpilot/open-sdbl"
 publish = false
 
 [dependencies]
+getrandom = "0.4"
 open-sdbl = { path = "../.." }
 open-sdbl-pgwire-client = { path = "../open-sdbl-pgwire-client", version = "0.12.0", features = ["schema"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }

@@ -1,6 +1,8 @@
 //! SDBL report analysis over MCP and JSON HTTP.
 mod config;
+mod inspection;
 mod partitioning;
+mod queries;
 mod sources;
 mod transport;
 
@@ -10,6 +12,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct App {
+    queries: queries::Store,
     gateway: GatewayConfig,
 }
 
@@ -20,11 +23,7 @@ macro_rules! proxy {
             $(
                 async fn $method(&self, args: $input) -> Answer {
                     let result = self.gateway.connect().await?.$method(args).await?;
-                    if result.get("error").is_some() {
-                        Err(Failure(result))
-                    } else {
-                        Ok(result)
-                    }
+                    answer(result)
                 }
             )*
         }
@@ -33,11 +32,42 @@ macro_rules! proxy {
 proxy!(
     database_overview(Overview),
     list_objects(Search),
+    list_enum_values(EnumValues),
     describe_object(Describe),
-    relation_statistics(Relations),
-    explain_query(Explain),
-    validate_optimization(Validate)
+    relation_statistics(Relations)
 );
+
+fn answer(value: Value) -> Answer {
+    if value.get("error").is_some() {
+        Err(Failure(value))
+    } else {
+        Ok(value)
+    }
+}
+
+impl App {
+    async fn explain_query(&self, mut args: Explain) -> Answer {
+        self.queries.resolve(&mut args.query)?;
+        if !valid_lists(&args.parameters) {
+            return Err(Failure::new("invalid_parameter"));
+        }
+        answer(self.gateway.connect().await?.explain_query(args).await?)
+    }
+    async fn validate_optimization(&self, mut args: Validate) -> Answer {
+        self.queries.resolve(&mut args.original)?;
+        self.queries.resolve(&mut args.candidate)?;
+        if !valid_lists(&args.parameters) {
+            return Err(Failure::new("invalid_parameter"));
+        }
+        answer(
+            self.gateway
+                .connect()
+                .await?
+                .validate_optimization(args)
+                .await?,
+        )
+    }
+}
 
 #[derive(Debug)]
 struct Failure(Value);
@@ -114,7 +144,10 @@ async fn main() -> Result<(), String> {
         println!("MCP configuration OK");
         return Ok(());
     }
-    let app = Arc::new(App { gateway });
+    let app = Arc::new(App {
+        gateway,
+        queries: Default::default(),
+    });
     let router = transport::router(app, hosts, token);
     let listener = tokio::net::TcpListener::bind(bind)
         .await

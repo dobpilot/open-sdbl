@@ -11,6 +11,7 @@ mod availability;
 const TOKEN: &str = "test-credential-only-for-local-requests";
 pub(crate) fn fixture() -> App {
     App {
+        queries: Default::default(),
         gateway: GatewayConfig {
             host: "127.0.0.1".into(),
             port: 1,
@@ -156,7 +157,7 @@ async fn discovery_and_schema_match() {
         serde_json::from_str::<Value>(include_str!("../openapi.json")).unwrap()
     );
     assert_eq!(schema["security"], json!([{"bearerAuth":[]}]));
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 13);
     assert!(
         tools
             .iter()
@@ -167,6 +168,9 @@ async fn discovery_and_schema_match() {
         let name = tool["name"].as_str().unwrap();
         let operation = &schema["paths"][format!("/api/{name}")]["post"];
         assert_eq!(operation["operationId"], name);
+        let read = !matches!(name, "prepare_query" | "validate_optimization");
+        assert_eq!(operation["x-readOnlyHint"], read);
+        assert_eq!(tool["annotations"]["readOnlyHint"], read);
         for (status, kind) in [
             ("429", "Busy"),
             ("503", "DependencyUnavailable"),
@@ -192,6 +196,29 @@ async fn discovery_and_schema_match() {
         ) {
             let fields = &input["properties"];
             let value = &fields["parameters"]["items"]["properties"]["value"];
+            let list = value["oneOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["properties"]["type"]["const"] == "list")
+                .unwrap();
+            let items = &list["properties"]["items"];
+            assert_eq!(items["maxItems"], 100);
+            assert_eq!(items["minItems"], 1);
+            let kinds = items["items"]["oneOf"].as_array().unwrap();
+            assert!(
+                kinds
+                    .iter()
+                    .all(|s| s["properties"]["type"]["const"] != "list"
+                        && s["properties"]["type"]["const"] != "null")
+            );
+            assert_eq!(
+                kinds
+                    .iter()
+                    .filter(|s| s["properties"]["type"]["const"] == "date")
+                    .count(),
+                2
+            );
             let dates: Vec<_> = value["oneOf"]
                 .as_array()
                 .unwrap()
@@ -212,7 +239,12 @@ async fn discovery_and_schema_match() {
                         && s["properties"]["value"]["pattern"].is_string())
             );
             if name == "analyze_partitioning" {
-                assert_eq!(&fields["key_samples"]["items"], value);
+                let samples = fields["key_samples"]["items"]["oneOf"].as_array().unwrap();
+                assert!(
+                    samples
+                        .iter()
+                        .all(|s| s["properties"]["type"]["const"] != "list")
+                );
             }
         }
         if let Some(fields) = input["properties"].as_object() {
@@ -222,7 +254,7 @@ async fn discovery_and_schema_match() {
         }
         let (max, required) = match name {
             "list_objects" => (100, Value::Null),
-            "describe_object" => (100, json!(["name"])),
+            "describe_object" | "list_enum_values" => (100, json!(["name"])),
             "report_resources" => (100, json!(["report"])),
             "report_source" | "report_datasets" => {
                 assert_eq!(input["properties"]["path"]["type"], "string");
@@ -343,6 +375,17 @@ async fn gateway_fixture_client() {
     .await;
     assert_eq!(status, 422);
     assert_eq!(error, json!({"error":"report_or_resource_unavailable"}));
+    let batch = json!({"query":"ВЫБРАТЬ &Дата КАК Период, 1 КАК Номер ПОМЕСТИТЬ ВТ; ВЫБРАТЬ ВТ.Номер ИЗ ВТ ГДЕ ВТ.Период МЕЖДУ &С И &До И ВТ.Номер В (&Список)"});
+    let reference = call("/api/prepare_query", batch.clone()).await;
+    assert_eq!(
+        call("/api/inspect_query", batch).await["statements"][1]["dependencies"],
+        json!([0])
+    );
+    let batch_args = json!({"query":reference["query_id"],"start_date":"2026-11-01","end_exclusive":"2026-12-01",
+        "start_parameter":"С","end_parameter":"До","inclusive_end":true,"window_days":[1,7],
+        "parameters":[{"name":"Дата","value":{"type":"date","value":"2026-11-15"}},{"name":"Список","value":{"type":"list","items":[{"type":"number","unscaled":1},{"type":"number","unscaled":2}]}}]});
+    let batch_plans = call("/api/analyze_partitioning", batch_args).await;
+    assert_eq!(batch_plans["plan_count"], 36);
     let overview = call("/api/database_overview", json!({})).await;
     assert_eq!(overview["provider"], "postgres");
     assert_eq!(overview["compare_enabled"], false);
@@ -350,15 +393,23 @@ async fn gateway_fixture_client() {
         "query":r#"ВЫБРАТЬ Д.Период КАК Дата ИЗ
             (ВЫБРАТЬ &Дата КАК Период, "A" КАК Категория) КАК Д
             ГДЕ Д.Период >= &С И Д.Период < &До
-            И (НЕ &ИспользоватьКлюч ИЛИ Д.Категория = &Категория)"#,
+            И Д.Категория В (&Виды) И (НЕ &ИспользоватьКлюч ИЛИ Д.Категория = &Категория)"#,
         "start_parameter":"С","end_parameter":"До","inclusive_end":false,
         "start_date":"2026-04-01","end_exclusive":"2026-05-01",
-        "parameters":[{"name":"Дата","value":{"type":"date","value":"2026-04-07"}}],
+        "parameters":[{"name":"Дата","value":{"type":"date","value":"2026-04-07"}},{"name":"Виды","value":{"type":"list","items":[{"type":"string","value":"A"},{"type":"string","value":"B"}]}}],
         "window_days":[7],
         "key_parameter":"Категория","key_enabled_parameter":"ИспользоватьКлюч",
         "key_samples":[{"type":"string","value":"sample-not-for-output"},{"type":"string","value":"A"}]
     });
     let http = call("/api/analyze_partitioning", partition_args.clone()).await;
+    let prepared = call(
+        "/api/prepare_query",
+        json!({"query":partition_args["query"]}),
+    )
+    .await;
+    let mut by_ref = partition_args.clone();
+    by_ref["query"] = prepared["query_id"].clone();
+    assert_eq!(call("/api/analyze_partitioning", by_ref).await, http);
     let native = call(
         "/mcp",
         json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
@@ -409,7 +460,15 @@ async fn gateway_fixture_client() {
         {"name":"НачалоПериода","value":{"type":"date","value":"2026-11-01"}},
         {"name":"КонецПериода","value":{"type":"date","value":"2026-11-02T00:00:00"}}
     ]);
-    for text in [query, long.as_str()] {
+    let prepared = call("/api/prepare_query", json!({"query":long})).await;
+    let id = prepared["query_id"].as_str().unwrap();
+    let mixed = call(
+        "/api/validate_optimization",
+        json!({"original":id,"candidate":query,"parameters":iso_parameters}),
+    )
+    .await;
+    assert_eq!(mixed["columns_match"], true);
+    for text in [query, long.as_str(), id] {
         let args = json!({"query":text,"parameters":[
             {"name":"НачалоПериода","value":{"type":"date","year":2026,"month":11,"day":1}},
             {"name":"КонецПериода","value":{"type":"date","year":2026,"month":11,"day":2}}
@@ -483,4 +542,97 @@ async fn gateway_fixture_client() {
     )
     .await;
     assert_eq!(result, explicit_nulls);
+}
+
+#[tokio::test]
+async fn inspection_is_local_and_literal_free() {
+    let args = json!({"query":"SELECT -SUM(M.Qty) AS Q FROM Movements AS M WHERE M.Label = \"private\" AND M.Kind IN (&Kinds)","parameter_names":["unused"]});
+    let (code, http) = post("/api/inspect_query", args.clone()).await;
+    assert_eq!(code, 200);
+    assert_eq!(http["missing"], json!(["Kinds"]));
+    assert_eq!(http["unused"], json!(["unused"]));
+    assert_eq!(
+        http["statements"][0]["branches"][0]["clauses"][0]["sign"],
+        -1
+    );
+    assert!(!http.to_string().contains("private"));
+    let (_,mcp)=post("/mcp",json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"inspect_query","arguments":args}})).await;
+    assert_eq!(mcp["result"]["structuredContent"], http);
+    assert_eq!(
+        post("/api/inspect_query", json!({"query":"{bad"})).await.0,
+        422
+    );
+    assert_eq!(
+        request("/api/inspect_query", json!({}), None, "localhost", false)
+            .await
+            .0,
+        401
+    );
+}
+
+#[test]
+fn aggregate_list_budget() {
+    let mut p: Vec<Parameter> = (0..11)
+        .map(|i| Parameter {
+            name: format!("p{i}"),
+            value: Input::List {
+                items: vec![Scalar::Boolean { value: true }; 100],
+            },
+        })
+        .collect();
+    assert!(!valid_lists(&p));
+    p.pop();
+    assert!(valid_lists(&p));
+}
+
+#[tokio::test]
+async fn prepared_across_transports() {
+    let router = service();
+    let query = format!("// {}\nSELECT &Key AS X", "ю".repeat(3000));
+    let (status, result) = request_on(
+        router.clone(),
+        "/api/prepare_query",
+        json!({"query":query}),
+        Some(TOKEN),
+        "localhost",
+        false,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let id = &result["query_id"];
+    assert_eq!(result["expires_in_seconds"], 900);
+    assert!(!result.to_string().contains("SELECT"));
+    let (_,mcp)=request_on(router.clone(),"/mcp",json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"inspect_query","arguments":{"query":id}}}),Some(TOKEN),"localhost",false).await;
+    let (_, inline) = post("/api/inspect_query", json!({"query":query})).await;
+    assert_eq!(mcp["result"]["structuredContent"], inline);
+    assert_eq!(
+        request_on(
+            router,
+            "/api/inspect_query",
+            json!({"query":id}),
+            None,
+            "localhost",
+            false
+        )
+        .await
+        .0,
+        401
+    );
+    for (path, body) in [
+        ("/api/explain_query", json!({"query":id})),
+        ("/api/inspect_query", json!({"query":id})),
+        (
+            "/api/validate_optimization",
+            json!({"original":"SELECT 1","candidate":id}),
+        ),
+        (
+            "/api/analyze_partitioning",
+            json!({"query":id,"start_date":"2026-11-01","end_exclusive":"2026-11-02","start_parameter":"a","end_parameter":"b","inclusive_end":false}),
+        ),
+    ] {
+        assert_eq!(
+            post(path, body).await,
+            (422, json!({"error":"query_unavailable"}))
+        );
+    }
 }

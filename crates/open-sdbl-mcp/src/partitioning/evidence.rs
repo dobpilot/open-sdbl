@@ -9,11 +9,19 @@ struct Plan {
     storage_withheld: bool,
     warning_count: usize,
     roots: Vec<usize>,
+    #[serde(default)]
+    statement_roots: Option<Vec<StatementRoot>>,
     stages: Vec<Stage>,
     tables: Vec<Table>,
     native_plan: Option<Vec<Operator>>,
     #[serde(default)]
     nested_plans: Vec<Option<Vec<Operator>>>,
+}
+
+#[derive(Deserialize)]
+struct StatementRoot {
+    stage: usize,
+    role: String,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +122,19 @@ impl Evidence {
         let [root] = p.roots.as_slice() else {
             return Err(invalid());
         };
+        if let Some(statements) = &p.statement_roots {
+            let Some((result, producers)) = statements.split_last() else {
+                return Err(invalid());
+            };
+            if result.stage != *root
+                || result.role != "result"
+                || producers
+                    .iter()
+                    .any(|s| s.role != "placement" || s.stage >= *root)
+            {
+                return Err(invalid());
+            }
+        }
         let root = p
             .stages
             .get(*root)
@@ -339,6 +360,17 @@ mod tests {
                 {"operation":"Index Seek","table":"other","index":"key_idx","inputs":[]}
             ]}]
         })
+    }
+
+    #[test]
+    fn final_root_only() {
+        let mut v = plan(Some(5.), "Seq Scan");
+        v["statement_roots"] = json!([{"role":"placement","stage":0},{"role":"result","stage":1}]);
+        let result = Evidence::read(v.clone(), &mut BTreeSet::new()).unwrap();
+        assert_eq!(result.estimated_output_rows, Some(5.));
+        assert_eq!(result.full_scans, Some(1));
+        v["roots"] = json!([0]);
+        assert!(Evidence::read(v, &mut BTreeSet::new()).is_err());
     }
 
     #[test]

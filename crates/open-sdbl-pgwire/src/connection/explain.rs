@@ -93,6 +93,7 @@ pub(super) fn prefix(text: &str) -> Result<Option<(Mode, String)>, ErrorFields> 
 struct Request {
     query: Option<CompiledQuery>,
     graph: QueryStages,
+    statement_roots: Option<Vec<open_sdbl::query::analysis::StatementRoot>>,
     mode: Mode,
     scoped: bool,
     hide_storage: bool,
@@ -447,7 +448,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     })
                 })
             });
+        let statement_roots = mode.json.then(|| graph.report_roots(text)).flatten();
         Ok(Request {
+            statement_roots,
             query,
             graph,
             mode,
@@ -459,6 +462,9 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
     /// Skip the session entirely for local and row-scoped batches.
     async fn explain_rows(&mut self, request: Request) -> Result<Lines, ErrorFields> {
         if request.mode.json {
+            if request.statement_roots.is_none() || request.query.is_none() {
+                return Err(ErrorFields::error("0A000", "single_report_required"));
+            }
             let mut lines = Lines::default();
             lines.push(&self.json_plan(&request).await?.to_string())?;
             return Ok(lines);

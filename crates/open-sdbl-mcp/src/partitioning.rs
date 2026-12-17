@@ -1,6 +1,7 @@
 //! Compare bounded sets of estimates from an authenticated gateway.
 mod evidence;
 mod request;
+mod temporal;
 
 pub(super) use request::Partitioning;
 
@@ -34,7 +35,8 @@ impl Planner {
 }
 
 impl App {
-    pub async fn analyze_partitioning(&self, args: Partitioning) -> Answer {
+    pub async fn analyze_partitioning(&self, mut args: Partitioning) -> Answer {
+        self.queries.resolve(&mut args.query)?;
         let mut schedule = args.schedule()?;
         let mut planner = Planner {
             gateway: self.gateway.connect().await?,
@@ -83,6 +85,13 @@ impl App {
         if planner.risks.contains("cross_window_match_loss") {
             checks.push("Keep the related event's business period fixed. Vary only the driving movement dates and verify matches across windows.");
         }
+        if planner.risks.contains("asymmetric_transfer_filters")
+            || planner.risks.contains("review_temporal_dependencies")
+        {
+            checks.push(
+                "Review movement and event predicates in both signed branches before splitting.",
+            );
+        }
         if planner.risks.contains("key_coverage_unverified") {
             checks.push("Verify that sampled keys are disjoint and exhaustive before treating their sum as a whole-period estimate.");
         }
@@ -91,7 +100,7 @@ impl App {
         }
         Ok(json!({
             "days":days,"plan_count":planner.plans,"baseline":baseline,"strategies":strategies,
-            "risks":planner.risks,"checks":checks,"equivalence":"unverified",
+            "temporal":schedule.temporal,"risks":planner.risks,"checks":checks,"equivalence":"unverified",
             "scan_basis":"One table population per planned full rowstore scan. Excludes loops and index-only work. Not measured I/O."
         }))
     }
@@ -134,7 +143,7 @@ pub(super) fn response_schema() -> serde_json::Value {
         evidence["properties"][field] = count.clone();
     }
     json!({"type":"object","properties":{
-        "days":count,"plan_count":count,"risks":strings,"checks":strings,
+        "days":count,"plan_count":count,"temporal":{"type":"array","items":{"type":"object"}},"risks":strings,"checks":strings,
         "equivalence":{"enum":["unverified"]},"scan_basis":{"type":"string"},
         "baseline":baseline,"strategies":{"type":"array","items":{"type":"object","properties":{
             "kind":{"enum":["calendar","key_samples"]},

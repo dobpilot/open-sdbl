@@ -20,7 +20,6 @@ mod postgres;
 
 use crate::metadata::{MetadataSnapshot, SnapshotFingerprint};
 
-pub use core::analysis;
 pub use core::{
     AccessDecision, AccessRestriction, BoundaryKind, ColumnKind, ColumnOrigin,
     CommonSettingsSeparation, CompileOptions, CompiledColumn, CompiledQuery, CompositeResultMember,
@@ -35,6 +34,7 @@ pub use core::{
     find_metadata_object, object_query_name, query_metadata_references, queryable_field_catalog,
     queryable_fields,
 };
+pub use core::{analysis, inspection};
 pub use mssql::{InvalidMsSqlYearOffset, MsSqlBackend, MsSqlDialectLevel};
 pub use postgres::PostgresBackend;
 

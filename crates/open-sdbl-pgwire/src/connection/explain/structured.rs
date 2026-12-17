@@ -14,7 +14,7 @@ fn bind(
     input: Vec<Parameter>,
 ) -> Result<Vec<QueryParameter>, Failure> {
     let invalid = || Failure::new("invalid_parameter");
-    if input.len() > 128 {
+    if input.len() > 128 || !valid_lists(&input) {
         return Err(invalid());
     }
     let mut names = BTreeSet::new();
@@ -26,49 +26,62 @@ fn bind(
                 return Err(invalid());
             }
             let value = match value {
-                Input::Null => ParameterValue::Null,
-                Input::String { value } => ParameterValue::String(value),
-                Input::Boolean { value } => ParameterValue::Boolean(value),
-                Input::Number { unscaled, scale } if scale <= 38 => ParameterValue::Number {
-                    unscaled: unscaled.into(),
-                    scale,
-                },
-                Input::Date {
-                    year,
-                    month,
-                    day,
-                    hour,
-                    minute,
-                    second,
-                } => ParameterValue::Date(
-                    ParameterDate::new(year, month, day, hour, minute, second)
-                        .map_err(|_| invalid())?,
+                Input::List { items } => ParameterValue::List(
+                    items
+                        .into_iter()
+                        .map(|item| scalar(snapshot, visible, item.into()))
+                        .collect::<Result<Vec<_>, _>>()?,
                 ),
-                Input::Uuid { value } => {
-                    ParameterValue::Uuid(value.parse().map_err(|_| invalid())?)
-                }
-                Input::Reference { object, hex }
-                    if hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()) =>
-                {
-                    if !visible.contains(&object) {
-                        return Err(invalid());
-                    }
-                    let obj = find_metadata_object(snapshot, &object).map_err(|_| invalid())?;
-                    let mut id = [0; 16];
-                    for (i, b) in id.iter_mut().enumerate() {
-                        *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16)
-                            .map_err(|_| invalid())?;
-                    }
-                    ParameterValue::Reference {
-                        object: ObjectId::from(&obj.guid),
-                        id,
-                    }
-                }
-                _ => return Err(invalid()),
+                item => scalar(snapshot, visible, item)?,
             };
             Ok(QueryParameter::new(name, value))
         })
         .collect()
+}
+
+fn scalar(
+    snapshot: &MetadataSnapshot,
+    visible: &BTreeSet<String>,
+    value: Input,
+) -> Result<ParameterValue, Failure> {
+    let invalid = || Failure::new("invalid_parameter");
+    Ok(match value {
+        Input::Null => ParameterValue::Null,
+        Input::String { value } => ParameterValue::String(value),
+        Input::Boolean { value } => ParameterValue::Boolean(value),
+        Input::Number { unscaled, scale } if scale <= 38 => ParameterValue::Number {
+            unscaled: unscaled.into(),
+            scale,
+        },
+        Input::Date {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+        } => ParameterValue::Date(
+            ParameterDate::new(year, month, day, hour, minute, second).map_err(|_| invalid())?,
+        ),
+        Input::Uuid { value } => ParameterValue::Uuid(value.parse().map_err(|_| invalid())?),
+        Input::Reference { object, hex }
+            if hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            if !visible.contains(&object) {
+                return Err(invalid());
+            }
+            let obj = find_metadata_object(snapshot, &object).map_err(|_| invalid())?;
+            let mut id = [0; 16];
+            for (i, b) in id.iter_mut().enumerate() {
+                *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).map_err(|_| invalid())?;
+            }
+            ParameterValue::Reference {
+                object: ObjectId::from(&obj.guid),
+                id,
+            }
+        }
+        _ => return Err(invalid()),
+    })
 }
 
 fn operation(op: &StageOperation) -> &'static str {
@@ -233,7 +246,10 @@ impl Request {
             .map(|n| json!({"label":n.label,"position":n.position,"columns":columns(snapshot,&n.columns,visible)}))
             .collect::<Vec<_>>();
         json!({"columns":query.map(|q|columns(snapshot,&q.columns,visible)).unwrap_or_default(),"nested":nested,"stages":stages,"tables":tables,
-            "roots":self.graph.roots.iter().map(|(_,i)|i).collect::<Vec<_>>(),"withheld":self.scoped,"storage_withheld":self.hide_storage,"warning_count":warnings})
+            "roots":self.graph.roots.last().map(|(_,i)|[*i]),
+            "statement_roots":self.statement_roots.iter().flatten().enumerate().map(|(i,r)|json!({
+                "statement":i,"stage":r.stage,"role":if r.placement{"placement"}else{"result"},"dependencies":r.dependencies
+            })).collect::<Vec<_>>(),"withheld":self.scoped,"storage_withheld":self.hide_storage,"warning_count":warnings})
     }
 }
 
@@ -270,7 +286,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                 "line":pos.map(|p|p.0), "column":pos.map(|p|p.1)
             }))
         })?;
-        if request.graph.roots.len() != 1 || request.query.is_none() {
+        if request.statement_roots.is_none() || request.query.is_none() {
             return Err(Failure::new("single_report_required"));
         }
         if request.graph.stages.len() > 512

@@ -42,6 +42,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                     Ok(overview(self.catalog(), state.dialect(), enabled, size))
                 }
                 Action::List => list(self.catalog(), decode(&args[0])?),
+                Action::EnumValues => enum_values(self.catalog(), state, decode(&args[0])?),
                 Action::Describe => {
                     describe(self.catalog(), state.snapshot(), decode(&args[0])?, true)
                 }
@@ -55,6 +56,7 @@ impl<E: Engine, S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Client<E, S>
                         self.catalog(),
                         state.snapshot(),
                         Describe {
+                            compact: false,
                             name: args[0].to_string(),
                             offset: 0,
                             limit: None,
@@ -128,6 +130,44 @@ fn list(cat: &Catalog, args: Search) -> Answer {
         json!({"total":objects.len(),"offset":args.offset,"objects":objects.iter().skip(args.offset).take(size).collect::<Vec<_>>()}),
     )
 }
+fn enum_values(cat: &Catalog, state: &GatewayState, args: EnumValues) -> Answer {
+    let size = limit(args.limit)?;
+    let key = args.name.to_lowercase();
+    let source = cat
+        .candidates
+        .iter()
+        .find(|c| name(c).to_lowercase() == key)
+        .ok_or_else(|| Failure::new("unknown_object"))?;
+    let snapshot = state.snapshot();
+    let object = find_metadata_object(snapshot, &name(source))
+        .map_err(|_| Failure::new("unknown_object"))?;
+    if object.kind != Some(open_sdbl::metadata::MetadataKind::Enumeration) {
+        return Err(Failure::new("not_enumeration"));
+    }
+    let header = state
+        .inspection()
+        .and_then(|index| index.enum_members.get(&object.guid));
+    let members = if let Some(items) = header {
+        items.iter().map(String::as_str).collect::<Vec<_>>()
+    } else {
+        let owner = ObjectId::from(&object.guid);
+        snapshot
+            .values()
+            .iter()
+            .filter(|v| v.owner == owner)
+            .map(|v| v.name.as_str())
+            .collect()
+    };
+    if members.is_empty() && header.is_none() {
+        return Ok(
+            json!({"available":false,"values":null,"total":null,"offset":args.offset,"next_offset":null}),
+        );
+    }
+    let end = args.offset.saturating_add(size).min(members.len());
+    Ok(
+        json!({"available":true,"values":members.iter().skip(args.offset).take(size).collect::<Vec<_>>(),"total":members.len(),"offset":args.offset,"next_offset":(end<members.len()).then_some(end)}),
+    )
+}
 fn describe(cat: &Catalog, snapshot: &MetadataSnapshot, args: Describe, paginate: bool) -> Answer {
     let key = args.name.to_lowercase();
     let source = cat
@@ -178,6 +218,20 @@ fn describe(cat: &Catalog, snapshot: &MetadataSnapshot, args: Describe, paginate
         if index < args.offset || attributes.len() >= size {
             continue;
         }
+        if args.compact {
+            let mut types = Vec::new();
+            for column in &field.columns {
+                let mut kind = column_kind(snapshot, &column.kind, &visible);
+                if let Some(fields) = kind.as_object_mut() {
+                    fields.remove("objects");
+                }
+                if !types.contains(&kind) {
+                    types.push(kind)
+                }
+            }
+            attributes.push(json!({"name":field.name,"types":types,"reference_targets":targets}));
+            continue;
+        }
         let columns = field
             .columns
             .iter()
@@ -196,6 +250,11 @@ fn describe(cat: &Catalog, snapshot: &MetadataSnapshot, args: Describe, paginate
             "reference_targets": targets,
             "columns": columns
         }));
+    }
+    if args.compact {
+        return Ok(
+            json!({"name":object_query_name(snapshot,object),"total":fields.len(),"offset":args.offset,"attributes":attributes}),
+        );
     }
     let columns = fields
         .iter()

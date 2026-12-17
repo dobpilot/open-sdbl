@@ -18,7 +18,7 @@
 
 При настройке произвольного заголовка укажите целиком `Authorization: Bearer <секрет>`. Передавайте секрет через защищённое поле подключения. Он не должен попадать в запрос модели, документацию или журнал прокси. Учётные данные СУБД нужны только процессу pgwire gateway.
 
-Для нативного MCP укажите `https://sdbl.example.org/mcp` и тот же заголовок, выберите «Запросить инструменты нативного MCP». Транспорт Streamable HTTP работает без состояния сессии. Один агент может использовать любой из этих двух способов. Повторно импортировать те же десять действий не требуется.
+Для нативного MCP укажите `https://sdbl.example.org/mcp` и тот же заголовок, выберите «Запросить инструменты нативного MCP». Транспорт Streamable HTTP работает без состояния сессии. Один агент может использовать любой из этих двух способов. Повторно импортировать те же действия не требуется.
 
 ### Получение схемы через HTTP
 
@@ -62,7 +62,7 @@ printf 'Authorization: Bearer %s\n' "$(sudo cat "$token_file")" |
   jq -r '.result.tools[].name'
 ```
 
-Оба списка должны содержать одни и те же десять имён. Если видны только `database_overview`, `explain_query`, `relation_statistics` и `validate_optimization`, проверьте сохранённую схему подключения. В старом экспорте у пяти операций аргумент `limit` имел тип `["integer", "null"]`. Импортёры, ожидающие один тип на аргумент, могут пропускать такие операции.
+Оба списка должны содержать одни и те же 13 имён. Если видны только `database_overview`, `explain_query`, `relation_statistics` и `validate_optimization`, проверьте сохранённую схему подключения. В старом экспорте у пяти операций аргумент `limit` имел тип `["integer", "null"]`. Импортёры, ожидающие один тип на аргумент, могут пропускать такие операции.
 
 Для подключения через OpenAPI заново импортируйте [openapi.json](openapi.json) из этой версии проекта. Для нативного MCP обновите сервер и повторите «Запросить инструменты нативного MCP». Проверьте выбор инструментов в активном сценарии и сделайте пробный вызов в новом чате.
 
@@ -128,13 +128,13 @@ sudo systemctl status open-sdbl-pgwire@sales.service --no-pager
 
 ## Запуск
 
-Сначала обновите [шлюз open-sdbl](../../README.md#шлюз). Все десять инструментов используют одну цепочку доступа.
+Сначала обновите [шлюз open-sdbl](../../README.md#шлюз). Для чтения метаданных и оценки планов используется одна цепочка доступа. inspect_query и prepare_query работают локально в процессе MCP.
 
 ```text
 AI-Factory → HTTPS (MCP или OpenAPI) → open-sdbl-mcp → pgwire → PostgreSQL или SQL Server
 ```
 
-В шлюзе настройте соединение с СУБД, права 1С и параметры разделения. Используйте учётную запись СУБД только для чтения. Для оценочного плана SQL Server требуется право `SHOWPLAN`. Удалите прежние реквизиты подключения к СУБД из окружения MCP. MCP обращается только к шлюзу. При его недоступности вызовы завершаются ошибкой.
+В шлюзе настройте соединение с СУБД, права 1С и параметры разделения. Используйте учётную запись СУБД только для чтения. Для оценочного плана SQL Server требуется право `SHOWPLAN`. Удалите прежние реквизиты подключения к СУБД из окружения MCP. MCP обращается только к шлюзу. При его недоступности зависимые вызовы завершаются ошибкой.
 
 Из корня workspace с Rust 1.88 или новее выполните `cargo build` для сборки CLI и MCP в `target/debug/` или `cargo build --release --locked` для сборки обоих в `target/release/`.
 
@@ -354,6 +354,9 @@ sudo journalctl -u open-sdbl-mcp@sales.service -f
 | `report_datasets` | Текст SDBL, имя набора и имена параметров |
 | `database_overview` | Тело `{}`. Размер текущей базы в байтах для администратора 1С и доступность сравнения. Для остальных пользователей размеры базы равны `null`. PostgreSQL использует `pg_database_size`, SQL Server суммирует выделенные файлы ROWS и LOG, включая свободное место внутри файлов. FILESTREAM не входит в итог |
 | `list_objects` | `{"search":"Банк","offset":0,"limit":20}`. Поиск по имени без учёта регистра. Предел страницы от 1 до 100, по умолчанию 50 |
+| `inspect_query` | Разбор SDBL до привязки значений. |
+| `prepare_query` | Хранение точного текста в памяти на 15 минут. |
+| `list_enum_values` | Имена значений видимого перечисления по порядку объявления. |
 | `describe_object` | `{"name":"Справочник.КлассификаторБанков"}`. Атрибуты с типами, целевыми объектами ссылок, физическими колонками и ключами индексов в порядке следования. Поле `dependencies` показывает видимые объекты, на которые ссылаются поля. Для полей поддерживается такая же разбивка на страницы |
 | `relation_statistics` | `{"names":["Справочник.КлассификаторБанков"]}`. От 1 до 64 имён, включая табличные части. Размеры и оценки читаются при вызове. Для разделённого или неоднозначного хранения измерения недоступны |
 | `explain_query` | Компиляция, этапы, входы, оценки после фильтра, основание оценки, индексы, замечания и по запросу оценочный план СУБД |
@@ -457,6 +460,71 @@ cargo test --locked -p open-sdbl-pgwire --lib mcp_report_roundtrip -- --ignored
 cargo run --locked -q -p open-sdbl-mcp -- --openapi > crates/open-sdbl-mcp/openapi.json
 ```
 
-Сквозной тест `mcp_report_roundtrip` поднимает pgwire на loopback с тестовой учётной записью и синтетическими данными. Он проверяет все десять инструментов, включая разбор встроенного отчёта, ERF и EPF. Экспорт схемы работает без подключения к шлюзу. Тест сверяет сохранённый файл с ответом сервера.
+Сквозной тест `mcp_report_roundtrip` поднимает pgwire на loopback с тестовой учётной записью и синтетическими данными. Он проверяет загрузку запроса по query_id, расчёт 36 планов, разбор встроенного отчёта, ERF и EPF. Экспорт схемы работает без подключения к шлюзу. Тест сверяет сохранённый файл с ответом сервера.
 
 Проверка двух временных служб в Linux с доступным пользовательским systemd выполняется командами `cargo build --locked -p open-sdbl-mcp` и `python3 crates/open-sdbl-mcp/tests/systemd.py`. Тест использует loopback, временные файлы и синтетические токены.
+
+## Политика подключения AI Factory
+
+MCP передаёт `annotations.readOnlyHint`, OpenAPI передаёт `x-readOnlyHint` в операции POST. Если импортёр игнорирует подсказку, оператор может разрешить чтение без дополнительных подтверждений для report_resources, report_source, report_datasets, database_overview, list_objects, describe_object, inspect_query, relation_statistics, explain_query и analyze_partitioning. Права шлюза сохраняются. Операции хранения prepare_query и сравнения validate_optimization требуют отдельного решения. Для сравнения строк нужны и разрешение оператора шлюза, и compare_rows=true.
+
+### Structural inspection
+
+Call `inspect_query` via MCP or POST `/api/inspect_query` with
+`{"query":"SELECT -SUM(M.Qty) AS Q FROM Movements AS M WHERE M.Kind IN (&Kinds)","parameter_names":["Kinds"]}`.
+Use the complete source up to 65536 UTF-8 bytes. Parameter names are optional.
+The result lists zero-based statements, temporary dependencies, parent branch
+indices, set scopes and clauses. Tokens preserve aliases, join keys and filters
+with literals masked. Positions use byte offsets and one-based Unicode lines
+and columns. A negative sign describes syntax only. Conditional DCS spans or
+a parser diagnostic make the inventory partial. Inspection never binds or
+executes a report. Send compilable SDBL and typed values separately for plans.
+
+### One result from a batch
+
+Structured EXPLAIN, validation and partition analysis accept temporary placements followed by one final SELECT. Each `statement_roots` entry gives a zero-based statement, stage, role and producer dependencies. Only the final stage appears in `roots`. The gateway compiles on isolated temporary definitions. Two independent outputs or a placement alone produce `single_report_required`. Missing values fail compilation. Limits remain 64 KiB of input, 512 stages and 1 MiB of compiled SQL. Missing native estimates remain unknown. Estimated rows do not establish equivalence.
+
+Partition analysis reports `temporal` entries for supported joined date
+predicates. The zero-based statement and branch, moving_fields, fixed_fields
+and consumers identify the evidence. Both event and movement dates moving
+can lose pairs across days. Fix delivery to the November business interval
+while varying the movement date. Two transfer legs can reuse that movement
+pair. Review `asymmetric_transfer_filters` and `review_temporal_dependencies`
+before splitting. For 2026-11-01 through exclusive 2026-12-01, [1,7] requests
+one baseline and 35 windows. Check both signs per centre and item independently.
+
+Use `describe_object` with `{"name":"Справочник.Номенклатура","compact":true,"limit":20}`
+for a field page with logical types and visible reference targets. Multiple
+types can occur for compound fields. Omit compact to inspect physical indexes.
+
+Use `list_enum_values` with `{"name":"Перечисление.Операции","offset":0,"limit":50}`
+and follow next_offset. The service pages 1–100 symbolic names from visible
+configuration metadata in declaration order. An unavailable collection has
+available=false and null values and total. A confirmed empty collection has
+available=true and total zero. The field count in describe_object describes
+attributes only. Include this operation in the connector's inspection policy.
+
+For `Вид В (&Виды)` pass a typed membership list, for example
+`{"name":"Виды","value":{"type":"list","items":[{"type":"string","value":"A"},{"type":"string","value":"B"}]}}`
+for a string field. Use one scalar family, one reference target and 1–100
+non-null members. Dates accept either local encoding. At most 1024 members
+can be bound across all lists in a request. Key probes remain scalar.
+An enum member name does not supply the physical reference bytes.
+
+### Reusing exact text
+
+Call `prepare_query` with `{"query":"SELECT &Item AS Item"}`. Pass the returned
+`query_id` string (including `@query/`) unchanged in `query` for inspect_query,
+explain_query and analyze_partitioning, or in `original` or `candidate` for
+validate_optimization. Inline and prepared inputs can be mixed. Parameters,
+plans and consent are never stored. Each request checks current permissions.
+The first call still requires delivery of the full text by the host.
+
+Keep requests on one MCP instance. Its fixed bearer and gateway identity
+form one trust domain. Use separate instances and credentials for isolated
+users. Treat IDs as sensitive and omit them and request bodies from logs.
+The process keeps at most 128 texts of up to 64 KiB each, evicting the
+oldest first. References expire 900 seconds after creation. Restart to
+rotate credentials and invalidate all references. Missing, foreign, expired
+and evicted references return `query_unavailable`. Re-import both tool
+descriptions after upgrades. Inline text remains usable without affinity.

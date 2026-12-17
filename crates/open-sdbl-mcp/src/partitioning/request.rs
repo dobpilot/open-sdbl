@@ -1,7 +1,7 @@
 use crate::Failure;
 use jiff::civil::Date;
 use open_sdbl::{Keyword, Lexer, TokenKind, query::ParameterDate};
-use open_sdbl_pgwire_client::request::{Explain, Input, Parameter};
+use open_sdbl_pgwire_client::request::{Explain, Input, Parameter, Scalar, valid_lists};
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,8 +12,8 @@ const MAX_PLANS: usize = 48;
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Partitioning {
-    /// One compilable SDBL report. Use separate parameters for any fixed business period.
-    query: String,
+    /// One compilable SDBL report or a prepared query_id. Use separate parameters for any fixed business period.
+    pub(super) query: String,
     /// Fixed typed business inputs. Exclude both window parameters and any key probe bindings.
     #[serde(default)]
     #[schemars(length(max = 126))]
@@ -40,7 +40,7 @@ pub(crate) struct Partitioning {
     key_enabled_parameter: String,
     /// Optional independent full-period probes in input order. Coverage is not assumed.
     #[serde(default)]
-    #[schemars(length(max = 8))]
+    #[schemars(with = "Vec<Scalar>", length(max = 8))]
     key_samples: Vec<Input>,
 }
 
@@ -82,6 +82,7 @@ fn valid(value: &Input) -> bool {
         Input::Reference { object, hex } => {
             !object.is_empty() && hex.len() == 32 && hex.bytes().all(|c| c.is_ascii_hexdigit())
         }
+        Input::List { items } => items.iter().all(|i| valid(&i.clone().into())),
         _ => true,
     }
 }
@@ -90,6 +91,7 @@ pub(super) struct Schedule {
     args: Partitioning,
     // Midnight boundaries including the final exclusive endpoint.
     dates: Vec<Date>,
+    pub temporal: Vec<serde_json::Value>,
     pub risks: BTreeSet<&'static str>,
 }
 
@@ -138,6 +140,9 @@ impl Partitioning {
         };
         bind(&self.start_parameter)?;
         bind(&self.end_parameter)?;
+        if !valid_lists(&self.parameters) {
+            return Err(Failure::new("invalid_parameter"));
+        }
         for p in &self.parameters {
             bind(&p.name)?;
             if !valid(&p.value) {
@@ -148,7 +153,7 @@ impl Partitioning {
             bind(&self.key_parameter)?;
             bind(&self.key_enabled_parameter)?;
             for v in &self.key_samples {
-                if matches!(v, Input::Null)
+                if matches!(v, Input::Null | Input::List { .. })
                     || !valid(v)
                     || std::mem::discriminant(first) != std::mem::discriminant(v)
                 {
@@ -158,11 +163,18 @@ impl Partitioning {
         } else if !self.key_parameter.is_empty() || !self.key_enabled_parameter.is_empty() {
             return Err(Failure::new("invalid_partition_bindings"));
         }
-        let risks = self.inspect(&bindings)?;
+        let mut risks = self.inspect(&bindings)?;
+        let temporal = super::temporal::analyze(
+            &self.query,
+            &self.start_parameter,
+            &self.end_parameter,
+            &mut risks,
+        );
         Ok(Schedule {
             args: self,
             dates,
             risks,
+            temporal,
         })
     }
 
@@ -220,9 +232,6 @@ impl Partitioning {
         }
         if counts[&self.start_parameter.to_lowercase()] > 1 || counts[&end] > 1 {
             risks.insert("shared_window_parameters");
-            if risks.contains("check_join_multiplicity") {
-                risks.insert("cross_window_match_loss");
-            }
         }
         if !self.key_samples.is_empty() {
             risks.insert("key_coverage_unverified");
@@ -313,6 +322,32 @@ mod tests {
         let sample = |i| json!(s.explain(0, 30, Some(i)).parameters.last().unwrap().value);
         assert_eq!(sample(0), sample(1));
         assert_eq!(sample(0)["hour"], 18);
+    }
+
+    #[test]
+    fn november_batch() {
+        let mut v = base();
+        v["query"] = json!(
+            "SELECT D INTO Temp FROM Movements WHERE D BETWEEN &С AND &До AND DayKey >= &Fixed AND Kind IN (&Kinds); SELECT D FROM Temp"
+        );
+        v["start_date"] = json!("2026-11-01");
+        v["end_exclusive"] = json!("2026-12-01");
+        v["window_days"] = json!([1, 7]);
+        assert!(schedule(v.clone()).is_err());
+        v["parameters"] = json!([{"name":"Fixed","value":{"type":"date","value":"2026-11-01"}},{"name":"Kinds","value":{"type":"list","items":[{"type":"number","unscaled":1},{"type":"number","unscaled":2}]}}]);
+        let s = schedule(v).unwrap();
+        let base = s.explain(0, 30, None);
+        let mut plans = 1;
+        for &width in s.widths() {
+            for start in (0..s.days()).step_by(width) {
+                let part = s.explain(start, (start + width).min(s.days()), None);
+                assert_eq!(part.query, base.query);
+                assert_eq!(json!(part.parameters[1]), json!(base.parameters[1]));
+                assert_eq!(json!(part.parameters[0]), json!(base.parameters[0]));
+                plans += 1;
+            }
+        }
+        assert_eq!(plans, 36);
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub(crate) enum Action {
     Overview,
     List,
     Describe,
+    EnumValues,
     Statistics,
     Fields,
     Indexes,
@@ -105,6 +106,7 @@ impl Function {
         Some(match name.as_str() {
             "onec_database_overview" => Self::Analysis(Action::Overview),
             "onec_list_objects" => Self::Analysis(Action::List),
+            "onec_list_enum_values" => Self::Analysis(Action::EnumValues),
             "onec_describe_object" => Self::Analysis(Action::Describe),
             "onec_relation_statistics" => Self::Analysis(Action::Statistics),
             "onec_metadata_fields" => Self::Analysis(Action::Fields),

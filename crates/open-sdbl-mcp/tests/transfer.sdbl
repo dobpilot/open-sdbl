@@ -1,0 +1,16 @@
+SELECT M.Centre AS Centre, SUM(M.Cost) AS Cost, SUM(M.Qty) AS Qty
+FROM Movements AS M
+WHERE M.Item IN (SELECT I.Item FROM Items AS I UNION ALL SELECT J.Item FROM Extras AS J)
+GROUP BY M.Centre
+UNION ALL
+SELECT M.Centre, -SUM(M.Cost), -SUM(M.Qty)
+FROM Movements AS M INNER JOIN Deliveries AS D ON M.Doc = D.Doc
+AND D.EventDate BETWEEN &MonthStart AND &MonthEnd
+WHERE M.MovementDate BETWEEN &WindowStart AND &WindowEnd
+GROUP BY M.Centre
+UNION ALL
+SELECT M.DroneCentre, SUM(M.Cost), SUM(M.Qty)
+FROM Movements AS M INNER JOIN Deliveries AS D ON M.Doc = D.Doc
+AND D.EventDate BETWEEN &MonthStart AND &MonthEnd
+WHERE M.MovementDate BETWEEN &WindowStart AND &WindowEnd
+GROUP BY M.DroneCentre
