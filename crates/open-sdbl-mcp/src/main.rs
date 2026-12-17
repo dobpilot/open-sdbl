@@ -14,6 +14,7 @@ use std::sync::Arc;
 struct App {
     queries: queries::Store,
     gateway: GatewayConfig,
+    workers: tokio::sync::Semaphore,
 }
 
 // Keep protocol and HTTP routing independent of the wire service vocabulary.
@@ -46,6 +47,14 @@ fn answer(value: Value) -> Answer {
 }
 
 impl App {
+    fn new(gateway: GatewayConfig) -> Self {
+        Self {
+            gateway,
+            queries: Default::default(),
+            workers: tokio::sync::Semaphore::new(4),
+        }
+    }
+
     async fn explain_query(&self, mut args: Explain) -> Answer {
         self.queries.resolve(&mut args.query)?;
         if !valid_lists(&args.parameters) {
@@ -144,10 +153,7 @@ async fn main() -> Result<(), String> {
         println!("MCP configuration OK");
         return Ok(());
     }
-    let app = Arc::new(App {
-        gateway,
-        queries: Default::default(),
-    });
+    let app = Arc::new(App::new(gateway));
     let router = transport::router(app, hosts, token);
     let listener = tokio::net::TcpListener::bind(bind)
         .await

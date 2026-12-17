@@ -66,13 +66,13 @@ impl Failure {
     }
 }
 
-async fn dispatch<F: Future<Output = Answer>>(
+async fn dispatch(
+    workers: &Semaphore,
     operation: &'static str,
-    task: impl FnOnce() -> F + Send + 'static,
+    task: impl Future<Output = Answer>,
 ) -> Answer {
-    static WORKERS: Semaphore = Semaphore::const_new(4);
-    let _permit = WORKERS.try_acquire().map_err(|_| Failure::new("busy"))?;
-    let result = tokio::time::timeout(Duration::from_secs(55), task())
+    let _permit = workers.try_acquire().map_err(|_| Failure::new("busy"))?;
+    let result = tokio::time::timeout(Duration::from_secs(55), task)
         .await
         .unwrap_or_else(|_| Err(Failure::new("query_timeout")));
     bounded(result).inspect_err(|err| err.log_operational(operation))
@@ -94,8 +94,7 @@ macro_rules! tools {
             $(
             #[tool(description=$help, annotations(read_only_hint=$read))]
             async fn $name(&self,Parameters(args):Parameters<$input>)->CallToolResult{
-                let app = self.app.clone();
-                match dispatch(stringify!($name), move || async move { app.$name(args).await }).await{
+                match dispatch(&self.app.workers, stringify!($name), self.app.$name(args)).await{
                     Ok(value)=>CallToolResult::structured(value),
                     Err(Failure(error))=>CallToolResult::structured_error(error),
                 }
@@ -110,7 +109,7 @@ macro_rules! tools {
                     let Ok(Json(args)) = input else {
                         return (StatusCode::BAD_REQUEST, Json(json!({"error":"invalid_input"})));
                     };
-                    match dispatch(stringify!($name), move || async move { app.$name(args).await }).await{
+                    match dispatch(&app.workers, stringify!($name), app.$name(args)).await{
                         Ok(value)=>(StatusCode::OK,Json(value)),
                         Err(error)=>(error.status(),Json(error.0)),
                     }

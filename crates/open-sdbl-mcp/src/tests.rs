@@ -10,18 +10,15 @@ mod availability;
 
 const TOKEN: &str = "test-credential-only-for-local-requests";
 pub(crate) fn fixture() -> App {
-    App {
-        queries: Default::default(),
-        gateway: GatewayConfig {
-            host: "127.0.0.1".into(),
-            port: 1,
-            user: "test".into(),
-            database: "fixture".into(),
-            password: String::new().into(),
-            ca_file: None,
-            insecure_loopback: true,
-        },
-    }
+    App::new(GatewayConfig {
+        host: "127.0.0.1".into(),
+        port: 1,
+        user: "test".into(),
+        database: "fixture".into(),
+        password: String::new().into(),
+        ca_file: None,
+        insecure_loopback: true,
+    })
 }
 
 fn service() -> Router {
@@ -71,6 +68,39 @@ async fn request_on(
 }
 async fn post(path: &str, body: Value) -> (u16, Value) {
     request(path, body, Some(TOKEN), "localhost", false).await
+}
+
+#[tokio::test]
+async fn dispatch_limit_is_shared_by_transports_in_one_instance() {
+    let app = Arc::new(fixture());
+    let router = transport::router(app.clone(), vec!["localhost".to_owned()], TOKEN.into());
+    let _busy = app.workers.try_acquire_many(4).unwrap();
+    let args = json!({"query":"SELECT 1"});
+    let path = "/api/inspect_query";
+    let blocked = request_on(
+        router.clone(),
+        path,
+        args.clone(),
+        Some(TOKEN),
+        "localhost",
+        false,
+    )
+    .await;
+    assert_eq!(blocked, (429, json!({"error":"busy"})));
+    let (_, native) = request_on(
+        router,
+        "/mcp",
+        json!({
+            "jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"inspect_query","arguments":args}
+        }),
+        Some(TOKEN),
+        "localhost",
+        false,
+    )
+    .await;
+    assert_eq!(native["result"]["structuredContent"]["error"], "busy");
+    assert_eq!(post(path, args).await.0, 200);
 }
 
 #[tokio::test]
