@@ -46,6 +46,16 @@ fn answer(value: Value) -> Answer {
     }
 }
 
+fn validate_parameters(parameters: &[Parameter]) -> Result<(), Failure> {
+    if !valid_lists(parameters) {
+        return Err(Failure::new("invalid_parameter"));
+    }
+    for parameter in parameters {
+        parameter.value.validate_reference(&parameter.name)?;
+    }
+    Ok(())
+}
+
 impl App {
     fn new(gateway: GatewayConfig) -> Self {
         Self {
@@ -57,17 +67,13 @@ impl App {
 
     async fn explain_query(&self, mut args: Explain) -> Answer {
         self.queries.resolve(&mut args.query)?;
-        if !valid_lists(&args.parameters) {
-            return Err(Failure::new("invalid_parameter"));
-        }
+        validate_parameters(&args.parameters)?;
         answer(self.gateway.connect().await?.explain_query(args).await?)
     }
     async fn validate_optimization(&self, mut args: Validate) -> Answer {
         self.queries.resolve(&mut args.original)?;
         self.queries.resolve(&mut args.candidate)?;
-        if !valid_lists(&args.parameters) {
-            return Err(Failure::new("invalid_parameter"));
-        }
+        validate_parameters(&args.parameters)?;
         answer(
             self.gateway
                 .connect()
@@ -83,6 +89,11 @@ struct Failure(Value);
 impl Failure {
     fn new(code: &str) -> Self {
         Self(json!({"error":code}))
+    }
+}
+impl From<InvalidReference<'_>> for Failure {
+    fn from(error: InvalidReference<'_>) -> Self {
+        Self(json!(error))
     }
 }
 impl From<InspectionError> for Failure {

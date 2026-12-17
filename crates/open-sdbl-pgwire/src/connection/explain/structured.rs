@@ -25,6 +25,9 @@ fn bind(
             {
                 return Err(invalid());
             }
+            value
+                .validate_reference(&name)
+                .map_err(|e| Failure(json!(e)))?;
             let value = match value {
                 Input::List { items } => ParameterValue::List(
                     items

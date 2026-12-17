@@ -268,8 +268,25 @@ async fn discovery_and_schema_match() {
                     .any(|s| s["required"] == json!(["type", "value"])
                         && s["properties"]["value"]["pattern"].is_string())
             );
+            let check_references = |variants: &[Value]| {
+                for field in ["uuid", "hex"] {
+                    let shape = variants
+                        .iter()
+                        .find(|v| {
+                            v["properties"]["type"]["const"] == "reference"
+                                && v["required"] == json!(["type", "object", field])
+                        })
+                        .unwrap();
+                    assert_eq!(shape["additionalProperties"], false);
+                    assert!(shape["properties"][field]["pattern"].is_string());
+                    assert!(shape["properties"][field]["examples"][0].is_string());
+                }
+            };
+            check_references(value["oneOf"].as_array().unwrap());
+            check_references(kinds);
             if name == "analyze_partitioning" {
                 let samples = fields["key_samples"]["items"]["oneOf"].as_array().unwrap();
+                check_references(samples);
                 assert!(
                     samples
                         .iter()
@@ -315,6 +332,54 @@ async fn explain_query_rejects_missing_query_wrapped_body_and_invalid_date() {
             (400, json!({"error":"invalid_input"}))
         );
     }
+}
+
+#[tokio::test]
+async fn malformed_references_have_safe_diagnostics_before_gateway_access() {
+    let bad_hex = json!({"type":"reference","object":"Secret.Target","hex":"00112233-4455-6677-8899-aabbccddeeff"});
+    let bad_uuid = json!({"type":"reference","object":"Secret.Target","uuid":"8899aabbccddeeff6677445500112233"});
+    let params = |value: Value| json!([{"name":"Организация","value":value}]);
+    for (tool, args) in [
+        (
+            "explain_query",
+            json!({"query":"SELECT &Организация","parameters":params(bad_hex.clone())}),
+        ),
+        (
+            "validate_optimization",
+            json!({"original":"x","candidate":"y",
+            "parameters":params(json!({"type":"list","items":[bad_uuid]}))}),
+        ),
+        (
+            "analyze_partitioning",
+            json!({"query":"x","start_parameter":"С","end_parameter":"До",
+            "start_date":"2026-11-01","end_exclusive":"2026-12-01","inclusive_end":false,
+            "key_parameter":"Организация","key_enabled_parameter":"Вкл","key_samples":[bad_hex]}),
+        ),
+    ] {
+        let (status, error) = post(&format!("/api/{tool}"), args.clone()).await;
+        assert_eq!(status, 422, "{error}");
+        assert_eq!(error["error"], "invalid_parameter");
+        assert_eq!(error["parameter"], "Организация");
+        assert_eq!(error["reason"], "invalid_reference_format");
+        assert!(error["expected"].as_str().unwrap().contains("RRRef"));
+        let (_, mcp) = post(
+            "/mcp",
+            json!({"jsonrpc":"2.0","id":9,"method":"tools/call",
+            "params":{"name":tool,"arguments":args}}),
+        )
+        .await;
+        assert_eq!(mcp["result"]["structuredContent"], error);
+        for secret in ["Secret.Target", "00112233", "8899aabb"] {
+            assert!(!mcp.to_string().contains(secret));
+        }
+    }
+    let (_, error) = post(
+        "/api/explain_query",
+        json!({"query":"x",
+        "parameters":[{"name":"unsafe\nname","value":bad_uuid}]}),
+    )
+    .await;
+    assert!(error.get("parameter").is_none());
 }
 
 #[tokio::test]
@@ -462,6 +527,38 @@ async fn gateway_fixture_client() {
     assert!(!http.to_string().contains("ВЫБРАТЬ"));
     let list = call("/api/list_objects", json!({"search":"ВариантыОтчетов"})).await;
     let name = "Справочник.ВариантыОтчетов";
+    let canonical =
+        json!({"type":"reference","object":name,"uuid":"00112233-4455-6677-8899-aabbccddeeff"});
+    let physical =
+        json!({"type":"reference","object":name,"hex":"8899aabbccddeeff6677445500112233"});
+    let filter = "ВЫБРАТЬ Т.Ссылка ИЗ Справочник.ВариантыОтчетов Т ГДЕ Т.Ссылка = &Вариант";
+    let params = |value: &Value| json!([{"name":"Вариант","value":value}]);
+    let canonical_plan = call(
+        "/api/explain_query",
+        json!({"query":filter,"parameters":params(&canonical)}),
+    )
+    .await;
+    assert_eq!(
+        canonical_plan,
+        call(
+            "/api/explain_query",
+            json!({"query":filter,"parameters":params(&physical)})
+        )
+        .await
+    );
+    let validation = call(
+        "/api/validate_optimization",
+        json!({"original":filter,"candidate":filter,"parameters":params(&canonical)}),
+    )
+    .await;
+    assert_eq!(validation["columns_match"], true);
+    let probes = call("/api/analyze_partitioning",json!({
+        "query":"ВЫБРАТЬ Т.День ИЗ (ВЫБРАТЬ &С КАК День, ЗНАЧЕНИЕ(Справочник.ВариантыОтчетов.ПустаяСсылка) КАК Ключ) Т ГДЕ Т.День < &До И (НЕ &Вкл ИЛИ Т.Ключ = &Вариант)",
+        "start_parameter":"С","end_parameter":"До","start_date":"2026-11-01","end_exclusive":"2026-11-02",
+        "inclusive_end":false,"key_parameter":"Вариант","key_enabled_parameter":"Вкл",
+        "key_samples":[canonical,physical]
+    })).await;
+    assert_eq!(probes["plan_count"], 4);
     assert_eq!(list["objects"][0], name, "{list}");
     let details = call("/api/describe_object", json!({"name":name,"limit":1})).await;
     assert_eq!(details["attributes"].as_array().unwrap().len(), 1);

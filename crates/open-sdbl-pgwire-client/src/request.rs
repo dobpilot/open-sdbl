@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 mod date;
+mod reference;
+pub use reference::InvalidReference;
+
+#[cfg(feature = "schema")]
+fn input_schema(schema: &mut schemars::Schema) {
+    date::add_iso_schema(schema);
+    reference::add_uuid_schema(schema);
+}
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -110,7 +118,7 @@ macro_rules! inputs {
         #[derive(Clone, Deserialize, Serialize)]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-        #[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
+        #[cfg_attr(feature = "schema", schemars(inline, transform = input_schema))]
         pub enum Scalar {
             $($(#[$attr])* $kind { $($(#[$field_attr])* $field: $ty,)* },)*
         }
@@ -118,7 +126,7 @@ macro_rules! inputs {
         #[derive(Clone, Deserialize, Serialize)]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-        #[cfg_attr(feature = "schema", schemars(inline, transform = date::add_iso_schema))]
+        #[cfg_attr(feature = "schema", schemars(inline, transform = input_schema))]
         pub enum Input {
             Null,
             $($(#[$attr])* $kind { $($(#[$field_attr])* $field: $ty,)* },)*
@@ -166,6 +174,8 @@ inputs! {
     Uuid {
         value: String,
     },
+    /// A typed 1C reference. Input accepts either a canonical uuid or physical hex.
+    #[serde(deserialize_with = "reference::deserialize")]
     Reference {
         object: String,
         /// 16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.

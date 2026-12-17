@@ -1,7 +1,7 @@
 use crate::Failure;
 use jiff::civil::Date;
 use open_sdbl::{Keyword, Lexer, TokenKind, query::ParameterDate};
-use open_sdbl_pgwire_client::request::{Explain, Input, Parameter, Scalar, valid_lists};
+use open_sdbl_pgwire_client::request::{Explain, Input, Parameter, Scalar};
 use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,9 +79,7 @@ fn valid(value: &Input) -> bool {
         } => ParameterDate::new(*year, *month, *day, *hour, *minute, *second).is_ok(),
         Input::Number { scale, .. } => *scale <= 38,
         Input::Uuid { value } => value.parse::<open_sdbl::metadata::Guid>().is_ok(),
-        Input::Reference { object, hex } => {
-            !object.is_empty() && hex.len() == 32 && hex.bytes().all(|c| c.is_ascii_hexdigit())
-        }
+        Input::Reference { object, .. } => !object.is_empty(),
         Input::List { items } => items.iter().all(|i| valid(&i.clone().into())),
         _ => true,
     }
@@ -140,9 +138,7 @@ impl Partitioning {
         };
         bind(&self.start_parameter)?;
         bind(&self.end_parameter)?;
-        if !valid_lists(&self.parameters) {
-            return Err(Failure::new("invalid_parameter"));
-        }
+        crate::validate_parameters(&self.parameters)?;
         for p in &self.parameters {
             bind(&p.name)?;
             if !valid(&p.value) {
@@ -153,6 +149,7 @@ impl Partitioning {
             bind(&self.key_parameter)?;
             bind(&self.key_enabled_parameter)?;
             for v in &self.key_samples {
+                v.validate_reference(&self.key_parameter)?;
                 if matches!(v, Input::Null | Input::List { .. })
                     || !valid(v)
                     || std::mem::discriminant(first) != std::mem::discriminant(v)

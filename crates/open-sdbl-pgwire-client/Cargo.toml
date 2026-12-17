@@ -13,6 +13,7 @@ schema = ["dep:schemars"]
 client = ["dep:futures-util", "dep:rustls", "dep:rustls-native-certs", "dep:tokio-postgres", "dep:tokio-postgres-rustls", "dep:zeroize", "dep:tokio", "dep:serde_json"]
 
 [dependencies]
+open-sdbl = { path = "../..", version = "0.12.0" }
 jiff = { version = "1.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 schemars = { version = "1", optional = true }

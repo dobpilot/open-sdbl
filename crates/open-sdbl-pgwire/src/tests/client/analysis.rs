@@ -576,6 +576,16 @@ async fn membership_lists() {
     let send = |q: &str, p: Value| json!({"query":q,"parameters":p}).to_string();
     let v = call(&client, stmt, &[&send(&query, valid.clone())]).await;
     assert!(v["stages"].is_array(), "{v}");
+    let canonical =
+        json!({"type":"reference","object":object,"uuid":"22222222-2222-2222-2222-222222222222"});
+    let mixed = params(json!([a, canonical]));
+    assert_eq!(call(&client, stmt, &[&send(&query, mixed)]).await, v);
+    let wrong =
+        json!({"type":"reference","object":object,"hex":"00112233-4455-6677-8899-aabbccddeeff"});
+    let error = call(&client, stmt, &[&send(&query, params(json!([a, wrong])))]).await;
+    assert_eq!(error["reason"], "invalid_reference_format");
+    assert_eq!(error["parameter"], "Kinds");
+    assert!(!error.to_string().contains("00112233"));
     assert!(!v.to_string().contains(&"11".repeat(16)));
     let compare = call(
         &client,

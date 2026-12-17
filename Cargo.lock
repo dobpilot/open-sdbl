@@ -1067,6 +1067,7 @@ version = "0.12.0"
 dependencies = [
  "futures-util",
  "jiff",
+ "open-sdbl",
  "rustls",
  "rustls-native-certs",
  "schemars",

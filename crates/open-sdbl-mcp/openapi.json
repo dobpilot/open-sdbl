@@ -1,6 +1,36 @@
 {
   "components": {
     "responses": {
+      "AnalysisFailed": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": "string"
+                },
+                "parameter": {
+                  "type": "string"
+                },
+                "reason": {
+                  "examples": [
+                    "invalid_reference_format"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "description": "Analysis failed. Inspect the error code and optional binding diagnostic."
+      },
       "Busy": {
         "content": {
           "application/json": {
@@ -252,9 +282,14 @@
                         },
                         {
                           "additionalProperties": false,
+                          "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                           "properties": {
                             "hex": {
-                              "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                              "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                              "examples": [
+                                "8899aabbccddeeff6677445500112233"
+                              ],
+                              "pattern": "^[0-9A-Fa-f]{32}$",
                               "type": "string"
                             },
                             "object": {
@@ -288,6 +323,32 @@
                           "required": [
                             "type",
                             "value"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "object": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "const": "reference",
+                              "type": "string"
+                            },
+                            "uuid": {
+                              "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                              "examples": [
+                                "00112233-4455-6677-8899-aabbccddeeff"
+                              ],
+                              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "object",
+                            "uuid"
                           ],
                           "type": "object"
                         }
@@ -455,9 +516,14 @@
                             },
                             {
                               "additionalProperties": false,
+                              "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                               "properties": {
                                 "hex": {
-                                  "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                  "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                  "examples": [
+                                    "8899aabbccddeeff6677445500112233"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{32}$",
                                   "type": "string"
                                 },
                                 "object": {
@@ -615,9 +681,14 @@
                                       },
                                       {
                                         "additionalProperties": false,
+                                        "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                                         "properties": {
                                           "hex": {
-                                            "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                            "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                            "examples": [
+                                              "8899aabbccddeeff6677445500112233"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{32}$",
                                             "type": "string"
                                           },
                                           "object": {
@@ -651,6 +722,32 @@
                                         "required": [
                                           "type",
                                           "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "object": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "const": "reference",
+                                            "type": "string"
+                                          },
+                                          "uuid": {
+                                            "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                            "examples": [
+                                              "00112233-4455-6677-8899-aabbccddeeff"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "object",
+                                          "uuid"
                                         ],
                                         "type": "object"
                                       }
@@ -687,6 +784,32 @@
                               "required": [
                                 "type",
                                 "value"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "object": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "const": "reference",
+                                  "type": "string"
+                                },
+                                "uuid": {
+                                  "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                  "examples": [
+                                    "00112233-4455-6677-8899-aabbccddeeff"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "object",
+                                "uuid"
                               ],
                               "type": "object"
                             }
@@ -1163,7 +1286,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -1253,7 +1376,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -1358,7 +1481,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -1546,9 +1669,14 @@
                             },
                             {
                               "additionalProperties": false,
+                              "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                               "properties": {
                                 "hex": {
-                                  "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                  "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                  "examples": [
+                                    "8899aabbccddeeff6677445500112233"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{32}$",
                                   "type": "string"
                                 },
                                 "object": {
@@ -1706,9 +1834,14 @@
                                       },
                                       {
                                         "additionalProperties": false,
+                                        "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                                         "properties": {
                                           "hex": {
-                                            "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                            "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                            "examples": [
+                                              "8899aabbccddeeff6677445500112233"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{32}$",
                                             "type": "string"
                                           },
                                           "object": {
@@ -1742,6 +1875,32 @@
                                         "required": [
                                           "type",
                                           "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "object": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "const": "reference",
+                                            "type": "string"
+                                          },
+                                          "uuid": {
+                                            "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                            "examples": [
+                                              "00112233-4455-6677-8899-aabbccddeeff"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "object",
+                                          "uuid"
                                         ],
                                         "type": "object"
                                       }
@@ -1778,6 +1937,32 @@
                               "required": [
                                 "type",
                                 "value"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "object": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "const": "reference",
+                                  "type": "string"
+                                },
+                                "uuid": {
+                                  "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                  "examples": [
+                                    "00112233-4455-6677-8899-aabbccddeeff"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "object",
+                                "uuid"
                               ],
                               "type": "object"
                             }
@@ -1977,7 +2162,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2088,7 +2273,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2189,7 +2374,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2273,7 +2458,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2343,7 +2528,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2471,7 +2656,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2603,7 +2788,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2705,7 +2890,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -2806,7 +2991,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"
@@ -3008,9 +3193,14 @@
                             },
                             {
                               "additionalProperties": false,
+                              "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                               "properties": {
                                 "hex": {
-                                  "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                  "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                  "examples": [
+                                    "8899aabbccddeeff6677445500112233"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{32}$",
                                   "type": "string"
                                 },
                                 "object": {
@@ -3168,9 +3358,14 @@
                                       },
                                       {
                                         "additionalProperties": false,
+                                        "description": "A typed 1C reference. Input accepts either a canonical uuid or physical hex.",
                                         "properties": {
                                           "hex": {
-                                            "description": "16 physical RRRef bytes encoded as exactly 32 hexadecimal digits.",
+                                            "description": "16 physical RRRef bytes. For a 1C UUID use uuid instead of hex.",
+                                            "examples": [
+                                              "8899aabbccddeeff6677445500112233"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{32}$",
                                             "type": "string"
                                           },
                                           "object": {
@@ -3204,6 +3399,32 @@
                                         "required": [
                                           "type",
                                           "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "object": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "const": "reference",
+                                            "type": "string"
+                                          },
+                                          "uuid": {
+                                            "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                            "examples": [
+                                              "00112233-4455-6677-8899-aabbccddeeff"
+                                            ],
+                                            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "object",
+                                          "uuid"
                                         ],
                                         "type": "object"
                                       }
@@ -3240,6 +3461,32 @@
                               "required": [
                                 "type",
                                 "value"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "object": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "const": "reference",
+                                  "type": "string"
+                                },
+                                "uuid": {
+                                  "description": "Canonical 1C UUID. The service converts it to physical RRRef bytes.",
+                                  "examples": [
+                                    "00112233-4455-6677-8899-aabbccddeeff"
+                                  ],
+                                  "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "object",
+                                "uuid"
                               ],
                               "type": "object"
                             }
@@ -3617,7 +3864,7 @@
             "description": "Untrusted host or origin"
           },
           "422": {
-            "description": "Analysis failed"
+            "$ref": "#/components/responses/AnalysisFailed"
           },
           "429": {
             "$ref": "#/components/responses/Busy"

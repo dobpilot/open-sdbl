@@ -149,6 +149,7 @@ impl ServerHandler for Server {
                 "Check dynamic BSL and DCS calculations before mapping requested columns to expressions, types and grain. ",
                 "Use inspect_query to reconcile every branch, sign, mapping and date before planning. Separate cost, revenue and returns. ",
                 "Resolve missing bindings first. Reuse prepared query_id references where possible. Never regenerate a pending call. ",
+                "For type reference send object and either uuid (hyphenated 1C UUID) or hex (physical RRRef bytes). Never strip UUID hyphens to construct hex. ",
                 "Use analyze_partitioning to check whether splitting changes joins, totals or time windows. Compare filter estimates and native access ",
                 "for the full period and representative partitions. Index order alone does not establish selectivity. ",
                 "If parameters or estimates are missing, report the gap and keep recommendations conditional. ",
@@ -258,7 +259,7 @@ fn openapi() -> Value {
             "requestBody":{"required":true,"content":{"application/json":{"schema":schema}}},
             "responses":{"200":{"description":"Analysis evidence","content":{"application/json":{"schema":response_schema(&tool.name)}}},
                 "400":{"description":"Invalid input"},"401":{"description":"Invalid bearer token"},
-                "403":{"description":"Untrusted host or origin"},"422":{"description":"Analysis failed"},
+                "403":{"description":"Untrusted host or origin"},"422":{"$ref":"#/components/responses/AnalysisFailed"},
                 "429":{"$ref":"#/components/responses/Busy"},
                 "503":{"$ref":"#/components/responses/DependencyUnavailable"},
                 "504":{"$ref":"#/components/responses/Timeout"}}
@@ -267,6 +268,18 @@ fn openapi() -> Value {
     json!({"openapi":"3.1.0","info":{"title":"open-sdbl-mcp","version":env!("CARGO_PKG_VERSION")},
         "components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}},
             "responses":{
+                "AnalysisFailed":{
+                    "description":"Analysis failed. Inspect the error code and optional binding diagnostic.",
+                    "content":{"application/json":{"schema":{
+                        "type":"object","required":["error"],
+                        "properties":{
+                            "error":{"type":"string"},
+                            "parameter":{"type":"string"},
+                            "reason":{"type":"string","examples":["invalid_reference_format"]},
+                            "expected":{"type":"string"}
+                        }
+                    }}}
+                },
                 "Busy":failure("MCP is busy. Stop dependent calls.", &["busy"]),
                 "DependencyUnavailable":failure("Stop dependent calls and report the error code to the operator.",
                     &["database_unavailable","gateway_unavailable","authentication_failed","connection_pool_exhausted"]),
